@@ -1,0 +1,335 @@
+// Pure ledger logic: no DOM, no network. Amounts are integer pence.
+
+export const ACCOUNT_TYPES = {
+  current: 'Current account',
+  savings: 'Savings',
+  isa: 'ISA',
+  credit: 'Credit card',
+  loan: 'Loan / mortgage',
+  investment: 'Investment',
+  pension: 'Pension',
+  cash: 'Cash',
+  other: 'Other',
+};
+
+export const FREQUENCIES = {
+  weekly: 'Weekly',
+  fortnightly: 'Every 2 weeks',
+  fourweekly: 'Every 4 weeks',
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  sixmonthly: 'Every 6 months',
+  yearly: 'Yearly',
+};
+
+export function emptyLedger() {
+  return {
+    schema: 1,
+    seq: 0,
+    accounts: [],
+    categories: [],
+    payees: [],
+    transactions: [],
+    schedules: [],
+  };
+}
+
+export function uid(prefix = '') {
+  const a = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(a);
+  return prefix + Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- money ----------
+export function parseMoney(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Math.round(v * 100);
+  let s = String(v).trim();
+  if (!s) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  if (/\b(DR|dr)\b/.test(s)) neg = true;
+  s = s.replace(/\b(CR|DR|cr|dr)\b/g, '');
+  if (s.includes('-')) neg = !neg;
+  s = s.replace(/[£$€,\s-]/g, '');
+  if (!/^\d*\.?\d*$/.test(s) || s === '' || s === '.') return null;
+  const n = Math.round(parseFloat(s) * 100);
+  return neg ? -n : n;
+}
+
+const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
+export function fmt(p) { return gbp.format((p || 0) / 100); }
+export function toPounds(p) { return Math.round(p) / 100; }
+
+// ---------- dates (ISO yyyy-mm-dd strings) ----------
+export function todayISO(d = new Date()) {
+  const z = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+}
+
+export function parseDate(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (v instanceof Date && !isNaN(v)) {
+    // ExcelJS gives dates as UTC midnight
+    const z = (n) => String(n).padStart(2, '0');
+    return `${v.getUTCFullYear()}-${z(v.getUTCMonth() + 1)}-${z(v.getUTCDate())}`;
+  }
+  if (typeof v === 'number' && v > 20000 && v < 80000) {
+    // Excel serial date
+    const d = new Date(Date.UTC(1899, 11, 30) + v * 86400000);
+    return parseDate(d);
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return iso(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/); // UK day-first
+  if (m) {
+    let y = +m[3];
+    if (y < 100) y += y < 70 ? 2000 : 1900;
+    return iso(y, +m[2], +m[1]);
+  }
+  m = s.match(/^(\d{1,2})[\s\-]([A-Za-z]{3,})[\s\-,]*(\d{2,4})$/);
+  if (m) {
+    const mon = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase());
+    if (mon >= 0) {
+      let y = +m[3];
+      if (y < 100) y += 2000;
+      return iso(y, mon + 1, +m[1]);
+    }
+  }
+  return null;
+}
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function iso(y, mo, d) {
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCMonth() !== mo - 1) return null;
+  return dt.toISOString().slice(0, 10);
+}
+
+function daysInMonth(y, m0) { return new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate(); }
+
+export function addFrequency(dateISO, freq, anchorDay) {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  const base = new Date(Date.UTC(y, m - 1, d));
+  const addDays = (n) => new Date(base.getTime() + n * 86400000).toISOString().slice(0, 10);
+  const addMonths = (n) => {
+    const t = (m - 1) + n;
+    const ny = y + Math.floor(t / 12);
+    const nm = ((t % 12) + 12) % 12;
+    const day = Math.min(anchorDay || d, daysInMonth(ny, nm));
+    return new Date(Date.UTC(ny, nm, day)).toISOString().slice(0, 10);
+  };
+  switch (freq) {
+    case 'weekly': return addDays(7);
+    case 'fortnightly': return addDays(14);
+    case 'fourweekly': return addDays(28);
+    case 'monthly': return addMonths(1);
+    case 'quarterly': return addMonths(3);
+    case 'sixmonthly': return addMonths(6);
+    case 'yearly': return addMonths(12);
+    default: throw new Error('Unknown frequency ' + freq);
+  }
+}
+
+export function fmtDate(isoStr) {
+  if (!isoStr) return '';
+  const [y, m, d] = isoStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+// ---------- lookups ----------
+export const accountById = (L, id) => L.accounts.find((a) => a.id === id);
+export const categoryById = (L, id) => L.categories.find((c) => c.id === id);
+export const categoryName = (L, id) => categoryById(L, id)?.name || '';
+
+export function findOrCreateCategory(L, name) {
+  const n = (name || '').trim();
+  if (!n) return null;
+  let c = L.categories.find((x) => x.name.toLowerCase() === n.toLowerCase());
+  if (!c) { c = { id: uid('c'), name: n }; L.categories.push(c); L.categories.sort((a, b) => a.name.localeCompare(b.name)); }
+  return c.id;
+}
+
+// ---------- operations (replayable, so edits from two devices can be merged) ----------
+// Each op is a plain object; applyOp mutates the ledger. Ops carry full records so
+// replaying onto a newer copy of the ledger is last-write-wins per record.
+
+export function applyOp(L, op) {
+  switch (op.type) {
+    case 'upsertAccount': upsert(L.accounts, op.account); break;
+    case 'deleteAccount':
+      if (!L.transactions.some((t) => t.account === op.id || t.to === op.id)) L.accounts = L.accounts.filter((a) => a.id !== op.id);
+      break;
+    case 'upsertCategory': upsert(L.categories, op.category); L.categories.sort((a, b) => a.name.localeCompare(b.name)); break;
+    case 'deleteCategory':
+      L.categories = L.categories.filter((c) => c.id !== op.id);
+      for (const t of L.transactions) if (t.category === op.id) t.category = null;
+      break;
+    case 'upsertTxn': {
+      const t = { ...op.txn };
+      const existing = L.transactions.find((x) => x.id === t.id);
+      if (!existing) t.seq = ++L.seq; else t.seq = existing.seq;
+      upsert(L.transactions, t);
+      rememberPayee(L, t);
+      break;
+    }
+    case 'deleteTxn': L.transactions = L.transactions.filter((t) => t.id !== op.id); break;
+    case 'upsertSchedule': upsert(L.schedules, op.schedule); break;
+    case 'deleteSchedule': L.schedules = L.schedules.filter((s) => s.id !== op.id); break;
+    case 'enterSchedule': {
+      const s = L.schedules.find((x) => x.id === op.scheduleId);
+      if (!s || s.next !== op.dueDate) break; // already entered elsewhere
+      if (!op.skip && !L.transactions.some((t) => t.id === op.txn.id)) {
+        applyOp(L, { type: 'upsertTxn', txn: op.txn });
+      }
+      advanceSchedule(s);
+      break;
+    }
+    case 'importBatch': {
+      for (const a of op.accounts) upsert(L.accounts, a);
+      for (const c of op.categories) if (!L.categories.some((x) => x.id === c.id)) L.categories.push(c);
+      L.categories.sort((a, b) => a.name.localeCompare(b.name));
+      for (const t of op.transactions) applyOp(L, { type: 'upsertTxn', txn: t });
+      break;
+    }
+    default: throw new Error('Unknown op ' + op.type);
+  }
+  return L;
+}
+
+function upsert(arr, rec) {
+  const i = arr.findIndex((x) => x.id === rec.id);
+  if (i >= 0) arr[i] = rec; else arr.push(rec);
+}
+
+function rememberPayee(L, t) {
+  const name = (t.payee || '').trim();
+  if (!name) return;
+  const key = name.toLowerCase();
+  const rec = {
+    name,
+    category: t.category || null,
+    amount: Math.abs(t.amount),
+    kind: t.to ? 'transfer' : t.amount < 0 ? 'out' : 'in',
+    to: t.to || null,
+    account: t.account,
+  };
+  const i = L.payees.findIndex((p) => p.name.toLowerCase() === key);
+  if (i >= 0) L.payees[i] = rec; else L.payees.push(rec);
+}
+
+export function findPayee(L, name) {
+  const key = (name || '').trim().toLowerCase();
+  return L.payees.find((p) => p.name.toLowerCase() === key) || null;
+}
+
+export function advanceSchedule(s) {
+  const n = addFrequency(s.next, s.freq, s.anchor);
+  if (s.end && n > s.end) { s.next = null; s.done = true; } else s.next = n;
+}
+
+export function scheduleTxn(s, dueDate) {
+  return {
+    id: `s-${s.id}-${dueDate}`,
+    date: dueDate,
+    account: s.template.account,
+    amount: s.template.amount,
+    payee: s.template.payee || '',
+    category: s.template.to ? null : s.template.category || null,
+    memo: s.template.memo || '',
+    to: s.template.to || null,
+    cleared: false,
+    scheduleId: s.id,
+  };
+}
+
+export function dueSchedules(L, today, lookaheadDays = 0) {
+  const limit = new Date(Date.parse(today) + lookaheadDays * 86400000).toISOString().slice(0, 10);
+  return L.schedules.filter((s) => s.next && !s.done && s.next <= limit).sort((a, b) => a.next.localeCompare(b.next));
+}
+
+// Ops to enter every auto-enter schedule up to today (catches up missed periods).
+export function autoEnterOps(L, today) {
+  const copy = JSON.parse(JSON.stringify(L));
+  const ops = [];
+  let guard = 0;
+  for (;;) {
+    const s = copy.schedules.find((x) => x.auto && x.next && !x.done && x.next <= today);
+    if (!s || guard++ > 1000) break;
+    const op = { type: 'enterSchedule', scheduleId: s.id, dueDate: s.next, txn: scheduleTxn(s, s.next) };
+    applyOp(copy, op);
+    ops.push(op);
+  }
+  return ops;
+}
+
+// ---------- registers & balances ----------
+function sortKey(t) { return t.date + ':' + String(t.seq || 0).padStart(9, '0'); }
+
+export function registerFor(L, accountId) {
+  const acct = accountById(L, accountId);
+  const rows = [];
+  for (const t of L.transactions) {
+    if (t.account === accountId) rows.push({ txn: t, amount: t.amount, other: t.to || null });
+    else if (t.to === accountId) rows.push({ txn: t, amount: -t.amount, other: t.account });
+  }
+  rows.sort((a, b) => sortKey(a.txn).localeCompare(sortKey(b.txn)));
+  let bal = acct?.opening || 0;
+  for (const r of rows) { bal += r.amount; r.balance = bal; }
+  return rows;
+}
+
+export function balanceOf(L, accountId, asOf = null) {
+  const acct = accountById(L, accountId);
+  let bal = acct?.opening || 0;
+  for (const t of L.transactions) {
+    if (asOf && t.date > asOf) continue;
+    if (t.account === accountId) bal += t.amount;
+    else if (t.to === accountId) bal -= t.amount;
+  }
+  return bal;
+}
+
+// ---------- import helpers ----------
+// After importing several tabs, the same transfer usually exists twice (once in
+// each tab, opposite signs). Find likely pairs so they can be merged.
+export function findTransferPairs(txns, maxDays = 3) {
+  const used = new Set();
+  const pairs = [];
+  const outs = txns.filter((t) => t.amount < 0 && !t.to).sort((a, b) => a.date.localeCompare(b.date));
+  const ins = txns.filter((t) => t.amount > 0 && !t.to);
+  const byAmount = new Map();
+  for (const t of ins) {
+    const k = t.amount;
+    if (!byAmount.has(k)) byAmount.set(k, []);
+    byAmount.get(k).push(t);
+  }
+  for (const o of outs) {
+    const cands = (byAmount.get(-o.amount) || []).filter((i) => !used.has(i.id) && i.account !== o.account);
+    let best = null, bestGap = Infinity;
+    for (const i of cands) {
+      const gap = Math.abs(Date.parse(i.date) - Date.parse(o.date)) / 86400000;
+      if (gap <= maxDays && gap < bestGap) { best = i; bestGap = gap; }
+    }
+    if (best) {
+      used.add(best.id);
+      pairs.push({ out: o, in: best, gap: bestGap, likely: bestGap === 0 || looksLikeTransfer(o) || looksLikeTransfer(best) });
+    }
+  }
+  return pairs;
+}
+
+function looksLikeTransfer(t) {
+  return /transfer|\btfr\b|\bto\b|\bfrom\b|isa|saving|standing order|\bs\/?o\b/i.test((t.payee || '') + ' ' + (t.memo || ''));
+}
+
+// Merge a pair into a single transfer transaction (kept on the paying side).
+export function mergePair(txns, pair) {
+  const merged = {
+    ...pair.out,
+    to: pair.in.account,
+    category: null,
+  };
+  return txns.filter((t) => t.id !== pair.in.id).map((t) => (t.id === pair.out.id ? merged : t));
+}

@@ -1,0 +1,79 @@
+# Finance: setup guide
+
+A Quicken-style app for Windows, iPhone and iPad that keeps everything in your own OneDrive.
+
+**Where your data goes.** The app is a static web page (HTML and JavaScript only, no server). When you sign in, your browser talks straight to Microsoft. Your ledger is the file `ledger.json` in **OneDrive › Apps › Finance**. The app only has permission to that one folder (`Files.ReadWrite.AppFolder`), so it can't see any of your other files. Nothing financial is stored on GitHub, in the browser or anywhere else.
+
+Setup takes about 15 minutes and you only do it once.
+
+---
+
+## 1. Put the app on GitHub Pages
+
+1. Create a new repository on GitHub, for example `finance`. It can be **public**. It only holds code, never your data, and the free GitHub plan only serves Pages from public repos.
+2. Upload the contents of this folder (or let Claude push it for you).
+3. In the repo, go to **Settings › Pages**. Under *Build and deployment* choose **Deploy from a branch**, branch **main**, folder **/docs**, then **Save**.
+4. After a minute the app is live at `https://sonicoax800.github.io/finance/`. Note the exact address, including the trailing `/`.
+
+## 2. Register the app with Microsoft (gets you a Client ID)
+
+1. Go to **https://entra.microsoft.com** and sign in with the Microsoft account that owns your OneDrive.
+   - If it says you don't have a directory or tenant, create a free Azure account at azure.microsoft.com/free first. That gives you a "Default Directory". Microsoft may ask for a card to verify your identity; app registration itself is free. Then come back.
+2. Go to **Applications › App registrations › New registration**.
+   - **Name:** `Finance`. This also becomes the OneDrive folder name, *Apps › Finance*.
+   - **Supported account types:** *Personal Microsoft accounts only*. If that option isn't shown, choose *Any Entra ID tenant + Personal Microsoft accounts*.
+   - **Redirect URI:** platform **Single-page application (SPA)**, URI `https://sonicoax800.github.io/finance/`
+   - Click **Register**.
+3. On the overview page, copy the **Application (client) ID**.
+4. Go to **API permissions › Add a permission › Microsoft Graph › Delegated** and tick **Files.ReadWrite.AppFolder**. You can remove `User.Read` if you like. No admin consent is needed.
+
+## 3. Connect the two
+
+Edit `docs/config.js` in the repo and paste the client ID:
+
+```js
+window.FINANCE_CONFIG = {
+  clientId: 'paste-your-client-id-here',
+  appName: 'Finance',
+  authority: 'https://login.microsoftonline.com/consumers',
+};
+```
+
+If you chose *Any Entra ID tenant + Personal Microsoft accounts* in step 2, change `authority` to `https://login.microsoftonline.com/common`.
+
+Commit. GitHub Pages updates within a minute.
+
+## 4. Install it on each device
+
+- **iPhone / iPad:** open the address in **Safari**, tap **Share › Add to Home Screen**, then open it from the Home Screen and sign in. The Home Screen app and Safari sign in separately.
+- **Windows:** open it in Edge or Chrome and choose **Install app** from the address-bar icon or the ⋯ menu.
+
+## 5. Bring in your existing workbook
+
+**More › Import from Excel**, then choose your `.xlsx`. On iPad, tap *Browse* and pick it from OneDrive.
+
+- Each tab becomes an account. The app guesses the columns (Date, Description, Paid out / Paid in or Amount, Balance, Category). Check them, and look for the green *Closing balance matches the sheet* tick.
+- On the next screen, the app finds transfers you entered twice, once in each tab, and merges each pair into a single transfer so it isn't counted twice.
+- The original workbook isn't changed.
+
+## Using it
+
+- **＋** adds a payment, deposit or **transfer**. A transfer appears in both registers automatically.
+- Payees are remembered: type a known payee and its category, amount and type fill in.
+- **Repeat this** on a new transaction, or the **Scheduled** tab, sets up standing orders and direct debits. Tick *Enter automatically* for fixed amounts; the others appear as "due" so you can check the amount first.
+- **More › Export to Excel** writes `Finances export.xlsx` to the same OneDrive folder, with a summary tab, a tab per account with running balances, and an all-transactions tab.
+- If two devices save at the same moment, the app reloads the other device's copy and re-applies your change, so nothing is lost.
+- **Backups:** OneDrive keeps version history for `ledger.json`. On OneDrive.com, right-click the file and choose *Version history*.
+
+## Trying it without signing in
+
+Add `?demo` to the address, for example `https://sonicoax800.github.io/finance/?demo`. It loads made-up sample data and saves nothing.
+
+## For developers
+
+```
+npm install
+npm run build   # bundles src/ into docs/app.js
+npm test        # ledger, import, export and sync tests
+```
+Source is in `src/`. `docs/` is the published site.

@@ -1,0 +1,47 @@
+import asyncio, subprocess, sys
+from playwright.async_api import async_playwright
+srv = subprocess.Popen([sys.executable,'-m','http.server','8765','-d','docs'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        pg = await b.new_page(viewport={'width':390,'height':844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        errs=[]
+        pg.on('console', lambda m: errs.append(m.text) if m.type in ('error','warning') else None)
+        pg.on('pageerror', lambda e: errs.append('PAGEERROR '+str(e)))
+        pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+        await pg.goto('http://localhost:8765/?demo')
+        await pg.wait_for_selector('.net')
+        await pg.screenshot(path='/tmp/s1.png')
+        # new transfer
+        await pg.click('.fab')
+        await pg.click('.seg label:nth-child(3)')
+        await pg.fill('input[name=amount]','250')
+        await pg.select_option('select[name=account]','cur'); await pg.select_option('select[name=to]','sav')
+        await pg.screenshot(path='/tmp/s2.png')
+        await pg.click('form button.primary')
+        await pg.click('text=Easy access saver')
+        await pg.wait_for_selector('.reg-head')
+        await pg.screenshot(path='/tmp/s3.png')
+        # payee autofill
+        await pg.click('.fab'); await pg.fill('input[name=payee]','Octopus Energy'); await pg.dispatch_event('input[name=payee]','change')
+        print('autofill', await pg.input_value('input[name=amount]'), await pg.eval_on_selector('select[name=category]','e=>e.selectedOptions[0].text'))
+        await pg.click('[data-close]')
+        await pg.goto('http://localhost:8765/?demo#/bills'); await pg.wait_for_selector('.sched')
+        await pg.screenshot(path='/tmp/s4.png')
+        await pg.click('button[data-act=enterSchedule]'); await pg.click('form button.primary')
+        print('due after enter', await pg.locator('.sched.due').count())
+        # import
+        await pg.goto('http://localhost:8765/?demo#/import'); await pg.wait_for_selector('input[type=file]')
+        await pg.set_input_files('input[type=file]','/tmp/sample.xlsx')
+        await pg.wait_for_selector('.sheet-card')
+        await pg.screenshot(path='/tmp/s5.png', full_page=True)
+        await pg.click('button[data-act=importNext]')
+        await pg.screenshot(path='/tmp/s6.png', full_page=True)
+        await pg.click('button[data-act=importGo]')
+        await pg.wait_for_selector('.net')
+        await pg.screenshot(path='/tmp/s7.png', full_page=True)
+        await pg.goto('http://localhost:8765/?demo#/more'); await pg.click('a[data-act=export]')
+        await pg.wait_for_selector('.modal'); await pg.screenshot(path='/tmp/s8.png')
+        print('ERRORS', errs)
+        await b.close()
+asyncio.run(main()); srv.terminate()

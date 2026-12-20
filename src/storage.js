@@ -1,0 +1,159 @@
+// OneDrive storage via Microsoft Graph. Everything lives in the app's own folder
+// (OneDrive > Apps > <app name>), which is all the Files.ReadWrite.AppFolder
+// permission can reach. Nothing is stored anywhere else, including the browser.
+
+import { emptyLedger, applyOp } from './ledger.js';
+
+const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
+const LEDGER_FILE = 'ledger.json';
+const SIMPLE_LIMIT = 4 * 1024 * 1024 - 1024;
+
+export class ConflictError extends Error {}
+
+export class GraphStorage {
+  constructor(getToken) { this.getToken = getToken; }
+
+  async req(url, opts = {}) {
+    const token = await this.getToken();
+    const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${token}`, ...(opts.headers || {}) } });
+    return res;
+  }
+
+  async ensureFolder() {
+    const r = await this.req(GRAPH);
+    if (!r.ok) throw new Error(`Couldn't open the app folder in OneDrive (${r.status})`);
+    return r.json();
+  }
+
+  async load() {
+    await this.ensureFolder();
+    const r = await this.req(`${GRAPH}:/${LEDGER_FILE}`);
+    if (r.status === 404) return { ledger: null, etag: null };
+    if (!r.ok) throw new Error(`Couldn't read your ledger from OneDrive (${r.status})`);
+    const meta = await r.json();
+    const c = await fetch(meta['@microsoft.graph.downloadUrl'], { cache: 'no-store' });
+    if (!c.ok) throw new Error(`Couldn't download your ledger (${c.status})`);
+    return { ledger: JSON.parse(await c.text()), etag: meta.eTag };
+  }
+
+  // etag null => the file must not exist yet.
+  async saveLedger(ledger, etag) {
+    const body = JSON.stringify(ledger);
+    const item = await this.upload(LEDGER_FILE, new Blob([body], { type: 'application/json' }), etag ?? false);
+    return item.eTag;
+  }
+
+  // ifMatch: string => only overwrite that version; false => fail if exists; undefined => replace.
+  async upload(name, blob, ifMatch) {
+    const path = `${GRAPH}:/${encodeURIComponent(name)}:`;
+    const headers = {};
+    if (typeof ifMatch === 'string') headers['If-Match'] = ifMatch;
+    const behaviour = ifMatch === false ? 'fail' : 'replace';
+    if (blob.size <= SIMPLE_LIMIT) {
+      const r = await this.req(`${path}/content?@microsoft.graph.conflictBehavior=${behaviour}`, {
+        method: 'PUT', headers: { ...headers, 'Content-Type': blob.type || 'application/octet-stream' }, body: blob,
+      });
+      if (r.status === 412 || r.status === 409) throw new ConflictError('Changed on another device');
+      if (!r.ok) throw new Error(`Couldn't save ${name} to OneDrive (${r.status})`);
+      return r.json();
+    }
+    // Large file: resumable upload session
+    const s = await this.req(`${path}/createUploadSession`, {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': behaviour } }),
+    });
+    if (s.status === 412 || s.status === 409) throw new ConflictError('Changed on another device');
+    if (!s.ok) throw new Error(`Couldn't start upload of ${name} (${s.status})`);
+    const { uploadUrl } = await s.json();
+    const CHUNK = 320 * 1024 * 20;
+    let last;
+    for (let start = 0; start < blob.size; start += CHUNK) {
+      const end = Math.min(start + CHUNK, blob.size);
+      last = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Range': `bytes ${start}-${end - 1}/${blob.size}` },
+        body: blob.slice(start, end),
+      });
+      if (!last.ok && last.status !== 202) throw new Error(`Upload of ${name} failed (${last.status})`);
+    }
+    return last.json();
+  }
+}
+
+// In-memory storage for demo mode and tests. Nothing persists.
+export class MemoryStorage {
+  constructor(initial = null) { this.data = initial ? JSON.stringify(initial) : null; this.etag = initial ? 'v1' : null; this.n = 1; this.files = {}; }
+  async load() { return { ledger: this.data ? JSON.parse(this.data) : null, etag: this.etag }; }
+  async saveLedger(ledger, etag) {
+    if ((etag ?? null) !== this.etag) throw new ConflictError('Changed on another device');
+    this.data = JSON.stringify(ledger); this.etag = 'v' + ++this.n; return this.etag;
+  }
+  async upload(name, blob) { this.files[name] = blob; return { name, webUrl: null }; }
+}
+
+// Holds the current ledger plus local edits not yet saved. On a conflict it reloads
+// the OneDrive copy, replays the pending edits on top, and tries again.
+export class Store {
+  constructor(storage) {
+    this.storage = storage; this.ledger = null; this.etag = null;
+    this.pending = []; this.saving = null; this.listeners = new Set(); this.status = 'idle'; this.error = null;
+  }
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit() { for (const fn of this.listeners) fn(this); }
+
+  async load() {
+    const { ledger, etag } = await this.storage.load();
+    this.ledger = ledger || emptyLedger();
+    this.etag = etag;
+    this.isNew = !ledger;
+    this.emit();
+  }
+
+  apply(...ops) {
+    for (const op of ops) { applyOp(this.ledger, op); this.pending.push(op); }
+    this.emit();
+    return this.save();
+  }
+
+  save() {
+    if (this.saving) return this.saving.then(() => (this.pending.length ? this.save() : undefined));
+    this.saving = (async () => {
+      try {
+        while (this.pending.length) {
+          this.status = 'saving'; this.emit();
+          const sent = this.pending.length;
+          let ok = false;
+          for (let attempt = 0; attempt < 5 && !ok; attempt++) {
+            try {
+              this.etag = await this.storage.saveLedger(this.ledger, this.etag);
+              this.pending = this.pending.slice(sent);
+              ok = true;
+            } catch (e) {
+              if (!(e instanceof ConflictError)) throw e;
+              // Someone else saved first: take their copy and replay our edits on it.
+              const { ledger, etag } = await this.storage.load();
+              const merged = ledger || emptyLedger();
+              for (const op of this.pending) applyOp(merged, op);
+              this.ledger = merged; this.etag = etag;
+              this.emit();
+            }
+          }
+          if (!ok) throw new Error('Kept clashing with another device. Reload and try again.');
+        }
+        this.status = 'saved'; this.error = null;
+      } catch (e) {
+        this.status = 'error'; this.error = e.message || String(e);
+      } finally {
+        this.saving = null;
+        this.emit();
+      }
+    })();
+    return this.saving;
+  }
+
+  async refresh() {
+    if (this.pending.length || this.saving) return;
+    const { ledger, etag } = await this.storage.load();
+    if (etag !== this.etag) { this.ledger = ledger || emptyLedger(); this.etag = etag; this.emit(); }
+  }
+}
