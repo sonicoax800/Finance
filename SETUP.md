@@ -1,4 +1,4 @@
-# Finance: setup guide
+# Mark's Finance System: setup guide
 
 A Quicken-style app for Windows, iPhone and iPad that keeps everything in your own OneDrive.
 

@@ -2,41 +2,69 @@ import { createAuth } from './auth.js';
 import { GraphStorage, MemoryStorage, Store } from './storage.js';
 import { startUI } from './ui.js';
 import { demoLedger } from './demo.js';
+import { BRAND, seal } from './brand.js';
 
 const cfg = window.FINANCE_CONFIG || {};
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-function screen(html) { app.innerHTML = `<div class="splash">${html}</div>`; }
+// Full-screen branded panel used for sign-in, loading and errors.
+function welcome(inner, { full = false } = {}) {
+  document.body.classList.add('on-welcome');
+  app.innerHTML = `<div class="welcome">
+    <div class="welcome-inner">
+      <div class="brand-lockup">${seal('lg')}<div class="wordmark"><span>Mark's</span>Finance System</div></div>
+      ${full ? `<p class="lede">Every account in one place, with Quicken-style registers, transfers that post to both sides, scheduled payments, and reports down to the tax year.</p>
+      <ul class="features">
+        <li><b>Accounts and transfers</b><span>Current accounts, savings, ISAs, cards and investments, with running balances.</span></li>
+        <li><b>Bills and standing orders</b><span>Regular payments entered for you when they're due.</span></li>
+        <li><b>Reports and tax years</b><span>Net worth, spending, and interest and dividends against your allowances.</span></li>
+        <li><b>Private by design</b><span>Your data lives only in your own OneDrive. Nothing is kept anywhere else.</span></li>
+      </ul>` : ''}
+      ${inner}
+    </div>
+  </div>`;
+}
+function retry(label = 'Try again') {
+  return `<button class="primary big-btn" id="again">${label}</button>`;
+}
+function bindRetry() { document.getElementById('again')?.addEventListener('click', () => location.reload()); }
+function done() { document.body.classList.remove('on-welcome'); }
 
 async function main() {
+  document.title = BRAND.name;
   if (params.has('demo')) {
     const store = new Store(new MemoryStorage(demoLedger()));
     await store.load();
+    done();
     startUI(store, { demo: true, appFolderName: cfg.appName || 'Finance' });
     return;
   }
   if (!cfg.clientId) {
-    screen(`<h1>Almost there</h1><p>Add your Microsoft app's client ID to <code>config.js</code> to connect to OneDrive. The setup guide explains how.</p>
-      <p><a class="btn primary" href="?demo">Try the demo</a></p>`);
+    welcome(`<p class="msg">Add your Microsoft app's client ID to <code>config.js</code> to connect to OneDrive. The setup guide explains how.</p>
+      <a class="btn primary big-btn" href="?demo">Try the demo</a>`, { full: true });
     return;
   }
-  screen('<p>Loading…</p>');
+  welcome('<p class="msg loading">Opening your accounts…</p>');
   const auth = await createAuth(cfg);
   if (!auth.account()) {
-    screen(`<h1>${cfg.appName || 'Finance'}</h1><p>Your accounts, stored in your own OneDrive.</p>
-      <button class="primary" id="signin">Sign in with Microsoft</button>`);
-    document.getElementById('signin').onclick = () => auth.signIn();
+    welcome(`<button class="primary big-btn" id="signin">Sign in with Microsoft</button>
+      <p class="fine">You'll sign in on Microsoft's own page. The app can only reach its own folder in your OneDrive.</p>
+      <a class="demo-link" href="?demo">Look around with sample data</a>`, { full: true });
+    document.getElementById('signin').addEventListener('click', () => auth.signIn());
     return;
   }
   const store = new Store(new GraphStorage(() => auth.getToken()));
   try {
     await store.load();
   } catch (e) {
-    screen(`<h1>Couldn't open your ledger</h1><p>${String(e.message).replace(/</g, '&lt;')}</p><button class="primary" onclick="location.reload()">Try again</button>`);
+    welcome(`<p class="msg">Couldn't open your ledger: ${esc(e.message)}</p>${retry()}`);
+    bindRetry();
     return;
   }
+  done();
   startUI(store, { auth, appFolderName: cfg.appName || 'Finance' });
 }
 
-main().catch((e) => screen(`<h1>Something went wrong</h1><p>${String(e.message || e).replace(/</g, '&lt;')}</p><button class="primary" onclick="location.reload()">Reload</button>`));
+main().catch((e) => { welcome(`<p class="msg">Something went wrong: ${esc(e.message || e)}</p>${retry('Reload')}`); bindRetry(); });

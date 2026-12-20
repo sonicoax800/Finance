@@ -7,6 +7,7 @@ import {
 } from './ledger.js';
 import { readWorkbook, guessMapping, headerLabels, buildAccountImport, buildExport, detectDetails } from './excel.js';
 import { parseQIF, buildQifImport } from './qif.js';
+import { BRAND, seal } from './brand.js';
 import { lineChart, pairedBars, sparkline, compact, monthLabel } from './charts.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,7 +59,8 @@ function render() {
   app.dataset.view = location.hash;
   app.innerHTML = `
     ${ctx.demo ? '<div class="demo">Demo mode: sample data, nothing is saved</div>' : ''}
-    <main>${body}</main>
+    <div class="band" aria-hidden="true"></div>
+    <main>${['', 'bills', 'reports', 'more'].includes(view) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span></div>` : ''}${body}</main>
     <nav class="tabs" aria-label="Sections">
       ${tab('', 'Accounts', 'accounts', view === '' || view === 'acct')}
       ${tab('bills', 'Scheduled', 'calendar', view === 'bills')}
@@ -185,7 +187,7 @@ function registerView(id) {
   const bal = balanceOf(L, id, today);
   const all = balanceOf(L, id);
   return `<header><a href="#/" class="back">‹ Accounts</a><button class="link" data-act="editAccount" data-id="${id}">Edit</button></header>
-    <section class="reg-head">
+    <section class="reg-head card">
       <div class="reg-title"><span class="mono lg" aria-hidden="true">${esc(initials(a))}</span>
         <div><h1>${esc(a.name)}</h1><div class="sub">${esc(a.institution || ACCOUNT_TYPES[a.type])}${isTaxFree(a) ? ' · tax-free' : ''}</div></div></div>
       <div class="bal ${bal < 0 ? 'neg' : ''}">${fmt(bal)}</div>
@@ -634,7 +636,7 @@ function taxCard(L, periodYear, today) {
         <button class="step" data-act="taxStep" data-y="${years[years.indexOf(y) - 1] ?? ''}" ${years.indexOf(y) <= 0 ? 'disabled' : ''} aria-label="Next tax year">›</button>
       </div>
       <span class="small">6 Apr ${y} to 5 Apr ${y + 1}${current ? ', so far' : ''}</span></div>
-    <label class="band"><span>Your income tax band</span><select data-act="taxBand">
+    <label class="taxband"><span>Your income tax band</span><select data-act="taxBand">
       ${[['basic', 'Basic rate'], ['higher', 'Higher rate'], ['additional', 'Additional rate']].map(([k, l]) => `<option value="${k}" ${k === band ? 'selected' : ''}>${l}</option>`).join('')}
     </select></label>
     <div class="meters">
@@ -753,7 +755,7 @@ function importView() {
       <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-act="importFile"></section>`;
   }
   if (importState.step === 'pairs') return back + pairsStep();
-  return back + `<p class="pad small">Each tab becomes an account, and details above each table (provider, account number, maturity date) are picked up. Check them, and untick any tabs you don't want.</p>
+  return back + `<p class="card small">Each tab becomes an account, and details above each table (provider, account number, maturity date) are picked up. Check them, and untick any tabs you don't want.</p>
     ${importState.sheets.map((s, i) => sheetCard(s, i)).join('')}
     <div class="buttons pad"><button data-act="importCancel">Cancel</button><button class="primary" data-act="importNext">Next: find transfers</button></div>`;
 }
@@ -985,8 +987,8 @@ function qifView() {
     </section>`;
   }).join('');
   return `${back}
-    <label class="check pad"><input type="checkbox" data-act="qifDayFirst" ${qifState.parsed.dayFirst ? 'checked' : ''}> Dates are day/month (UK format)</label>
-    ${qifState.parsed.warnings.length ? `<p class="pad warn">${qifState.parsed.warnings.length} entries couldn't be read and were left out.</p>` : ''}
+    <section class="card"><label class="check"><input type="checkbox" data-act="qifDayFirst" ${qifState.parsed.dayFirst ? 'checked' : ''}> Dates are day/month (UK format)</label>
+    ${qifState.parsed.warnings.length ? `<p class="warn">${qifState.parsed.warnings.length} entries couldn't be read and were left out.</p>` : ''}</section>
     ${cards}
     <div class="buttons pad"><button data-act="qifCancel">Cancel</button><button class="primary" data-act="qifGo">Import ${r.transactions.length} transactions</button></div>`;
 }
