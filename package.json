@@ -4,7 +4,7 @@
   "description": "Quicken-style personal finance app that stores data in your own OneDrive",
   "scripts": {
     "build": "esbuild src/main.js --bundle --format=esm --minify --target=es2020,safari15 --outfile=docs/app.js && cp node_modules/exceljs/dist/exceljs.min.js docs/vendor/ && cp node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2 docs/fonts/source-serif-4.woff2",
-    "test": "node test/run.mjs"
+    "test": "node test/run.mjs && node test/qif.mjs"
   },
   "license": "ISC",
   "dependencies": {

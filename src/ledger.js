@@ -158,6 +158,7 @@ export function findOrCreateCategory(L, name) {
 export function applyOp(L, op) {
   switch (op.type) {
     case 'upsertAccount': upsert(L.accounts, op.account); break;
+    case 'wipe': { const keep = L.settings; Object.assign(L, emptyLedger(), { settings: keep }); break; }
     case 'setSettings': L.settings = { ...(L.settings || {}), ...op.settings }; break;
     case 'deleteAccount':
       if (!L.transactions.some((t) => t.account === op.id || t.to === op.id)) L.accounts = L.accounts.filter((a) => a.id !== op.id);

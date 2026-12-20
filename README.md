@@ -56,6 +56,10 @@ Commit. GitHub Pages updates within a minute.
 - On the next screen, the app finds transfers you entered twice, once in each tab, and merges each pair into a single transfer so it isn't counted twice.
 - The original workbook isn't changed.
 
+## Bringing in Quicken history
+
+In Quicken for Windows, choose **File › Export › QIF file**, pick all accounts, tick *Transactions* and *Account list*, and save the file to OneDrive. Then use **More › Import Quicken history (QIF)**. Map each Quicken account to an existing account or a new one. For an existing account, the app only imports transactions before that account's first date, so nothing is doubled up, and it checks that the history joins up with the account's opening balance. Splits and transfers come across. For investment accounts, only dividends, interest and cash in or out come across, not share trades or prices.
+
 ## Using it
 
 - **＋** adds a payment, deposit or **transfer**. A transfer appears in both registers automatically.
@@ -63,6 +67,9 @@ Commit. GitHub Pages updates within a minute.
 - **Repeat this** on a new transaction, or the **Scheduled** tab, sets up standing orders and direct debits. Tick *Enter automatically* for fixed amounts; the others appear as "due" so you can check the amount first.
 - **Account details:** provider, account number, sort code, rate, maturity date, reference and notes sit with each account (tap **Edit** on an account). Import picks them up from the rows above each tab's table. Accounts maturing within 60 days are flagged on the Accounts screen.
 - **Reports:** net worth over time, money in and out by month, spending by category, and a UK tax-year summary. The summary covers interest and dividends outside ISAs and pensions against your allowances, plus ISA subscriptions. A category counts as interest or dividends if its name says so, or set it under **More › Categories**. Tick **Tax-free** on an account (ISAs and pensions are ticked automatically; add Premium Bonds yourself) to leave it out.
+- **Registers:** the last 12 months are always shown in full. Older transactions are folded into calendar years: tap **+** to open a year and **−** to close it.
+- **Starting again:** **More › Delete all data and start again** clears everything (type DELETE to confirm), ready for a fresh import. OneDrive's version history still has the old file.
+- **Import checks:** if a tab's totals don't match its Balance column, the import shows the first row where they differ and lists any skipped rows. You can also choose to add balance adjustments so the account matches the sheet, which is useful for investment growth.
 - **More › Export to Excel** writes `Finances export.xlsx` to the same OneDrive folder, with a summary tab (including account details), a tab per account with running balances, an all-transactions tab and a tax-years tab.
 - If two devices save at the same moment, the app reloads the other device's copy and re-applies your change, so nothing is lost.
 - **Backups:** OneDrive keeps version history for `ledger.json`. On OneDrive.com, right-click the file and choose *Version history*.

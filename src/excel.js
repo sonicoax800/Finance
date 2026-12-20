@@ -86,11 +86,12 @@ function colLetter(i) { let s = ''; i++; while (i) { const m = (i - 1) % 26; s =
 export function buildAccountImport(rows, mapping, meta, categoryLookup) {
   const accountId = meta.id || uid('a');
   const parsed = [];
-  let skipped = 0;
+  const skipped = [];
+  let lastDate = null, carried = 0;
   for (let r = mapping.headerRow + 1; r < rows.length; r++) {
     const row = rows[r] || [];
     const get = (k) => (mapping[k] >= 0 ? row[mapping[k]] : null);
-    const date = parseDate(get('date'));
+    let date = parseDate(get('date'));
     let amount = null;
     if (mapping.amount >= 0) amount = parseMoney(get('amount'));
     else {
@@ -99,30 +100,59 @@ export function buildAccountImport(rows, mapping, meta, categoryLookup) {
       if (o !== null || i !== null) amount = (i || 0) - Math.abs(o || 0);
     }
     if (mapping.flip && amount !== null) amount = -amount;
+    const bal = parseMoney(get('balance'));
     const hasAny = row.some((v) => v !== null && v !== undefined && v !== '');
-    if (!date || amount === null || amount === 0) { if (hasAny) skipped++; continue; }
-    parsed.push({ r, date, amount, payee: str(get('payee')), memo: str(get('memo')), cat: str(get('category')), bal: parseMoney(get('balance')) });
+    if (!hasAny) continue;
+    // A blank date usually means "same day as the row above"
+    if (!date && lastDate && amount) { date = lastDate; carried++; }
+    if (date) lastDate = date;
+    if (!date || ((amount === null || amount === 0) && bal === null)) {
+      skipped.push({ row: r + 1, text: row.map((v) => (v instanceof Date ? parseDate(v) : v)).filter((v) => v !== null && v !== '').join(' | ').slice(0, 90), why: !date ? 'no date' : 'no amount' });
+      continue;
+    }
+    parsed.push({ r, date, amount: amount || 0, payee: str(get('payee')), memo: str(get('memo')), cat: str(get('category')), bal });
   }
-  // Sheets kept newest-first get reversed so running balances work.
+  // Sheets kept newest-first are reversed so running balances work.
   if (parsed.length > 1 && parsed[0].date > parsed[parsed.length - 1].date) parsed.reverse();
-  // stable sort by date
-  parsed.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
+  // Opening balance and balance check, in the sheet's own row order.
   let opening = meta.opening ?? 0;
-  if (meta.openingFromBalance && parsed.length && parsed[0].bal !== null) opening = parsed[0].bal - parsed[0].amount;
-
-  const transactions = parsed.map((p) => ({
-    id: uid('t'), date: p.date, account: accountId, amount: p.amount, payee: p.payee, memo: p.memo,
-    category: p.cat ? categoryLookup(p.cat) : null, to: null, cleared: true,
-  }));
+  const firstBal = parsed.find((p) => p.bal !== null);
+  if (meta.openingFromBalance && firstBal) {
+    const before = parsed.slice(0, parsed.indexOf(firstBal) + 1).reduce((s, p) => s + p.amount, 0);
+    opening = firstBal.bal - before;
+  }
+  const mismatches = [];
+  const adjustments = [];
+  let run = opening;
+  for (const p of parsed) {
+    run += p.amount;
+    if (p.bal !== null && p.bal !== run) {
+      mismatches.push({ row: p.r + 1, date: p.date, payee: p.payee, sheet: p.bal, calculated: run });
+      if (meta.reconcile) {
+        adjustments.push({ date: p.date, amount: p.bal - run, row: p.r + 1 });
+        run = p.bal;
+      }
+    }
+  }
+  const adjCat = adjustments.length ? categoryLookup('Balance adjustment') : null;
+  const ordered = [];
+  for (const p of parsed) {
+    if (p.amount) ordered.push({ date: p.date, amount: p.amount, payee: p.payee, memo: p.memo, category: p.cat ? categoryLookup(p.cat) : null });
+    const adj = adjustments.find((a) => a.row === p.r + 1);
+    if (adj) ordered.push({ date: adj.date, amount: adj.amount, payee: 'Balance adjustment', memo: `To match the sheet's balance (row ${adj.row})`, category: adjCat });
+  }
+  // stable sort by date (keeps same-day order from the sheet)
+  ordered.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const transactions = ordered.map((t) => ({ id: uid('t'), account: accountId, to: null, cleared: true, ...t }));
   const account = { id: accountId, name: meta.name, type: meta.type || 'current', opening, closed: false };
   let finalBalanceCheck = null;
   const lastBal = [...parsed].reverse().find((p) => p.bal !== null);
   if (lastBal) {
-    const calc = opening + parsed.reduce((s, p) => s + p.amount, 0);
+    const calc = opening + transactions.reduce((s, t) => s + t.amount, 0);
     finalBalanceCheck = { sheet: lastBal.bal, calculated: calc };
   }
-  return { account, transactions, skipped, finalBalanceCheck };
+  return { account, transactions, skipped, carried, mismatches: meta.reconcile ? [] : mismatches, adjusted: adjustments.length, finalBalanceCheck };
 }
 function str(v) {
   if (v === null || v === undefined) return '';

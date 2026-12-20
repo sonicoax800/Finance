@@ -6,6 +6,7 @@ import {
   monthsBetween,
 } from './ledger.js';
 import { readWorkbook, guessMapping, headerLabels, buildAccountImport, buildExport, detectDetails } from './excel.js';
+import { parseQIF, buildQifImport } from './qif.js';
 import { lineChart, pairedBars, sparkline, compact, monthLabel } from './charts.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,6 +50,7 @@ function render() {
   else if (view === 'reports') body = reportsView();
   else if (view === 'more') body = moreView();
   else if (view === 'import') body = importView();
+  else if (view === 'qif') body = qifView();
   else if (view === 'categories') body = categoriesView();
   else body = accountsView();
   const scroll = window.scrollY;
@@ -61,7 +63,7 @@ function render() {
       ${tab('', 'Accounts', 'accounts', view === '' || view === 'acct')}
       ${tab('bills', 'Scheduled', 'calendar', view === 'bills')}
       ${tab('reports', 'Reports', 'chart', view === 'reports')}
-      ${tab('more', 'More', 'more', ['more', 'import', 'categories'].includes(view))}
+      ${tab('more', 'More', 'more', ['more', 'import', 'qif', 'categories'].includes(view))}
     </nav>
     ${statusPill()}`;
   if (keepScroll) window.scrollTo(0, scroll);
@@ -191,12 +193,45 @@ function registerView(id) {
       ${detailsList(a)}
     </section>
     <input class="search" type="search" placeholder="Search payee, category, amount" value="${esc(q)}" data-act="search" data-id="${id}">
-    <ul class="list reg">
-      ${rows.map((r) => regRow(r, today)).join('') || '<li class="empty">No transactions</li>'}
-      <li class="row opening"><span>Opening balance</span><span class="amt">${fmt(a.opening || 0)}</span></li>
-    </ul>
+    ${registerGroups(id, rows, today, !!q)}
+    <ul class="list reg"><li class="row opening"><span>Opening balance</span><span class="amt">${fmt(a.opening || 0)}</span></li></ul>
     <button class="fab" data-act="newTxn" data-account="${id}" aria-label="New transaction">＋</button>`;
 }
+// Last 12 months always in full; older transactions folded into calendar years.
+function registerGroups(id, rows, today, searching) {
+  if (!rows.length) return '<ul class="list reg"><li class="empty">No transactions</li></ul>';
+  const d = new Date(Date.parse(today)); d.setUTCFullYear(d.getUTCFullYear() - 1); d.setUTCDate(d.getUTCDate() + 1);
+  const cutoff = d.toISOString().slice(0, 10);
+  const recent = rows.filter((r) => r.txn.date >= cutoff);
+  const years = new Map();
+  for (const r of rows) if (r.txn.date < cutoff) { const y = r.txn.date.slice(0, 4); if (!years.has(y)) years.set(y, []); years.get(y).push(r); }
+  const open = new Set(JSON.parse(sessionStorage.getItem('open:' + id) || '[]'));
+  let html = recent.length ? `<div class="period-head"><h2>Last 12 months</h2><span>${recent.length} transaction${recent.length > 1 ? 's' : ''}</span></div>
+    <ul class="list reg">${recent.map((r) => regRow(r, today)).join('')}</ul>` : '';
+  for (const [y, list] of years) {
+    const isOpen = searching || open.has(y);
+    const inn = list.reduce((s, r) => s + (r.amount > 0 ? r.amount : 0), 0), out = list.reduce((s, r) => s + (r.amount < 0 ? -r.amount : 0), 0);
+    const partial = list[0].txn.date.slice(0, 4) === cutoff.slice(0, 4) ? ` to ${fmtDate(list[0].txn.date).replace(/ \d{4}$/, '')}` : '';
+    html += `<button class="year ${isOpen ? 'open' : ''}" data-act="toggleYear" data-id="${id}" data-y="${y}" aria-expanded="${isOpen}">
+        <span class="pm" aria-hidden="true">${isOpen ? '−' : '+'}</span>
+        <span class="p"><b>${y}${partial}</b><small>${list.length} transaction${list.length === 1 ? "" : "s"} · in ${compact(inn)} · out ${compact(out)}</small></span>
+        <span class="a"><small>Year-end</small><b>${fmt(list[0].balance)}</b></span>
+      </button>
+      ${isOpen ? `<ul class="list reg yr">${list.map((r) => regRow(r, today)).join('')}</ul>` : ''}`;
+  }
+  return html;
+}
+actions.toggleYear = (el) => {
+  const key = 'open:' + el.dataset.id;
+  const open = new Set(JSON.parse(sessionStorage.getItem(key) || '[]'));
+  open.has(el.dataset.y) ? open.delete(el.dataset.y) : open.add(el.dataset.y);
+  sessionStorage.setItem(key, JSON.stringify([...open]));
+  const top = el.getBoundingClientRect().top;
+  render();
+  const again = document.querySelector(`[data-act=toggleYear][data-y="${el.dataset.y}"]`);
+  if (again) window.scrollBy(0, again.getBoundingClientRect().top - top);
+};
+
 function detailsList(a) {
   const items = [
     a.accountNumber && ['Account no.', `<button class="reveal" data-act="reveal" data-full="${esc(a.accountNumber)}">${esc(masked(a.accountNumber))}</button>`],
@@ -499,7 +534,7 @@ function period(L, today) {
   const d = new Date(Date.parse(today)); d.setUTCMonth(d.getUTCMonth() - 11); d.setUTCDate(1);
   return { key: '12m', y: taxYearOf(today), from: d.toISOString().slice(0, 10), to: today, label: 'Last 12 months' };
 }
-actions.period = (el) => { sessionStorage.setItem('period', el.value); render(); };
+actions.period = (el) => { sessionStorage.setItem('period', el.value); if (el.value.startsWith('ty:')) sessionStorage.setItem('taxYear', el.value.slice(3)); render(); };
 actions.nwRange = (el) => { sessionStorage.setItem('nwRange', el.dataset.v); render(); };
 actions.taxBand = (el) => store.apply({ type: 'setSettings', settings: { taxBand: el.value } });
 
@@ -576,7 +611,12 @@ function meter(label, used, allowance, { unit = 'allowance' } = {}) {
   </div>`;
 }
 
-function taxCard(L, y, today) {
+actions.taxStep = (el) => { if (el.dataset.y) { sessionStorage.setItem('taxYear', el.dataset.y); render(); } };
+actions.taxYear = (el) => { sessionStorage.setItem('taxYear', el.value); render(); };
+function taxCard(L, periodYear, today) {
+  const years = taxYearsWithData(L, today);
+  const chosen = +sessionStorage.getItem('taxYear');
+  const y = years.includes(chosen) ? chosen : periodYear;
   const r = taxYearReport(L, y);
   const band = L.settings?.taxBand || 'basic';
   const psa = PSA[band];
@@ -587,7 +627,13 @@ function taxCard(L, y, today) {
   const row = (a) => `<tr><td>${esc(a.account.name)}</td><td>${a.interest ? fmt(a.interest) : '—'}</td><td>${a.dividend ? fmt(a.dividend) : '—'}</td></tr>`;
   const noTags = !L.categories.some((c) => categoryTax(c));
   return `<section class="card report tax">
-    <div class="report-head"><h2>Tax year ${taxYearLabel(y)}</h2><span class="small">6 Apr ${y} to 5 Apr ${y + 1}${current ? ', so far' : ''}</span></div>
+    <div class="report-head"><h2>Tax year</h2>
+      <div class="ty-pick">
+        <button class="step" data-act="taxStep" data-y="${years[years.indexOf(y) + 1] ?? ''}" ${years[years.indexOf(y) + 1] === undefined ? 'disabled' : ''} aria-label="Previous tax year">‹</button>
+        <select data-act="taxYear" aria-label="Tax year">${years.map((x) => `<option value="${x}" ${x === y ? 'selected' : ''}>${taxYearLabel(x)}</option>`).join('')}</select>
+        <button class="step" data-act="taxStep" data-y="${years[years.indexOf(y) - 1] ?? ''}" ${years.indexOf(y) <= 0 ? 'disabled' : ''} aria-label="Next tax year">›</button>
+      </div>
+      <span class="small">6 Apr ${y} to 5 Apr ${y + 1}${current ? ', so far' : ''}</span></div>
     <label class="band"><span>Your income tax band</span><select data-act="taxBand">
       ${[['basic', 'Basic rate'], ['higher', 'Higher rate'], ['additional', 'Additional rate']].map(([k, l]) => `<option value="${k}" ${k === band ? 'selected' : ''}>${l}</option>`).join('')}
     </select></label>
@@ -613,6 +659,7 @@ function moreView() {
       <li><a class="row" href="#" data-act="newAccount"><span>Add an account</span><span>›</span></a></li>
       <li><a class="row" href="#/categories"><span>Categories</span><span>${store.ledger.categories.length} ›</span></a></li>
       <li><a class="row" href="#/import"><span>Import from Excel</span><span>›</span></a></li>
+      <li><a class="row" href="#/qif"><span>Import Quicken history (QIF)</span><span>›</span></a></li>
       <li><a class="row" href="#" data-act="export"><span>Export to Excel</span><span>›</span></a></li>
       <li><a class="row" href="#" data-act="reload"><span>Reload from OneDrive</span><span>↻</span></a></li>
     </ul>
@@ -620,9 +667,30 @@ function moreView() {
       <p><b>Where your data lives</b><br>Your ledger is the file <i>ledger.json</i> in OneDrive, in <i>Apps › ${esc(ctx.appFolderName)}</i>. Exports go in the same folder. The app can't see any of your other OneDrive files, and it keeps nothing on this device apart from your sign-in.</p>
       <p>OneDrive keeps version history for the file, so an earlier copy can be restored from OneDrive.com if needed.</p>
     </section>
+    <ul class="list danger-zone"><li><a class="row" href="#" data-act="wipe"><span class="neg">Delete all data and start again</span><span>›</span></a></li></ul>
     ${acct ? `<p class="center small">Signed in as ${esc(acct.username || acct.name)}</p><button class="wide" data-act="signOut">Sign out</button>` : ''}`;
 }
 actions.signOut = () => ctx.auth.signOut();
+actions.wipe = () => {
+  const L = store.ledger;
+  const wrap = modal('Delete all data', `<form class="form">
+    <p>This removes all <b>${L.accounts.length}</b> accounts, <b>${L.transactions.length}</b> transactions, ${L.schedules.length} scheduled payments and ${L.categories.length} categories from the app, on every device.</p>
+    <p class="small">OneDrive keeps earlier versions of <i>ledger.json</i>. If you need the data back, open OneDrive.com, go to Apps › ${esc(ctx.appFolderName)}, and choose Version history on that file.</p>
+    <label><span>Type DELETE to confirm</span><input name="confirm" autocomplete="off" autocapitalize="characters"></label>
+    <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary danger-solid" disabled>Delete everything</button></div>
+  </form>`);
+  const form = $('form', wrap), btn = $('.danger-solid', form);
+  form.confirm.addEventListener('input', () => { btn.disabled = form.confirm.value.trim().toUpperCase() !== 'DELETE'; });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (form.confirm.value.trim().toUpperCase() !== 'DELETE') return;
+    closeModal();
+    await store.apply({ type: 'wipe' });
+    for (const k of Object.keys(sessionStorage)) if (/^(open:|q:)/.test(k)) sessionStorage.removeItem(k);
+    toast('All data deleted');
+    location.hash = '#/import';
+  });
+};
 actions.reload = async () => {
   if (store.pending.length) { toast('Still saving, try again in a moment'); return; }
   await store.load(); runAutoEntries(); toast('Reloaded');
@@ -757,20 +825,27 @@ function sheetCard(s, i) {
     <label class="check"><input type="checkbox" data-act="mapFlip" data-i="${i}" ${s.map.flip ? 'checked' : ''}> Flip signs (if spending shows as positive)</label>
     ${s.map.balance >= 0 ? `<label class="check"><input type="checkbox" data-act="mapOpenBal" data-i="${i}" ${s.meta.openingFromBalance ? 'checked' : ''}> Work out the opening balance from the Balance column</label>` : ''}
     ${!(s.map.balance >= 0 && s.meta.openingFromBalance) ? `<label><span>Opening balance £</span><input inputmode="decimal" data-act="mapOpening" data-i="${i}" value="${(s.meta.opening / 100).toFixed(2)}"></label>` : ''}
-    ${p ? previewHTML(p) : ''}` : ''}
+    ${p ? previewHTML(p, i) : ''}` : ''}
   </section>`;
 }
-function previewHTML(p) {
+function previewHTML(p, i) {
   const chk = p.finalBalanceCheck;
   const ok = chk && chk.sheet === chk.calculated;
+  const s = importState.sheets[i];
+  const mm = p.mismatches;
   return `<div class="preview">
-    <p><b>${p.transactions.length}</b> transactions${p.skipped ? `, ${p.skipped} rows skipped (no date or amount)` : ''}. Opening balance ${fmt(p.account.opening)}.</p>
-    ${chk ? `<p class="${ok ? 'ok' : 'warn'}">${ok ? '✓ Closing balance matches the sheet' : `Closing balance ${fmt(chk.calculated)} doesn't match the sheet's ${fmt(chk.sheet)}. Check the columns or the Flip signs option.`} </p>` : ''}
+    <p><b>${p.transactions.length}</b> transaction${p.transactions.length === 1 ? "" : "s"}. Opening balance ${fmt(p.account.opening)}.${p.carried ? ` ${p.carried} row${p.carried > 1 ? 's' : ''} had no date, so the date from the row above was used.` : ''}${p.adjusted ? ` ${p.adjusted} balance adjustment${p.adjusted > 1 ? 's' : ''} added.` : ''}</p>
+    ${chk ? `<p class="${ok ? 'ok' : 'warn'}">${ok ? '✓ Closing balance matches the sheet' : `Closing balance ${fmt(chk.calculated)} doesn't match the sheet's ${fmt(chk.sheet)}.`} </p>` : ''}
+    ${mm.length ? `<div class="diag"><p><b>Where it goes wrong.</b> The running total first differs from the sheet's Balance column at <b>row ${mm[0].row}</b> (${fmtDate(mm[0].date)}${mm[0].payee ? ', ' + esc(mm[0].payee) : ''}): the sheet says ${fmt(mm[0].sheet)}, the app works out ${fmt(mm[0].calculated)}, a difference of ${fmt(mm[0].sheet - mm[0].calculated)}.</p>
+      ${mm.length > 1 ? `<p>${mm.length} rows differ in all. Check that row in Excel for a missing amount, an amount in a different column, or a sign the wrong way round.</p>` : ''}</div>` : ''}
+    ${p.skipped.length ? `<details class="diag"><summary>${p.skipped.length} row${p.skipped.length > 1 ? 's' : ''} skipped</summary><ul>${p.skipped.slice(0, 30).map((k) => `<li>Row ${k.row} (${k.why}): ${esc(k.text)}</li>`).join('')}</ul></details>` : ''}
+    ${s.map.balance >= 0 && (mm.length || s.meta.reconcile) ? `<label class="check"><input type="checkbox" data-act="mapReconcile" data-i="${i}" ${s.meta.reconcile ? 'checked' : ''}> Add balance adjustments wherever the sheet's balance differs, so the account matches the sheet. Useful for investment growth or values entered without a transaction.</label>` : ''}
     <table>${p.transactions.slice(-4).map((t) => `<tr><td>${fmtDate(t.date)}</td><td>${esc(t.payee)}</td><td class="${t.amount < 0 ? 'neg' : 'pos'}">${fmt(t.amount)}</td></tr>`).join('')}</table>
   </div>`;
 }
 const sIdx = (el) => importState.sheets[+el.dataset.i];
 actions.mapInclude = (el) => { sIdx(el).include = el.checked; render(); };
+actions.mapReconcile = (el) => { sIdx(el).meta.reconcile = el.checked; render(); };
 actions.mapMode = (el) => { sIdx(el).mode = el.value; render(); };
 actions.mapDetail = (el) => { sIdx(el).details[el.dataset.f] = el.value.trim(); };
 actions.mapCol = (el) => {
@@ -850,6 +925,122 @@ actions.importGo = () => {
   store.apply(...importState.result.detailOps, { type: 'importBatch', accounts, categories, transactions: txns });
   importState = null;
   toast(`Imported ${txns.length} transactions`);
+  location.hash = '#/';
+};
+
+// ---------------------------------------------------------------- Quicken (QIF) import
+let qifState = null;
+function qifPlanDefaults(parsed) {
+  const L = store.ledger;
+  const plan = {};
+  for (const a of parsed.accounts) {
+    const ex = L.accounts.find((x) => x.name.toLowerCase() === a.name.toLowerCase());
+    const first = ex ? L.transactions.filter((t) => t.account === ex.id || t.to === ex.id).map((t) => t.date).sort()[0] : '';
+    plan[a.name] = { target: ex ? ex.id : 'new', name: a.name, type: a.type || 'other', before: first || '' };
+  }
+  return plan;
+}
+function qifBuild() {
+  const cats = [];
+  const L = store.ledger;
+  const lookup = (name) => {
+    const ex = L.categories.find((c) => c.name.toLowerCase() === name.toLowerCase()) || cats.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (ex) return ex.id;
+    const c = { id: uid('c'), name }; cats.push(c); return c.id;
+  };
+  const r = buildQifImport(qifState.parsed, qifState.plan, L, { uid, categoryLookup: lookup });
+  return { ...r, categories: cats };
+}
+function qifView() {
+  const back = '<header><a href="#/more" class="back">‹ More</a></header><h1 class="pad">Import Quicken history</h1>';
+  if (!qifState) {
+    return `${back}<section class="card">
+      <p>In Quicken for Windows, choose <b>File › Export › QIF file</b>, pick <b>All accounts</b> (or one account), tick <b>Transactions</b> and <b>Account list</b>, and save the .qif file to OneDrive.</p>
+      <p>Then choose it here. It's read on this device, and only the transactions you import are saved to the app's OneDrive folder.</p>
+      <input type="file" accept=".qif,.QIF,text/plain" data-act="qifFile"></section>
+      <p class="pad small">Bank, cash, credit card, asset and loan accounts come across in full, including splits and transfers. For investment accounts, dividends, interest and cash in or out come across, but share purchases, sales and prices don't.</p>`;
+  }
+  const r = qifBuild();
+  const L = store.ledger;
+  const sumFor = (name) => r.summary.find((x) => x.name === name);
+  const cards = qifState.parsed.accounts.map((a, i) => {
+    const p = qifState.plan[a.name];
+    const sm = sumFor(a.name);
+    const ex = p.target !== 'new' && p.target !== 'skip' ? accountById(L, p.target) : null;
+    const dates = a.txns.map((t) => t.date).sort();
+    const match = ex && sm ? sm.closing === (ex.opening || 0) : null;
+    return `<section class="card sheet-card ${p.target === 'skip' ? 'off' : ''}">
+      <div class="qif-head"><b>${esc(a.name)}</b><span class="small">${a.txns.length} entries · ${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}</span></div>
+      <label class="mode"><span>Import into</span><select data-act="qifTarget" data-i="${i}">
+        <option value="new" ${p.target === 'new' ? 'selected' : ''}>A new account</option>
+        ${L.accounts.map((x) => `<option value="${x.id}" ${p.target === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
+        <option value="skip" ${p.target === 'skip' ? 'selected' : ''}>Don't import</option></select></label>
+      ${p.target === 'new' ? `<div class="grid">
+        <label><span>Account name</span><input data-act="qifName" data-i="${i}" value="${esc(p.name)}"></label>
+        <label><span>Type</span><select data-act="qifType" data-i="${i}">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<option value="${k}" ${k === p.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>` : ''}
+      ${p.target !== 'skip' ? `<label class="mode"><span>Only import transactions before</span><input type="date" data-act="qifBefore" data-i="${i}" value="${esc(p.before)}"></label>
+        <p class="hint">${ex ? 'Set to the first date already in this account, so nothing is imported twice.' : 'Leave blank to import everything.'}</p>` : ''}
+      ${sm ? `<div class="preview"><p><b>${sm.count}</b> transaction${sm.count === 1 ? "" : "s"}. Opening balance ${fmt(sm.opening)}. Balance ${p.before ? 'on ' + fmtDate(p.before) : 'at the end'}: <b>${fmt(sm.closing)}</b>.${sm.skippedInv ? ` ${sm.skippedInv} share purchases, sales or other investment entries left out.` : ''}</p>
+        ${ex ? `<p class="${match ? 'ok' : 'warn'}">${match ? `✓ Joins up with “${esc(ex.name)}”, whose opening balance is ${fmt(ex.opening || 0)}` : `“${esc(ex.name)}” currently opens at ${fmt(ex.opening || 0)}, so the history doesn't join up exactly (difference ${fmt((ex.opening || 0) - sm.closing)}). Its opening balance will become ${fmt(sm.opening)} and a balance adjustment will cover the difference.`}</p>` : ''}</div>` : ''}
+    </section>`;
+  }).join('');
+  return `${back}
+    <label class="check pad"><input type="checkbox" data-act="qifDayFirst" ${qifState.parsed.dayFirst ? 'checked' : ''}> Dates are day/month (UK format)</label>
+    ${qifState.parsed.warnings.length ? `<p class="pad warn">${qifState.parsed.warnings.length} entries couldn't be read and were left out.</p>` : ''}
+    ${cards}
+    <div class="buttons pad"><button data-act="qifCancel">Cancel</button><button class="primary" data-act="qifGo">Import ${r.transactions.length} transactions</button></div>`;
+}
+async function decodeFile(f) {
+  const buf = await f.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); }
+}
+actions.qifFile = async (el) => {
+  const f = el.files[0]; if (!f) return;
+  const text = await decodeFile(f);
+  const parsed = parseQIF(text, { defaultName: f.name.replace(/\.qif$/i, '') });
+  if (!parsed.accounts.length) { alert('No transactions found in that file. Check it is a QIF export.'); return; }
+  qifState = { text, name: f.name, parsed, plan: qifPlanDefaults(parsed) };
+  render();
+};
+const qa = (el) => qifState.plan[qifState.parsed.accounts[+el.dataset.i].name];
+actions.qifTarget = (el) => {
+  const p = qa(el); p.target = el.value;
+  const ex = accountById(store.ledger, el.value);
+  if (ex) p.before = store.ledger.transactions.filter((t) => t.account === ex.id || t.to === ex.id).map((t) => t.date).sort()[0] || '';
+  else if (el.value === 'new') p.before = '';
+  render();
+};
+actions.qifName = (el) => { qa(el).name = el.value; };
+actions.qifType = (el) => { qa(el).type = el.value; };
+actions.qifBefore = (el) => { qa(el).before = el.value; clearTimeout(actions._qb); actions._qb = setTimeout(render, 500); };
+actions.qifDayFirst = (el) => {
+  const parsed = parseQIF(qifState.text, { dayFirst: el.checked, defaultName: qifState.name.replace(/\.qif$/i, '') });
+  qifState = { ...qifState, parsed, plan: { ...qifPlanDefaults(parsed), ...qifState.plan } };
+  render();
+};
+actions.qifCancel = () => { qifState = null; location.hash = '#/more'; render(); };
+actions.qifGo = () => {
+  const r = qifBuild();
+  if (!r.transactions.length) { alert('Nothing to import with these choices.'); return; }
+  const L = store.ledger;
+  const ops = [];
+  const extra = [];
+  for (const acc of r.openingUpdates) {
+    const sm = r.summary.find((x) => x.id === acc.id);
+    const old = accountById(L, acc.id);
+    ops.push({ type: 'upsertAccount', account: acc });
+    const gap = (old.opening || 0) - sm.closing;
+    const cutoff = qifState.plan[sm.name].before;
+    if (gap && cutoff) {
+      const cat = L.categories.find((c) => c.name === 'Balance adjustment') || r.categories.find((c) => c.name === 'Balance adjustment') || (() => { const c = { id: uid('c'), name: 'Balance adjustment' }; r.categories.push(c); return c; })();
+      const d = new Date(Date.parse(cutoff) - 86400000).toISOString().slice(0, 10);
+      extra.push({ id: uid('t'), date: d, account: acc.id, amount: gap, payee: 'Balance adjustment', memo: 'Joins Quicken history to existing data', category: cat.id, to: null, cleared: true });
+    }
+  }
+  ops.push({ type: 'importBatch', accounts: r.newAccounts, categories: r.categories, transactions: [...r.transactions, ...extra] });
+  store.apply(...ops);
+  toast(`Imported ${r.transactions.length} transactions from Quicken`);
+  qifState = null;
   location.hash = '#/';
 };
 

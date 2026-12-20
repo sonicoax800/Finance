@@ -51,7 +51,7 @@ const a2 = buildAccountImport(sheets[1].rows, m2, { name:'ISA', type:'isa' }, lo
 console.log(a1.account, a1.skipped, a1.finalBalanceCheck);
 assert.equal(a1.account.opening, 100000);
 assert.equal(a1.transactions.length, 3);
-assert.equal(a1.skipped, 1);
+assert.equal(a1.skipped.length, 1);
 assert.deepEqual(a1.finalBalanceCheck, {sheet:244750, calculated:244750});
 let txns = [...a1.transactions, ...a2.transactions];
 const pairs = L.findTransferPairs(txns);
