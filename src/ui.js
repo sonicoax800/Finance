@@ -1,9 +1,12 @@
 import {
   ACCOUNT_TYPES, FREQUENCIES, uid, fmt, fmtDate, todayISO, parseMoney, addFrequency, accountById, categoryName,
   findOrCreateCategory, findPayee, registerFor, balanceOf, dueSchedules, scheduleTxn, autoEnterOps,
-  findTransferPairs, mergePair, emptyLedger,
+  findTransferPairs, mergePair, emptyLedger, isTaxFree, categoryTax, TAX_TAGS, taxYearOf, taxYearLabel, taxYearRange,
+  taxYearReport, taxYearsWithData, PSA, dividendAllowance, ISA_ALLOWANCE, netWorthSeries, cashflow, spendingByCategory,
+  monthsBetween,
 } from './ledger.js';
-import { readWorkbook, guessMapping, headerLabels, buildAccountImport, buildExport } from './excel.js';
+import { readWorkbook, guessMapping, headerLabels, buildAccountImport, buildExport, detectDetails } from './excel.js';
+import { lineChart, pairedBars, sparkline, compact, monthLabel } from './charts.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -15,7 +18,9 @@ let store, ctx, importState = null;
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
   store.on(() => render());
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  let rw = window.innerWidth;
+  window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - rw) > 20) { rw = window.innerWidth; mountCharts(); } });
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible') {
       try { await store.refresh(); runAutoEntries(); } catch (e) { /* offline: keep current copy */ }
@@ -37,9 +42,11 @@ function render() {
   const app = $('#app');
   const [view, arg] = route();
   const L = store.ledger;
+  chartJobs = [];
   let body;
   if (view === 'acct' && accountById(L, arg)) body = registerView(arg);
   else if (view === 'bills') body = billsView();
+  else if (view === 'reports') body = reportsView();
   else if (view === 'more') body = moreView();
   else if (view === 'import') body = importView();
   else if (view === 'categories') body = categoriesView();
@@ -50,17 +57,33 @@ function render() {
   app.innerHTML = `
     ${ctx.demo ? '<div class="demo">Demo mode: sample data, nothing is saved</div>' : ''}
     <main>${body}</main>
-    <nav class="tabs">
-      ${tab('', 'Accounts', view === '' || view === 'acct')}
-      ${tab('bills', 'Scheduled', view === 'bills')}
-      ${tab('more', 'More', ['more', 'import', 'categories'].includes(view))}
+    <nav class="tabs" aria-label="Sections">
+      ${tab('', 'Accounts', 'accounts', view === '' || view === 'acct')}
+      ${tab('bills', 'Scheduled', 'calendar', view === 'bills')}
+      ${tab('reports', 'Reports', 'chart', view === 'reports')}
+      ${tab('more', 'More', 'more', ['more', 'import', 'categories'].includes(view))}
     </nav>
     ${statusPill()}`;
   if (keepScroll) window.scrollTo(0, scroll);
   bind(app);
+  mountCharts();
 }
 
-function tab(r, label, on) { return `<a href="#/${r}" class="${on ? 'on' : ''}">${label}</a>`; }
+const ICONS = {
+  accounts: '<path d="M3 9.5 12 4l9 5.5M5 10v8m4.67-8v8m4.66-8v8M19 10v8M3 20h18"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4m8-4v4"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/>',
+  chart: '<path d="M4 20V4m0 16h16"/><path d="m7 15 4-5 3 3 5-6"/>',
+  more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>',
+};
+const icon = (n) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+function tab(r, label, ic, on) { return `<a href="#/${r}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`; }
+
+// Charts are drawn after the HTML is in place, from data stashed by the view.
+let chartJobs = [];
+function chart(fn) { const id = 'ch' + chartJobs.length; chartJobs.push([id, fn]); return `<div class="chart-host" id="${id}"></div>`; }
+function mountCharts() {
+  for (const [id, fn] of chartJobs) { const host = document.getElementById(id); if (host) fn(host); }
+}
 
 function statusPill() {
   if (store.status === 'saving') return '<div class="pill">Saving…</div>';
@@ -82,35 +105,71 @@ function bind(root) {
 actions.retry = () => store.save();
 
 // ---------------------------------------------------------------- accounts
+function initials(a) {
+  const src = (a.institution || a.name).replace(/\b(the|plc|ltd|bank|building society|bs)\b/gi, '').trim() || a.name;
+  const w = src.split(/\s+/).filter(Boolean);
+  return ((w[0]?.[0] || '') + (w[1]?.[0] || w[0]?.[1] || '')).toUpperCase();
+}
+const masked = (n) => (n ? '•••• ' + String(n).replace(/\s/g, '').slice(-4) : '');
+function daysUntil(iso) { return Math.round((Date.parse(iso) - Date.parse(todayISO())) / 86400000); }
+function maturityChip(a, long = false) {
+  if (!a.maturity) return '';
+  const d = daysUntil(a.maturity);
+  const soon = d >= 0 && d <= 60;
+  const txt = d < 0 ? `Matured ${fmtDate(a.maturity)}` : d === 0 ? 'Matures today' : soon && !long ? `Matures in ${d} day${d === 1 ? '' : 's'}` : `Matures ${fmtDate(a.maturity)}`;
+  return `<span class="chip ${soon || d < 0 ? 'soon' : ''}">${txt}</span>`;
+}
+
 function accountsView() {
   const L = store.ledger;
   const today = todayISO();
   if (!L.accounts.length) {
-    return `<header><h1>Accounts</h1></header>
+    return `<header class="top"><h1>Accounts</h1></header>
       <div class="empty">
-        <p>No accounts yet.</p>
-        <button class="primary" data-act="newAccount">Add an account</button>
-        <a class="btn" href="#/import">Import from my Excel workbook</a>
+        <p>Add your first account, or bring in your existing workbook with one tab per account.</p>
+        <a class="btn primary" href="#/import">Import from Excel</a>
+        <button data-act="newAccount">Add an account</button>
       </div>`;
   }
   const open = L.accounts.filter((a) => !a.closed);
   const net = open.reduce((s, a) => s + balanceOf(L, a.id, today), 0);
+  const series = netWorthSeries(L, today);
+  const yearAgo = series.length > 12 ? series[series.length - 13].value : null;
+  const change = yearAgo !== null ? net - yearAgo : null;
   const due = dueSchedules(L, today, 0).filter((s) => !s.auto);
+  const maturing = open.filter((a) => a.maturity && daysUntil(a.maturity) <= 60).sort((a, b) => a.maturity.localeCompare(b.maturity));
   const groups = {};
   for (const a of open) (groups[a.type] ||= []).push(a);
   const closed = L.accounts.filter((a) => a.closed);
-  return `<header><h1>Accounts</h1><button class="icon" data-act="newAccount" aria-label="Add account">＋</button></header>
-    <section class="card net"><span>Net worth</span><strong class="${net < 0 ? 'neg' : ''}">${fmt(net)}</strong></section>
-    ${due.length ? `<a class="banner" href="#/bills">${due.length} scheduled payment${due.length > 1 ? 's' : ''} due — review</a>` : ''}
-    ${Object.keys(ACCOUNT_TYPES).filter((t) => groups[t]).map((t) => `
-      <h2>${ACCOUNT_TYPES[t]}</h2>
-      <ul class="list">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`).join('')}
-    ${closed.length ? `<details><summary>Closed accounts (${closed.length})</summary><ul class="list">${closed.map((a) => acctRow(a, today)).join('')}</ul></details>` : ''}
+  const spark = series.slice(-24).map((p) => p.value);
+  return `<header class="top"><h1>Accounts</h1><button class="icon" data-act="newAccount" aria-label="Add account">＋</button></header>
+    <section class="hero">
+      <div class="hero-label">Net worth today</div>
+      <div class="hero-value">${heroMoney(net)}</div>
+      ${change !== null ? `<div class="hero-sub">${change >= 0 ? '▲' : '▼'} ${fmt(Math.abs(change))} over 12 months</div>` : `<div class="hero-sub">${open.length} account${open.length > 1 ? 's' : ''}</div>`}
+      ${spark.length > 2 ? chart((h) => sparkline(h, spark, { color: 'var(--brass)' })) : ''}
+    </section>
+    ${due.length ? `<a class="notice" href="#/bills"><b>${due.length} scheduled payment${due.length > 1 ? 's' : ''} due</b><span>Review</span></a>` : ''}
+    ${maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`).join('')}
+    ${Object.keys(ACCOUNT_TYPES).filter((t) => groups[t]).map((t) => {
+      const sub = groups[t].reduce((s, a) => s + balanceOf(L, a.id, today), 0);
+      return `<div class="group-head"><h2>${ACCOUNT_TYPES[t]}</h2><span>${fmt(sub)}</span></div>
+      <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
+    }).join('')}
+    ${closed.length ? `<details><summary>Closed accounts (${closed.length})</summary><ul class="list accts">${closed.map((a) => acctRow(a, today)).join('')}</ul></details>` : ''}
     <button class="fab" data-act="newTxn" aria-label="New transaction">＋</button>`;
+}
+function heroMoney(p) {
+  const [whole, pence] = fmt(p).split('.');
+  return `${esc(whole)}<span class="pence">.${pence}</span>`;
 }
 function acctRow(a, today) {
   const b = balanceOf(store.ledger, a.id, today);
-  return `<li><a href="#/acct/${a.id}" class="row"><span>${esc(a.name)}</span><span class="amt ${b < 0 ? 'neg' : ''}">${fmt(b)}</span></a></li>`;
+  const meta = [a.institution, masked(a.accountNumber)].filter(Boolean).map(esc).join(' · ');
+  return `<li><a href="#/acct/${a.id}" class="row acct">
+    <span class="mono" aria-hidden="true">${esc(initials(a))}</span>
+    <span class="p"><b>${esc(a.name)}</b>${meta || a.maturity ? `<small>${meta}${a.maturity ? ' ' + maturityChip(a) : ''}</small>` : ''}</span>
+    <span class="amt ${b < 0 ? 'neg' : ''}">${fmt(b)}</span></a></li>`;
 }
 
 // ---------------------------------------------------------------- register
@@ -124,10 +183,12 @@ function registerView(id) {
   const bal = balanceOf(L, id, today);
   const all = balanceOf(L, id);
   return `<header><a href="#/" class="back">‹ Accounts</a><button class="link" data-act="editAccount" data-id="${id}">Edit</button></header>
-    <section class="card reg-head">
-      <h1>${esc(a.name)}</h1>
+    <section class="reg-head">
+      <div class="reg-title"><span class="mono lg" aria-hidden="true">${esc(initials(a))}</span>
+        <div><h1>${esc(a.name)}</h1><div class="sub">${esc(a.institution || ACCOUNT_TYPES[a.type])}${isTaxFree(a) ? ' · tax-free' : ''}</div></div></div>
       <div class="bal ${bal < 0 ? 'neg' : ''}">${fmt(bal)}</div>
       ${all !== bal ? `<div class="sub">${fmt(all)} including future-dated</div>` : ''}
+      ${detailsList(a)}
     </section>
     <input class="search" type="search" placeholder="Search payee, category, amount" value="${esc(q)}" data-act="search" data-id="${id}">
     <ul class="list reg">
@@ -136,6 +197,20 @@ function registerView(id) {
     </ul>
     <button class="fab" data-act="newTxn" data-account="${id}" aria-label="New transaction">＋</button>`;
 }
+function detailsList(a) {
+  const items = [
+    a.accountNumber && ['Account no.', `<button class="reveal" data-act="reveal" data-full="${esc(a.accountNumber)}">${esc(masked(a.accountNumber))}</button>`],
+    a.sortCode && ['Sort code', esc(a.sortCode)],
+    a.rate && ['Rate', esc(a.rate)],
+    a.maturity && ['Matures', `${fmtDate(a.maturity)} ${maturityChip(a).replace(/Matures [^<]*/, (m) => (daysUntil(a.maturity) > 60 ? '' : m))}`],
+    a.reference && ['Reference', esc(a.reference)],
+  ].filter(Boolean);
+  const notes = a.notes ? `<p class="notes">${esc(a.notes)}</p>` : '';
+  if (!items.length && !notes) return '';
+  return `<dl class="details">${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${notes}`;
+}
+actions.reveal = (el) => { el.textContent = el.textContent.startsWith('•') ? el.dataset.full : '•••• ' + el.dataset.full.replace(/\s/g, '').slice(-4); };
+
 function regRow(r, today) {
   const L = store.ledger, t = r.txn;
   const label = r.other ? `${r.amount < 0 ? '→' : '←'} ${esc(accountById(L, r.other)?.name || '?')}` : esc(categoryName(L, t.category));
@@ -310,15 +385,31 @@ actions.newAccount = () => openAccount(null);
 actions.editAccount = (el) => openAccount(el.dataset.id);
 function openAccount(id) {
   const a = (id && { ...accountById(store.ledger, id) }) || { id: uid('a'), name: '', type: 'current', opening: 0, closed: false };
+  const tf = isTaxFree(a);
   const wrap = modal(id ? 'Edit account' : 'New account', `<form class="form">
     <label><span>Name</span><input name="name" value="${esc(a.name)}" required autocomplete="off"></label>
     <label><span>Type</span><select name="type">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label><span>Opening balance £</span><input name="opening" inputmode="decimal" value="${(a.opening / 100).toFixed(2)}"></label>
-    <p class="hint">Use a minus sign for money owed, e.g. a credit card balance.</p>
+    <label><span>Provider</span><input name="institution" value="${esc(a.institution)}" placeholder="e.g. Nationwide" autocomplete="off"></label>
+    <div class="two">
+      <label><span>Account number</span><input name="accountNumber" value="${esc(a.accountNumber)}" inputmode="numeric" autocomplete="off"></label>
+      <label><span>Sort code</span><input name="sortCode" value="${esc(a.sortCode)}" placeholder="00-00-00" inputmode="numeric" autocomplete="off"></label>
+    </div>
+    <div class="two">
+      <label><span>Interest rate</span><input name="rate" value="${esc(a.rate)}" placeholder="e.g. 4.25% AER" autocomplete="off"></label>
+      <label><span>Maturity date</span><input type="date" name="maturity" value="${esc(a.maturity)}"></label>
+    </div>
+    <label><span>Reference / roll number</span><input name="reference" value="${esc(a.reference)}" autocomplete="off"></label>
+    <label><span>Notes</span><textarea name="notes" rows="2">${esc(a.notes)}</textarea></label>
+    <label><span>Opening balance £</span><input name="opening" inputmode="decimal" value="${((a.opening || 0) / 100).toFixed(2)}"></label>
+    <p class="hint">Use a minus sign for money owed, such as a credit card balance.</p>
+    <label class="check"><input type="checkbox" name="taxFree" ${tf ? 'checked' : ''}> Tax-free (ISA, pension, Premium Bonds), so its interest and dividends are left out of tax reports</label>
     ${id ? `<label class="check"><input type="checkbox" name="closed" ${a.closed ? 'checked' : ''}> Account closed (hide it)</label>` : ''}
     <div class="buttons">${id ? '<button type="button" class="danger" data-del>Delete</button>' : ''}<button class="primary">Save</button></div>
   </form>`);
   const form = $('form', wrap);
+  let tfTouched = a.taxFree !== undefined;
+  form.taxFree.addEventListener('change', () => { tfTouched = true; });
+  form.type.addEventListener('change', () => { if (!tfTouched) form.taxFree.checked = ['isa', 'pension'].includes(form.type.value); });
   if (!id) setTimeout(() => form.name.focus(), 50);
   $('[data-del]', form)?.addEventListener('click', () => {
     const used = store.ledger.transactions.some((t) => t.account === id || t.to === id) || store.ledger.schedules.some((s) => s.template.account === id || s.template.to === id);
@@ -330,7 +421,13 @@ function openAccount(id) {
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    store.apply({ type: 'upsertAccount', account: { ...a, name: form.name.value.trim(), type: form.type.value, opening: parseMoney(form.opening.value) || 0, closed: form.closed ? form.closed.checked : false } });
+    const v = (n) => form[n].value.trim();
+    store.apply({ type: 'upsertAccount', account: {
+      ...a, name: v('name'), type: form.type.value, opening: parseMoney(form.opening.value) || 0,
+      institution: v('institution'), accountNumber: v('accountNumber'), sortCode: v('sortCode'), rate: v('rate'),
+      maturity: form.maturity.value || '', reference: v('reference'), notes: v('notes'),
+      taxFree: form.taxFree.checked, closed: form.closed ? form.closed.checked : false,
+    } });
     closeModal();
     if (!id) location.hash = '#/acct/' + a.id;
   });
@@ -354,7 +451,7 @@ function billsView() {
       ${due ? `<div class="sched-btns"><button data-act="skipSchedule" data-id="${s.id}">Skip</button><button class="primary" data-act="enterSchedule" data-id="${s.id}">Enter</button></div>` : ''}
     </li>`;
   };
-  return `<header><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>
+  return `<header class="top"><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>
     ${active.length ? `<ul class="list">${active.map(item).join('')}</ul>` : `<div class="empty"><p>No scheduled payments. Add standing orders, direct debits and regular transfers here.</p><button class="primary" data-act="newSchedule">Add one</button></div>`}
     ${ended.length ? `<details><summary>Ended (${ended.length})</summary><ul class="list">${ended.map(item).join('')}</ul></details>` : ''}`;
 }
@@ -392,10 +489,126 @@ function openSchedule(id) {
   });
 }
 
+// ---------------------------------------------------------------- reports
+function period(L, today) {
+  const v = sessionStorage.getItem('period') || '12m';
+  if (v.startsWith('ty:')) {
+    const y = +v.slice(3); const [from, to] = taxYearRange(y);
+    return { key: v, y, from, to: to > today ? today : to, label: `${taxYearLabel(y)} tax year` };
+  }
+  const d = new Date(Date.parse(today)); d.setUTCMonth(d.getUTCMonth() - 11); d.setUTCDate(1);
+  return { key: '12m', y: taxYearOf(today), from: d.toISOString().slice(0, 10), to: today, label: 'Last 12 months' };
+}
+actions.period = (el) => { sessionStorage.setItem('period', el.value); render(); };
+actions.nwRange = (el) => { sessionStorage.setItem('nwRange', el.dataset.v); render(); };
+actions.taxBand = (el) => store.apply({ type: 'setSettings', settings: { taxBand: el.value } });
+
+function reportsView() {
+  const L = store.ledger;
+  const today = todayISO();
+  if (!L.transactions.length) return `<header class="top"><h1>Reports</h1></header><div class="empty"><p>Reports appear once you've added or imported some transactions.</p></div>`;
+  const P = period(L, today);
+  const years = taxYearsWithData(L, today);
+
+  // Net worth
+  const range = sessionStorage.getItem('nwRange') || '2y';
+  let nw = netWorthSeries(L, today);
+  if (range !== 'all') nw = nw.slice(-(range === '1y' ? 13 : range === '5y' ? 61 : 25));
+  const nwPts = nw.map((p) => ({ label: monthLabel(p.month, nw.length > 13 ? true : false).replace(/ 20(\d\d)/, ' ’$1'), tip: `End of ${monthLabel(p.month)}`, value: p.value }));
+  const first = nw[0]?.value ?? 0, lastV = nw[nw.length - 1]?.value ?? 0;
+
+  // Cash flow
+  const cf = cashflow(L, P.from, P.to);
+  const tin = cf.reduce((s, r) => s + r.in, 0), tout = cf.reduce((s, r) => s + r.out, 0);
+  const cfRows = cf.map((r) => ({ label: monthLabel(r.month, false), tip: monthLabel(r.month), a: r.in, b: r.out }));
+
+  // Spending by category
+  const cats = spendingByCategory(L, P.from, P.to);
+  const top = cats.slice(0, 8);
+  if (cats.length > 8) top.push({ name: `Other (${cats.length - 8})`, value: cats.slice(8).reduce((s, c) => s + c.value, 0), other: true });
+  const maxCat = Math.max(1, ...top.map((c) => c.value));
+
+  return `<header class="top"><h1>Reports</h1></header>
+    <label class="period"><span class="sr">Period</span><select data-act="period">
+      <option value="12m" ${P.key === '12m' ? 'selected' : ''}>Last 12 months</option>
+      ${years.map((y) => `<option value="ty:${y}" ${P.key === 'ty:' + y ? 'selected' : ''}>${taxYearLabel(y)} tax year</option>`).join('')}
+    </select></label>
+
+    <section class="card report">
+      <div class="report-head"><h2>Net worth</h2>
+        <div class="seg small">${[['1y', '1Y'], ['2y', '2Y'], ['5y', '5Y'], ['all', 'All']].map(([k, l]) => `<button class="${range === k ? 'on' : ''}" data-act="nwRange" data-v="${k}">${l}</button>`).join('')}</div></div>
+      <div class="stat-row"><div><span>Now</span><b>${fmt(lastV)}</b></div><div><span>Change</span><b class="${lastV - first < 0 ? 'neg' : 'pos'}">${lastV - first >= 0 ? '+' : ''}${fmt(lastV - first)}</b></div></div>
+      ${chart((h) => lineChart(h, nwPts))}
+    </section>
+
+    <section class="card report">
+      <div class="report-head"><h2>Money in and out</h2><span class="small">${esc(P.label)}</span></div>
+      <div class="stat-row">
+        <div><span><i class="key in"></i>In</span><b>${fmt(tin)}</b></div>
+        <div><span><i class="key out"></i>Out</span><b>${fmt(tout)}</b></div>
+        <div><span>Net</span><b class="${tin - tout < 0 ? 'neg' : 'pos'}">${tin - tout >= 0 ? '+' : ''}${fmt(tin - tout)}</b></div>
+      </div>
+      ${chart((h) => pairedBars(h, cfRows, { names: ['In', 'Out'] }))}
+      <p class="foot">Transfers between your own accounts aren't counted.</p>
+    </section>
+
+    <section class="card report">
+      <div class="report-head"><h2>Spending by category</h2><span class="small">${esc(P.label)}</span></div>
+      ${top.length ? `<ul class="hbars">${top.map((c) => `<li><span class="hb-name">${esc(c.name)}</span><span class="hb-val">${fmt(c.value)}</span>
+        <span class="hb-pct">${tout ? Math.round((c.value / tout) * 100) : 0}%</span>
+        <span class="hb-track"><span class="hb-bar ${c.other ? 'other' : ''}" style="width:${Math.max(1.5, (c.value / maxCat) * 100).toFixed(1)}%"></span></span></li>`).join('')}</ul>` : '<p class="chart-empty">No spending in this period.</p>'}
+      <p class="foot">Categories are grouped by the part before a colon, so “Bills: Energy” counts under Bills.</p>
+    </section>
+
+    ${taxCard(L, P.y, today)}`;
+}
+
+function meter(label, used, allowance, { unit = 'allowance' } = {}) {
+  const pct = allowance > 0 ? Math.min(100, (used / allowance) * 100) : used > 0 ? 100 : 0;
+  const over = used - allowance;
+  const status = over > 0
+    ? `<span class="status bad"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="currentColor"/><path d="M8 6v3.5M8 11.6v.1" stroke="var(--card)" stroke-width="1.6" stroke-linecap="round"/></svg>${fmt(over)} over</span>`
+    : `<span class="status ok"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="m4.8 8.2 2.1 2.1 4.3-4.6" stroke="var(--card)" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>${fmt(-over)} left</span>`;
+  return `<div class="meter">
+    <div class="meter-top"><span>${label}</span><b>${fmt(used)}</b></div>
+    <div class="meter-track"><span class="meter-fill ${over > 0 ? 'over' : ''}" style="width:${pct.toFixed(1)}%"></span></div>
+    <div class="meter-foot"><span>${unit} ${fmt(allowance)}</span>${status}</div>
+  </div>`;
+}
+
+function taxCard(L, y, today) {
+  const r = taxYearReport(L, y);
+  const band = L.settings?.taxBand || 'basic';
+  const psa = PSA[band];
+  const divA = dividendAllowance(y);
+  const current = y === taxYearOf(today);
+  const taxable = r.accounts.filter((a) => !a.taxFree);
+  const free = r.accounts.filter((a) => a.taxFree);
+  const row = (a) => `<tr><td>${esc(a.account.name)}</td><td>${a.interest ? fmt(a.interest) : '—'}</td><td>${a.dividend ? fmt(a.dividend) : '—'}</td></tr>`;
+  const noTags = !L.categories.some((c) => categoryTax(c));
+  return `<section class="card report tax">
+    <div class="report-head"><h2>Tax year ${taxYearLabel(y)}</h2><span class="small">6 Apr ${y} to 5 Apr ${y + 1}${current ? ', so far' : ''}</span></div>
+    <label class="band"><span>Your income tax band</span><select data-act="taxBand">
+      ${[['basic', 'Basic rate'], ['higher', 'Higher rate'], ['additional', 'Additional rate']].map(([k, l]) => `<option value="${k}" ${k === band ? 'selected' : ''}>${l}</option>`).join('')}
+    </select></label>
+    <div class="meters">
+      ${meter('Savings interest outside ISAs', r.interest, psa, { unit: 'Personal savings allowance' })}
+      ${meter('Dividends outside ISAs', r.dividend, divA, { unit: 'Dividend allowance' })}
+      ${meter('Paid into ISAs', r.isaSubs, ISA_ALLOWANCE, { unit: 'ISA allowance' })}
+    </div>
+    ${taxable.length ? `<h3>Taxable accounts</h3><table class="tbl"><thead><tr><th>Account</th><th>Interest</th><th>Dividends</th></tr></thead><tbody>${taxable.map(row).join('')}
+      <tr class="tot"><td>Total</td><td>${fmt(r.interest)}</td><td>${fmt(r.dividend)}</td></tr></tbody></table>` : ''}
+    ${free.length ? `<h3>Tax-free accounts</h3><table class="tbl"><thead><tr><th>Account</th><th>Interest</th><th>Dividends</th></tr></thead><tbody>${free.map(row).join('')}</tbody></table>` : ''}
+    ${r.isaByAccount.length ? `<h3>ISA subscriptions</h3><table class="tbl"><tbody>${r.isaByAccount.map((x) => `<tr><td>${esc(x.account?.name)}</td><td>${fmt(x.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${noTags ? `<p class="notice-inline">No categories are marked as interest or dividends yet. Name a category “Interest” or “Dividends”, or set it under More › Categories.</p>` : ''}
+    <p class="foot">A guide, not tax advice. It uses the personal savings allowance (£1,000 basic, £500 higher, £0 additional) and the dividend allowance for ${taxYearLabel(y)}. It doesn't include the starting rate for savings or interest received outside this app. ISA transfers between ISAs aren't counted as subscriptions.</p>
+  </section>`;
+}
+
 // ---------------------------------------------------------------- more
 function moreView() {
   const acct = ctx.auth?.account();
-  return `<header><h1>More</h1></header>
+  return `<header class="top"><h1>More</h1></header>
     <ul class="list">
       <li><a class="row" href="#" data-act="newAccount"><span>Add an account</span><span>›</span></a></li>
       <li><a class="row" href="#/categories"><span>Categories</span><span>${store.ledger.categories.length} ›</span></a></li>
@@ -449,15 +662,18 @@ function categoriesView() {
   for (const t of L.transactions) if (t.category) counts[t.category] = (counts[t.category] || 0) + 1;
   return `<header><a href="#/more" class="back">‹ More</a><button class="icon" data-act="newCat" aria-label="New category">＋</button></header>
     <h1 class="pad">Categories</h1>
-    <ul class="list">${L.categories.map((c) => `<li><a href="#" class="row" data-act="editCat" data-id="${c.id}"><span>${esc(c.name)}</span><span class="small">${counts[c.id] || 0}</span></a></li>`).join('') || '<li class="empty">None yet</li>'}</ul>`;
+    <ul class="list">${L.categories.map((c) => `<li><a href="#" class="row" data-act="editCat" data-id="${c.id}"><span class="p"><b>${esc(c.name)}</b>${categoryTax(c) ? `<small>${TAX_TAGS[categoryTax(c)]}</small>` : ''}</span><span class="small">${counts[c.id] || 0}</span></a></li>`).join('') || '<li class="empty">None yet</li>'}</ul>`;
 }
 actions.newCat = () => { const n = prompt('Category name'); if (n?.trim()) store.apply({ type: 'upsertCategory', category: { id: uid('c'), name: n.trim() } }); };
 actions.editCat = (el) => {
   const c = store.ledger.categories.find((x) => x.id === el.dataset.id);
+  const tag = categoryTax(c) || '';
   const wrap = modal('Category', `<form class="form"><label><span>Name</span><input name="name" value="${esc(c.name)}"></label>
+    <label><span>Counts in tax report as</span><select name="tax"><option value="">Nothing</option>${Object.entries(TAX_TAGS).map(([k, v]) => `<option value="${k}" ${k === tag ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <p class="hint">Interest or dividends received in accounts that aren't tax-free are totalled per tax year in Reports.</p>
     <div class="buttons"><button type="button" class="danger" data-del>Delete</button><button class="primary">Save</button></div></form>`);
   const form = $('form', wrap);
-  form.addEventListener('submit', (e) => { e.preventDefault(); store.apply({ type: 'upsertCategory', category: { ...c, name: form.name.value.trim() || c.name } }); closeModal(); });
+  form.addEventListener('submit', (e) => { e.preventDefault(); store.apply({ type: 'upsertCategory', category: { ...c, name: form.name.value.trim() || c.name, tax: form.tax.value || null } }); closeModal(); });
   $('[data-del]', form).addEventListener('click', () => { if (confirm(`Delete “${c.name}”? Transactions using it become uncategorised.`)) { store.apply({ type: 'deleteCategory', id: c.id }); closeModal(); } });
 };
 
@@ -469,7 +685,7 @@ function importView() {
       <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-act="importFile"></section>`;
   }
   if (importState.step === 'pairs') return back + pairsStep();
-  return back + `<p class="pad small">Each tab becomes an account. Check the columns. Untick tabs you don't want.</p>
+  return back + `<p class="pad small">Each tab becomes an account, and details above each table (provider, account number, maturity date) are picked up. Check them, and untick any tabs you don't want.</p>
     ${importState.sheets.map((s, i) => sheetCard(s, i)).join('')}
     <div class="buttons pad"><button data-act="importCancel">Cancel</button><button class="primary" data-act="importNext">Next: find transfers</button></div>`;
 }
@@ -484,10 +700,14 @@ actions.importFile = async (el) => {
       step: 'map',
       sheets: sheets.filter((s) => s.rows.length).map((s) => {
         const m = guessMapping(s.rows);
-        const existing = store.ledger.accounts.some((a) => a.name.toLowerCase() === s.name.toLowerCase());
+        const existing = store.ledger.accounts.find((a) => a.name.toLowerCase() === s.name.toLowerCase());
+        const det = detectDetails(s.rows, m.headerRow);
+        const found = Object.values(det.details).some(Boolean);
         return {
-          name: s.name, rows: s.rows, map: m, include: m.date >= 0 && !existing, existing,
-          meta: { name: s.name, type: guessType(s.name), openingFromBalance: m.balance >= 0, opening: 0 },
+          name: s.name, rows: s.rows, map: m, existing: existing?.id || null,
+          mode: existing ? 'details' : 'new', include: existing ? found : m.date >= 0,
+          details: det.details, raw: det.raw,
+          meta: { name: s.name, type: guessType(s.name + ' ' + (det.details.institution || '')), openingFromBalance: m.balance >= 0, opening: 0 },
         };
       }),
     };
@@ -508,14 +728,26 @@ const FIELDS = [['date', 'Date *'], ['payee', 'Payee / description'], ['amount',
 function previewFor(s) {
   return buildAccountImport(s.rows, s.map, { ...s.meta, id: 'preview' }, (n) => n);
 }
+const DETAIL_FIELDS = [['institution', 'Provider'], ['accountNumber', 'Account number'], ['sortCode', 'Sort code'], ['rate', 'Interest rate'], ['maturity', 'Maturity date'], ['reference', 'Reference']];
+function detailFields(s, i) {
+  return `<div class="det-block">
+    ${s.raw.length ? `<div class="raw"><span>Above the table:</span>${s.raw.slice(0, 6).map((l) => `<code>${esc(l)}</code>`).join('')}</div>` : ''}
+    <div class="grid">${DETAIL_FIELDS.map(([f, l]) => `<label><span>${l}</span><input ${f === 'maturity' ? 'type="date"' : ''} data-act="mapDetail" data-i="${i}" data-f="${f}" value="${esc(s.details[f])}" autocomplete="off"></label>`).join('')}</div>
+  </div>`;
+}
 function sheetCard(s, i) {
   const labels = headerLabels(s.rows, s.map.headerRow);
-  const p = s.include ? previewFor(s) : null;
+  const full = s.include && s.mode === 'new';
+  const p = full ? previewFor(s) : null;
   const sel = (f) => `<select data-act="mapCol" data-i="${i}" data-f="${f}"><option value="-1">—</option>${labels.map((l, c) => `<option value="${c}" ${s.map[f] === c ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const ex = s.existing && accountById(store.ledger, s.existing);
   return `<section class="card sheet-card ${s.include ? '' : 'off'}">
     <label class="check"><input type="checkbox" data-act="mapInclude" data-i="${i}" ${s.include ? 'checked' : ''}> <b>Tab “${esc(s.name)}”</b></label>
-    ${s.existing ? '<p class="warn">An account with this name already exists. Importing would add a second one.</p>' : ''}
-    ${s.include ? `
+    ${ex && s.include ? `<label class="mode"><span>You already have “${esc(ex.name)}”</span><select data-act="mapMode" data-i="${i}">
+        <option value="details" ${s.mode === 'details' ? 'selected' : ''}>Update its details only</option>
+        <option value="new" ${s.mode === 'new' ? 'selected' : ''}>Import as a new account</option></select></label>` : ''}
+    ${s.include ? detailFields(s, i) : ''}
+    ${full ? `
     <div class="grid">
       <label><span>Account name</span><input data-act="mapMeta" data-i="${i}" data-f="name" value="${esc(s.meta.name)}"></label>
       <label><span>Type</span><select data-act="mapMeta" data-i="${i}" data-f="type">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<option value="${k}" ${k === s.meta.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -539,6 +771,8 @@ function previewHTML(p) {
 }
 const sIdx = (el) => importState.sheets[+el.dataset.i];
 actions.mapInclude = (el) => { sIdx(el).include = el.checked; render(); };
+actions.mapMode = (el) => { sIdx(el).mode = el.value; render(); };
+actions.mapDetail = (el) => { sIdx(el).details[el.dataset.f] = el.value.trim(); };
 actions.mapCol = (el) => {
   const s = sIdx(el); s.map[el.dataset.f] = +el.value;
   if (el.dataset.f === 'amount' && +el.value >= 0) { s.map.out = -1; s.map.in = -1; }
@@ -548,7 +782,11 @@ actions.mapCol = (el) => {
 actions.mapHeader = (el) => {
   const s = sIdx(el); const r = Math.max(0, (+el.value || 1) - 1);
   clearTimeout(actions._ht);
-  actions._ht = setTimeout(() => { s.map = { ...guessMappingAt(s.rows, r), flip: s.map.flip }; render(); }, 600);
+  actions._ht = setTimeout(() => {
+    s.map = { ...guessMappingAt(s.rows, r), flip: s.map.flip };
+    const det = detectDetails(s.rows, r); s.details = det.details; s.raw = det.raw;
+    render();
+  }, 600);
 };
 function guessMappingAt(rows, r) { const m = guessMapping([rows[r] || []]); return { ...m, headerRow: r }; }
 actions.mapMeta = (el) => { sIdx(el).meta[el.dataset.f] = el.value; if (el.tagName === 'SELECT') render(); };
@@ -560,8 +798,19 @@ actions.importCancel = () => { importState = null; location.hash = '#/more'; ren
 actions.importNext = () => {
   const chosen = importState.sheets.filter((s) => s.include);
   if (!chosen.length) { alert('Tick at least one tab'); return; }
-  for (const s of chosen) if (s.map.date < 0 || (s.map.amount < 0 && s.map.out < 0 && s.map.in < 0)) { alert(`Tab “${s.name}” needs a Date column and an amount column`); return; }
+  const fresh = chosen.filter((s) => s.mode === 'new');
+  for (const s of fresh) if (s.map.date < 0 || (s.map.amount < 0 && s.map.out < 0 && s.map.in < 0)) { alert(`Tab “${s.name}” needs a Date column and an amount column`); return; }
   const L = store.ledger;
+  const detailOps = chosen.filter((s) => s.mode === 'details').map((s) => {
+    const a = accountById(L, s.existing);
+    const d = Object.fromEntries(Object.entries(s.details).filter(([, v]) => v));
+    return { type: 'upsertAccount', account: { ...a, ...d } };
+  });
+  if (!fresh.length) {
+    store.apply(...detailOps);
+    importState = null; toast(`Updated details for ${detailOps.length} account${detailOps.length > 1 ? 's' : ''}`);
+    location.hash = '#/'; return;
+  }
   const newCats = [];
   const lookup = (name) => {
     const ex = L.categories.find((c) => c.name.toLowerCase() === name.toLowerCase()) || newCats.find((c) => c.name.toLowerCase() === name.toLowerCase());
@@ -569,13 +818,14 @@ actions.importNext = () => {
     const c = { id: uid('c'), name }; newCats.push(c); return c.id;
   };
   const accounts = [], txns = [];
-  for (const s of chosen) {
+  for (const s of fresh) {
     const r = buildAccountImport(s.rows, s.map, { ...s.meta, name: s.meta.name.trim() || s.name }, lookup);
-    accounts.push(r.account); txns.push(...r.transactions);
+    const d = Object.fromEntries(Object.entries(s.details).filter(([, v]) => v));
+    accounts.push({ ...r.account, ...d }); txns.push(...r.transactions);
   }
   const pairs = findTransferPairs(txns).map((p) => ({ ...p, use: p.likely }));
   importState.step = 'pairs';
-  importState.result = { accounts, categories: newCats, txns, pairs };
+  importState.result = { accounts, categories: newCats, txns, pairs, detailOps };
   render();
   window.scrollTo(0, 0);
 };
@@ -597,7 +847,7 @@ actions.importGo = () => {
   const { accounts, categories, pairs } = importState.result;
   let txns = importState.result.txns;
   for (const p of pairs) if (p.use) txns = mergePair(txns, p);
-  store.apply({ type: 'importBatch', accounts, categories, transactions: txns });
+  store.apply(...importState.result.detailOps, { type: 'importBatch', accounts, categories, transactions: txns });
   importState = null;
   toast(`Imported ${txns.length} transactions`);
   location.hash = '#/';

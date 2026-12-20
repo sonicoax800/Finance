@@ -3,6 +3,7 @@
 
 import {
   parseDate, parseMoney, uid, registerFor, balanceOf, accountById, categoryName, ACCOUNT_TYPES, toPounds,
+  isTaxFree, taxYearReport, taxYearsWithData, taxYearLabel, fmtDate,
 } from './ledger.js';
 
 export function cellValue(v) {
@@ -152,13 +153,17 @@ export function buildExport(ExcelJS, L, today) {
   sum.columns = [
     { header: 'Account', key: 'name', width: 28 },
     { header: 'Type', key: 'type', width: 16 },
+    { header: 'Provider', key: 'inst', width: 22 },
+    { header: 'Account no.', key: 'num', width: 14 },
+    { header: 'Sort code', key: 'sort', width: 11 },
+    { header: 'Matures', key: 'mat', width: 12, style: { numFmt: 'dd/mm/yyyy' } },
     { header: `Balance at ${today}`, key: 'bal', width: 18, style: { numFmt: MONEY } },
     { header: 'Balance incl. future-dated', key: 'all', width: 24, style: { numFmt: MONEY } },
   ];
   head(sum);
   const open = L.accounts.filter((a) => !a.closed);
-  for (const a of open) sum.addRow({ name: a.name, type: ACCOUNT_TYPES[a.type] || a.type, bal: toPounds(balanceOf(L, a.id, today)), all: toPounds(balanceOf(L, a.id)) });
-  const total = sum.addRow({ name: 'Net worth', bal: { formula: `SUM(C2:C${open.length + 1})` }, all: { formula: `SUM(D2:D${open.length + 1})` } });
+  for (const a of open) sum.addRow({ name: a.name, type: ACCOUNT_TYPES[a.type] || a.type, inst: a.institution || '', num: a.accountNumber || '', sort: a.sortCode || '', mat: a.maturity ? asDate(a.maturity) : null, bal: toPounds(balanceOf(L, a.id, today)), all: toPounds(balanceOf(L, a.id)) });
+  const total = sum.addRow({ name: 'Net worth', bal: { formula: `SUM(G2:G${open.length + 1})` }, all: { formula: `SUM(H2:H${open.length + 1})` } });
   total.font = { bold: true };
 
   for (const a of L.accounts) {
@@ -203,5 +208,94 @@ export function buildExport(ExcelJS, L, today) {
     });
   }
   all.autoFilter = { from: 'A1', to: 'G1' };
+
+  const tax = wb.addWorksheet(safeSheetName('Tax years', used));
+  tax.columns = [
+    { header: 'Tax year', key: 'y', width: 10 },
+    { header: 'Account', key: 'acct', width: 26 },
+    { header: 'Tax-free?', key: 'tf', width: 10 },
+    { header: 'Interest', key: 'int', width: 13, style: { numFmt: MONEY } },
+    { header: 'Dividends', key: 'div', width: 13, style: { numFmt: MONEY } },
+  ];
+  head(tax);
+  for (const y of taxYearsWithData(L, today)) {
+    const r = taxYearReport(L, y);
+    if (!r.accounts.length && !r.isaSubs) continue;
+    for (const a of r.accounts) tax.addRow({ y: taxYearLabel(y), acct: a.account.name, tf: a.taxFree ? 'Yes' : 'No', int: toPounds(a.interest), div: toPounds(a.dividend) });
+    const tot = tax.addRow({ y: taxYearLabel(y), acct: 'Total outside ISAs/pensions', int: toPounds(r.interest), div: toPounds(r.dividend) });
+    tot.font = { bold: true };
+    if (r.isaSubs) tax.addRow({ y: taxYearLabel(y), acct: 'ISA subscriptions', int: toPounds(r.isaSubs) });
+    tax.addRow({});
+  }
   return wb;
+}
+
+// ---------- account details above the table ----------
+const DETAIL_LABELS = [
+  ['sortCode', /sort\s*code/i],
+  ['accountNumber', /(account|a\/c|acc)\s*(no\b|number|num\b|#)|^acc(oun)?t\s*no/i],
+  ['maturity', /matur|end\s*date|fixed\s*until|term\s*ends?/i],
+  ['rate', /\b(aer|rate|interest rate|gross)\b/i],
+  ['institution', /\b(bank|provider|organi[sz]ation|institution|building society|company|platform|lender|held with)\b/i],
+  ['reference', /\b(reference|roll number|customer no|member no)\b/i],
+];
+
+function asText(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).trim();
+}
+
+export function detectDetails(rows, headerRow) {
+  const out = {};
+  const raw = [];
+  const top = rows.slice(0, headerRow);
+  top.forEach((row, r) => {
+    const cells = (row || []).map((v, c) => ({ v, c })).filter((x) => asText(x.v) !== '');
+    if (cells.length) raw.push(cells.map((x) => asText(x.v)).join('   '));
+    cells.forEach(({ v, c }, i) => {
+      if (typeof v !== 'string') return;
+      let label = v, value = null;
+      const colon = v.indexOf(':');
+      if (colon > 0 && v.slice(colon + 1).trim()) { label = v.slice(0, colon); value = v.slice(colon + 1).trim(); }
+      label = label.replace(/[:\s-]+$/, '');
+      const hit = DETAIL_LABELS.find(([, re]) => re.test(label) && label.length < 40);
+      if (!hit) return;
+      const key = hit[0];
+      if (out[key]) return;
+      if (value === null) {
+        if (key === 'institution') {
+          // "Provider: X" style, or the cell is itself the name ("Nationwide Building Society")
+          value = /^(bank|provider|organi[sz]ation|institution|company|platform|lender|held with)$/i.test(label.trim()) ? cells[i + 1]?.v ?? null : v;
+        } else value = cells[i + 1]?.v ?? (rows[r + 1] || [])[c] ?? null;
+      }
+      if (value === null || asText(value) === '') return;
+      out[key] = value;
+    });
+  });
+  // Fallbacks by pattern when there were no labels
+  const flat = top.flatMap((row) => (row || []).filter((v) => asText(v) !== ''));
+  if (!out.sortCode) { const s = flat.map(asText).find((x) => /^\d{2}[-\s]\d{2}[-\s]\d{2}$/.test(x)); if (s) out.sortCode = s; }
+  if (!out.accountNumber) {
+    const n = flat.map(asText).find((x) => /^\d{6,10}$/.test(x.replace(/\s/g, '')) && !(+x > 20000 && +x < 80000));
+    if (n) out.accountNumber = n;
+  }
+  if (!out.institution) {
+    const used = new Set(Object.values(out).map(asText));
+    const t = flat.find((v) => typeof v === 'string' && !used.has(v.trim()) && !DETAIL_LABELS.some(([, re]) => re.test(v)) && /[a-z]/i.test(v) && v.length < 60);
+    if (t) out.institution = t.trim();
+  }
+  const d = {
+    institution: asText(out.institution),
+    accountNumber: asText(out.accountNumber).replace(/\.0$/, ''),
+    sortCode: asText(out.sortCode).replace(/\s/g, '-'),
+    maturity: out.maturity ? parseDate(out.maturity) || '' : '',
+    rate: out.rate !== undefined ? formatRate(out.rate) : '',
+    reference: asText(out.reference),
+  };
+  return { details: d, raw };
+}
+function formatRate(v) {
+  if (typeof v === 'number') return (v < 1 ? +(v * 100).toFixed(3) : v) + '%';
+  return asText(v);
 }

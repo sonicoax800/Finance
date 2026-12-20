@@ -158,6 +158,7 @@ export function findOrCreateCategory(L, name) {
 export function applyOp(L, op) {
   switch (op.type) {
     case 'upsertAccount': upsert(L.accounts, op.account); break;
+    case 'setSettings': L.settings = { ...(L.settings || {}), ...op.settings }; break;
     case 'deleteAccount':
       if (!L.transactions.some((t) => t.account === op.id || t.to === op.id)) L.accounts = L.accounts.filter((a) => a.id !== op.id);
       break;
@@ -332,4 +333,136 @@ export function mergePair(txns, pair) {
     category: null,
   };
   return txns.filter((t) => t.id !== pair.in.id).map((t) => (t.id === pair.out.id ? merged : t));
+}
+
+// ---------- account details & tax ----------
+export const TAX_FREE_TYPES = ['isa', 'pension'];
+export const isTaxFree = (a) => (a.taxFree === undefined ? TAX_FREE_TYPES.includes(a.type) : !!a.taxFree);
+
+export const TAX_TAGS = { interest: 'Savings interest', dividend: 'Dividends' };
+export function guessTaxTag(name) {
+  if (/dividend/i.test(name)) return 'dividend';
+  if (/interest/i.test(name) && !/paid|charge|mortgage|loan|card/i.test(name)) return 'interest';
+  return null;
+}
+export function categoryTax(c) { return c ? (c.tax === undefined ? guessTaxTag(c.name) : c.tax) : null; }
+
+// UK tax year: 6 April to 5 April. Returns the starting calendar year.
+export function taxYearOf(isoDate) {
+  const y = +isoDate.slice(0, 4);
+  return isoDate.slice(5) >= '04-06' ? y : y - 1;
+}
+export const taxYearLabel = (y) => `${y}/${String((y + 1) % 100).padStart(2, '0')}`;
+export const taxYearRange = (y) => [`${y}-04-06`, `${y + 1}-04-05`];
+
+// Allowances in pence. Check gov.uk each April: these change with budgets.
+export const PSA = { basic: 100000, higher: 50000, additional: 0 };
+export function dividendAllowance(y) {
+  if (y >= 2024) return 50000;
+  if (y === 2023) return 100000;
+  if (y >= 2018) return 200000;
+  return 500000;
+}
+export const ISA_ALLOWANCE = 2000000;
+
+// Interest & dividends per account for a tax year, plus ISA subscriptions.
+export function taxYearReport(L, y) {
+  const [from, to] = taxYearRange(y);
+  const cats = new Map(L.categories.map((c) => [c.id, categoryTax(c)]));
+  const rows = new Map();
+  let isaSubs = 0;
+  const isaRows = new Map();
+  for (const t of L.transactions) {
+    if (t.date < from || t.date > to) continue;
+    const tag = t.to ? null : cats.get(t.category);
+    if (tag) {
+      const a = accountById(L, t.account);
+      if (!a) continue;
+      const r = rows.get(a.id) || { account: a, taxFree: isTaxFree(a), interest: 0, dividend: 0 };
+      r[tag] += t.amount;
+      rows.set(a.id, r);
+    }
+    // ISA subscriptions: money paid into an ISA, not interest/dividends, not ISA-to-ISA transfers
+    const into = t.to ? accountById(L, t.to) : t.amount > 0 ? accountById(L, t.account) : null;
+    if (into && into.type === 'isa' && !tag) {
+      const from = t.to ? accountById(L, t.account) : null;
+      if (from && from.type === 'isa') continue;
+      const amt = Math.abs(t.amount);
+      isaSubs += amt;
+      isaRows.set(into.id, (isaRows.get(into.id) || 0) + amt);
+    }
+  }
+  const list = [...rows.values()].sort((a, b) => a.account.name.localeCompare(b.account.name));
+  const taxable = list.filter((r) => !r.taxFree);
+  return {
+    year: y, from, to,
+    accounts: list,
+    interest: taxable.reduce((s, r) => s + r.interest, 0),
+    dividend: taxable.reduce((s, r) => s + r.dividend, 0),
+    taxFreeIncome: list.filter((r) => r.taxFree).reduce((s, r) => s + r.interest + r.dividend, 0),
+    isaSubs,
+    isaByAccount: [...isaRows.entries()].map(([id, amt]) => ({ account: accountById(L, id), amount: amt })),
+  };
+}
+
+export function taxYearsWithData(L, today) {
+  const ys = new Set([taxYearOf(today)]);
+  for (const t of L.transactions) ys.add(taxYearOf(t.date));
+  return [...ys].sort((a, b) => b - a);
+}
+
+// ---------- report helpers ----------
+export function monthKey(iso) { return iso.slice(0, 7); }
+export function monthsBetween(fromISO, toISO) {
+  const out = [];
+  let [y, m] = fromISO.split('-').map(Number);
+  const [ty, tm] = toISO.split('-').map(Number);
+  while (y < ty || (y === ty && m <= tm)) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } }
+  return out;
+}
+function monthEnd(key) { const [y, m] = key.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
+
+// Net worth at each month end (open + closed accounts, so history is right).
+export function netWorthSeries(L, today) {
+  if (!L.transactions.length) return [];
+  const dates = L.transactions.map((t) => t.date).sort();
+  const months = monthsBetween(dates[0], today);
+  const deltas = new Map();
+  const add = (k, v) => deltas.set(k, (deltas.get(k) || 0) + v);
+  const first = new Map();
+  for (const t of L.transactions) {
+    for (const id of [t.account, t.to]) if (id && (!first.has(id) || t.date < first.get(id))) first.set(id, t.date);
+    if (!t.to) add(monthKey(t.date), t.amount); // transfers net to zero overall
+  }
+  // An account's opening balance counts from its first transaction.
+  for (const a of L.accounts) add(monthKey(first.get(a.id) || dates[0]), a.opening || 0);
+  let run = 0;
+  return months.map((k) => {
+    run += deltas.get(k) || 0;
+    const end = monthEnd(k);
+    return { month: k, date: end > today ? today : end, value: run };
+  });
+}
+
+export function cashflow(L, from, to) {
+  const months = monthsBetween(from, to);
+  const m = new Map(months.map((k) => [k, { month: k, in: 0, out: 0 }]));
+  for (const t of L.transactions) {
+    if (t.to || t.date < from || t.date > to) continue;
+    const r = m.get(monthKey(t.date));
+    if (!r) continue;
+    if (t.amount > 0) r.in += t.amount; else r.out -= t.amount;
+  }
+  return months.map((k) => m.get(k));
+}
+
+export function spendingByCategory(L, from, to, { group = true } = {}) {
+  const sums = new Map();
+  for (const t of L.transactions) {
+    if (t.to || t.amount >= 0 || t.date < from || t.date > to) continue;
+    let name = categoryName(L, t.category) || 'Uncategorised';
+    if (group) name = name.split(':')[0].trim();
+    sums.set(name, (sums.get(name) || 0) - t.amount);
+  }
+  return [...sums.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 }

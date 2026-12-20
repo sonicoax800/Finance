@@ -95,3 +95,28 @@ assert.equal(s2.status, 'saved');
 await Promise.all([s1.apply({type:'deleteTxn',id:'x1'}), s1.apply({type:'deleteTxn',id:'x2'})]);
 assert.equal((await mem.load()).ledger.transactions.some(t=>t.id==='x2'||t.id==='x1'), false);
 console.log('ALL OK');
+{
+const { detectDetails } = await import('../src/excel.js');
+const rows = [['Nationwide Building Society'],['Account number:', 12345678, null, 'Sort code', '07-01-16'],['Maturity date', new Date(Date.UTC(2027,2,3))],['Date','Description','Amount']];
+console.log(detectDetails(rows, 3).details);
+const rows2 = [['Coventry BS 2yr Fix ISA', null, 'Acc no: 99887766', 'Matures: 03/03/2027', 'Rate', 0.0445],['Date','Amount']];
+console.log(detectDetails(rows2, 1).details);
+// tax report
+const T = await import('../src/ledger.js');
+const l = T.emptyLedger();
+T.applyOp(l,{type:'upsertAccount',account:{id:'s',name:'Saver',type:'savings',opening:0}});
+T.applyOp(l,{type:'upsertAccount',account:{id:'i',name:'ISA',type:'isa',opening:0}});
+T.applyOp(l,{type:'upsertAccount',account:{id:'c',name:'Cur',type:'current',opening:0}});
+T.applyOp(l,{type:'upsertCategory',category:{id:'int',name:'Interest'}});
+T.applyOp(l,{type:'upsertCategory',category:{id:'div',name:'Dividends'}});
+T.applyOp(l,{type:'upsertTxn',txn:{id:1,date:'2026-05-01',account:'s',amount:1234,category:'int'}});
+T.applyOp(l,{type:'upsertTxn',txn:{id:2,date:'2026-05-01',account:'i',amount:999,category:'int'}});
+T.applyOp(l,{type:'upsertTxn',txn:{id:3,date:'2026-04-05',account:'s',amount:5000,category:'int'}});
+T.applyOp(l,{type:'upsertTxn',txn:{id:4,date:'2026-06-01',account:'c',amount:-500000,to:'i'}});
+T.applyOp(l,{type:'upsertTxn',txn:{id:5,date:'2026-06-02',account:'s',amount:700,category:'div'}});
+const r = T.taxYearReport(l, 2026);
+assert.equal(r.interest, 1234); assert.equal(r.dividend, 700); assert.equal(r.isaSubs, 500000); assert.equal(r.taxFreeIncome, 999);
+console.log('nw', T.netWorthSeries(l,'2026-07-10'));
+const wb2 = buildExport(ExcelJS, l, '2026-12-20'); await wb2.xlsx.writeBuffer();
+console.log('TAX OK');
+}

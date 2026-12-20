@@ -10,7 +10,7 @@ async def main():
         pg.on('pageerror', lambda e: errs.append('PAGEERROR '+str(e)))
         pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
         await pg.goto('http://localhost:8765/?demo')
-        await pg.wait_for_selector('.net')
+        await pg.wait_for_selector('.hero')
         await pg.screenshot(path='/tmp/s1.png')
         # new transfer
         await pg.click('.fab')
@@ -19,7 +19,7 @@ async def main():
         await pg.select_option('select[name=account]','cur'); await pg.select_option('select[name=to]','sav')
         await pg.screenshot(path='/tmp/s2.png')
         await pg.click('form button.primary')
-        await pg.click('text=Easy access saver')
+        await pg.click('text=Easy access saver >> nth=0')
         await pg.wait_for_selector('.reg-head')
         await pg.screenshot(path='/tmp/s3.png')
         # payee autofill
@@ -38,7 +38,7 @@ async def main():
         await pg.click('button[data-act=importNext]')
         await pg.screenshot(path='/tmp/s6.png', full_page=True)
         await pg.click('button[data-act=importGo]')
-        await pg.wait_for_selector('.net')
+        await pg.wait_for_selector('.hero')
         await pg.screenshot(path='/tmp/s7.png', full_page=True)
         await pg.goto('http://localhost:8765/?demo#/more'); await pg.click('a[data-act=export]')
         await pg.wait_for_selector('.modal'); await pg.screenshot(path='/tmp/s8.png')
