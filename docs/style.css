@@ -354,3 +354,10 @@ body.on-welcome::before { display: none; }
 /* category drill links */
 .hbars a.hb { display: contents; color: inherit; }
 .hb-name i { color: var(--muted); font-style: normal; }
+/* currency conversion on transfers */
+.fx { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--line); }
+.fx-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.fx-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.fx-fields label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+.fx-fields input[readonly] { background: var(--paper) !important; color: var(--muted) !important; }
+.fx-sum { margin: 0 !important; font-weight: 500; color: var(--ink); }

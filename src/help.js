@@ -59,7 +59,7 @@ export const HELP = [
 <ul>
 <li>Tap the green <b>＋</b> and choose <b>Payment</b>, <b>Deposit</b> or <b>Transfer</b>. Enter the amount without a sign: the app works out the direction.</li>
 <li><b>Transfers</b> are entered once. Choose the account the money leaves (From) and the account it goes to (To). It appears in both registers, with “→” on the paying side and “←” on the receiving side. Editing or deleting it from either account changes both.</li>
-<li>If the two accounts use different currencies, an extra box asks for the <b>amount received</b>, so each side is recorded in its own currency.</li>
+<li>If the two accounts use different currencies, a <b>Currency conversion</b> box appears. Choose <b>Exchange rate</b> and type the rate, for example 1.15 for £1,000 into euros, or choose <b>Amount received</b> and type the figure that arrived, for example €1,150. The app works out the other one and shows the sum underneath. If you've set exchange rates in Settings, the rate starts filled in from those. Each side of the transfer is recorded in its own currency, and the rate appears next to the transfer in the register.</li>
 <li><b>Payees are remembered.</b> When you type a payee you've used before, the app fills in the last amount, category and type. You can change any of them.</li>
 <li><b>Categories:</b> pick one from the list or choose “＋ New category…”. Use a colon to group them, for example “Bills: Energy” and “Bills: Water”. Reports then total them under “Bills”.</li>
 <li><b>Cleared</b> marks a transaction as having appeared on your statement.</li>

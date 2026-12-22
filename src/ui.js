@@ -265,7 +265,7 @@ actions.reveal = (el) => { el.textContent = el.textContent.startsWith('•') ? e
 
 function regRow(r, today) {
   const L = store.ledger, t = r.txn;
-  const label = r.other ? `${r.amount < 0 ? '→' : '←'} ${esc(accountById(L, r.other)?.name || '?')}` : esc(categoryName(L, t.category));
+  const label = r.other ? `${r.amount < 0 ? '→' : '←'} ${esc(accountById(L, r.other)?.name || '?')}${t.fxRate ? ` @ ${t.fxRate}` : ''}` : esc(categoryName(L, t.category));
   return `<li><a href="#" class="row txn ${t.date > today ? 'future' : ''}" data-act="editTxn" data-id="${t.id}">
     <span class="d">${fmtDate(t.date)}</span>
     <span class="p"><b>${esc(t.payee || (r.other ? 'Transfer' : '—'))}</b><small>${label}${t.memo ? ' · ' + esc(t.memo) : ''}</small></span>
@@ -328,7 +328,15 @@ function txnForm(t, opts = {}) {
  <label class="big"><span class="cur-sym">${symbol(currencyOf(store.ledger, t.account))}</span><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(poundsInput(t.amount || null))}" required></label>
     <label><span class="lab-acct">${kind === 'transfer' ? 'From' : 'Account'}</span><select name="account">${accountOptions(t.account)}</select></label>
     <label class="only-transfer"><span>To</span><select name="to">${accountOptions(defaultTo)}</select></label>
-    <label class="only-transfer fx"><span>Amount received <i class="fx-cur"></i></span><input name="toAmount" inputmode="decimal" autocomplete="off" value="${t.toAmount != null ? (t.toAmount / 100).toFixed(2) : ''}"></label>
+    <div class="only-transfer fx">
+      <div class="fx-head"><span>Currency conversion</span>
+        <div class="seg small fx-mode"><button type="button" data-m="rate" class="${t.fxMode === 'amount' ? '' : 'on'}">Exchange rate</button><button type="button" data-m="amount" class="${t.fxMode === 'amount' ? 'on' : ''}">Amount received</button></div></div>
+      <div class="fx-fields">
+        <label class="fx-rate"><span class="fx-rate-lab">Rate</span><input name="fxRate" inputmode="decimal" autocomplete="off" value="${t.fxRate ?? ''}"></label>
+        <label class="fx-amt"><span>Amount received <i class="fx-cur"></i></span><input name="toAmount" inputmode="decimal" autocomplete="off" value="${t.toAmount != null ? (t.toAmount / 100).toFixed(2) : ''}"></label>
+      </div>
+      <p class="hint fx-sum"></p>
+    </div>
     <label><span>Payee</span><input name="payee" list="payees" autocomplete="off" value="${esc(t.payee)}" placeholder="${kind === 'transfer' ? 'Optional' : 'Who'}"></label>
     <datalist id="payees">${store.ledger.payees.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>
     <label class="not-transfer"><span>Category</span><select name="category">${categoryOptions(t.category)}</select></label>
@@ -360,12 +368,50 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
   };
   $$('input[name=kind]', form).forEach((r) => r.addEventListener('change', () => { setKind(r.value); syncCur(); }));
   // Currency symbol follows the account; transfers between currencies ask for the amount received.
+  // Between currencies, enter either the rate (1 FROM = x TO) or the amount received; the other is worked out.
+  const fx = $('.fx', form);
+  let fxMode = t.fxMode === 'amount' ? 'amount' : 'rate';
+  const fxCalc = () => {
+    if (!fx || fx.style.display === 'none') return;
+    const L = store.ledger, c1 = currencyOf(L, form.account.value), c2 = currencyOf(L, form.to.value);
+    const amt = Math.abs(parseMoney(form.amount.value) || 0);
+    if (fxMode === 'rate') {
+      const r = parseFloat(form.fxRate.value);
+      form.toAmount.value = amt && r > 0 ? ((amt * r) / 100).toFixed(2) : '';
+    } else {
+      const rec = Math.abs(parseMoney(form.toAmount.value) || 0);
+      form.fxRate.value = amt && rec ? +(rec / amt).toFixed(6) : '';
+    }
+    const r = parseFloat(form.fxRate.value), rec = parseMoney(form.toAmount.value);
+    $('.fx-sum', fx).textContent = amt && r > 0 && rec ? `${fmt(amt, c1)} at ${r} = ${fmt(rec, c2)}` : '';
+  };
+  const setFxMode = (m) => {
+    fxMode = m;
+    $$('.fx-mode button', fx).forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+    form.fxRate.readOnly = m !== 'rate'; form.toAmount.readOnly = m !== 'amount';
+    form.fxRate.required = m === 'rate' && fx.style.display !== 'none'; form.toAmount.required = m === 'amount' && fx.style.display !== 'none';
+    fx.dataset.mode = m;
+  };
   const syncCur = () => {
     const L = store.ledger, c1 = currencyOf(L, form.account.value), c2 = form.to ? currencyOf(L, form.to.value) : c1;
     $('.cur-sym', form).textContent = symbol(c1);
-    const fx = $('.fx', form);
-    if (fx) { const show = form.dataset.kind === 'transfer' && c1 !== c2; fx.style.display = show ? '' : 'none'; $('.fx-cur', fx).textContent = `(${c2})`; form.toAmount.required = show; }
+    if (!fx) return;
+    const show = form.dataset.kind === 'transfer' && c1 !== c2;
+    fx.style.display = show ? '' : 'none';
+    $('.fx-cur', fx).textContent = `(${c2})`;
+    $('.fx-rate-lab', fx).textContent = `Rate (${c2} per 1 ${c1})`;
+    // Suggest a rate from Settings when none is entered yet
+    if (show && !form.fxRate.value && !form.toAmount.value) {
+      const r1 = rateOf(L, c1), r2 = rateOf(L, c2);
+      if (r1 && r2) form.fxRate.value = +(r1 / r2).toFixed(4);
+    }
+    setFxMode(fxMode);
+    fxCalc();
   };
+  if (fx) {
+    $$('.fx-mode button', fx).forEach((b) => b.addEventListener('click', () => { setFxMode(b.dataset.m); fxCalc(); }));
+    form.fxRate.addEventListener('input', fxCalc); form.toAmount.addEventListener('input', fxCalc); form.amount.addEventListener('input', fxCalc);
+  }
   form.account.addEventListener('change', syncCur); form.to?.addEventListener('change', syncCur); syncCur();
   ['amount', 'category', 'to'].forEach((n) => form[n]?.addEventListener('input', () => touched.add(n)));
   form.payee.addEventListener('change', () => {
@@ -403,8 +449,13 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
     };
     if (form.date) rec.date = form.date.value;
     const L0 = store.ledger;
-    if (kind === 'transfer' && currencyOf(L0, rec.account) !== currencyOf(L0, rec.to)) rec.toAmount = Math.abs(parseMoney(form.toAmount.value) || 0);
-    else delete rec.toAmount;
+    if (kind === 'transfer' && currencyOf(L0, rec.account) !== currencyOf(L0, rec.to)) {
+      fxCalc();
+      rec.toAmount = Math.abs(parseMoney(form.toAmount.value) || 0);
+      if (!rec.toAmount) { alert('Enter the exchange rate or the amount received'); return; }
+      rec.fxRate = parseFloat(form.fxRate.value) || +(rec.toAmount / abs).toFixed(6);
+      rec.fxMode = fxMode;
+    } else { delete rec.toAmount; delete rec.fxRate; delete rec.fxMode; }
     if (form.cleared) rec.cleared = form.cleared.checked;
     const sched = form.freq ? {
       freq: form.freq.value, next: form.next?.value, end: form.end.value || null, auto: form.auto.checked,
