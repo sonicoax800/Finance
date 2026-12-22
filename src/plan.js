@@ -24,9 +24,7 @@ export function expandSchedules(L, from, to) {
 }
 
 // ---------- future events, without double counting ----------
-// An account can be left out of Coming up and the forecast (a.excludePlan), e.g. a sheet
-// that lists planned payments rather than a real account.
-export const inPlan = (a) => !!a && !a.excludePlan && !a.closed;
+const inPlan = (a) => !!a && !a.closed;
 const npay = (p) => String(p || '').toLowerCase().replace(/\b(ltd|limited|plc|dd|so|direct debit|standing order)\b/g, '').replace(/[^a-z0-9]/g, '');
 const near = (a, b, days) => Math.abs(Date.parse(a) - Date.parse(b)) <= days * 86400000;
 

@@ -266,9 +266,20 @@ export function applyOp(L, op) {
     case 'upsertAccount': upsert(L.accounts, op.account); break;
     case 'wipe': { const keep = L.settings; Object.assign(L, emptyLedger(), { settings: keep }); break; }
     case 'setSettings': L.settings = { ...(L.settings || {}), ...op.settings }; break;
-    case 'deleteAccount':
-      if (!L.transactions.some((t) => t.account === op.id || t.to === op.id)) L.accounts = L.accounts.filter((a) => a.id !== op.id);
+    case 'deleteAccount': {
+      const id = op.id, uses = (t) => t.account === id || t.to === id;
+      if (!op.purge && L.transactions.some(uses)) break;
+      // purge: the account and everything that belongs to it or points at it
+      L.accounts = L.accounts.filter((a) => a.id !== id);
+      L.transactions = L.transactions.filter((t) => !uses(t));
+      L.schedules = L.schedules.filter((s) => s.template.account !== id && s.template.to !== id);
+      L.valuations = L.valuations.filter((v) => v.account !== id);
+      L.rules = L.rules.filter((r) => r.to !== id && r.account !== id);
+      for (const g of L.goals) if (g.accounts) g.accounts = g.accounts.filter((x) => x !== id);
+      for (const p of L.payees) if (p.to === id) { delete p.to; if (p.kind === 'transfer') p.kind = 'out'; }
+      for (const r of L.reports || []) if (r.account === id) r.account = '';
       break;
+    }
     case 'upsertCategory': upsert(L.categories, op.category); L.categories.sort((a, b) => a.name.localeCompare(b.name)); break;
     case 'deleteCategory':
       L.categories = L.categories.filter((c) => c.id !== op.id);

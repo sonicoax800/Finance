@@ -734,12 +734,27 @@ function openAccount(id) {
   form.type.addEventListener('change', () => { if (!tfTouched) form.taxFree.checked = ['isa', 'pension'].includes(form.type.value); });
   if (!id) setTimeout(() => form.name.focus(), 50);
   $('[data-del]', form)?.addEventListener('click', () => {
-    const used = store.ledger.transactions.some((t) => t.account === id || t.to === id) || store.ledger.schedules.some((s) => s.template.account === id || s.template.to === id);
-    if (used) { alert('This account has transactions or scheduled payments. Tick “Account closed” to hide it instead.'); return; }
-    if (confirm(`Delete ${a.name}?`)) {
-      store.apply({ type: 'deleteAccount', id });
-      closeModal(); location.hash = '#/';
-    }
+    const l = store.ledger;
+    const own = l.transactions.filter((t) => t.account === id && !t.to).length;
+    const xfers = l.transactions.filter((t) => t.to && (t.account === id || t.to === id));
+    const others = [...new Set(xfers.map((t) => (t.account === id ? t.to : t.account)))].map((x) => accountById(l, x)?.name).filter(Boolean);
+    const sch = l.schedules.filter((s) => s.template.account === id || s.template.to === id).length;
+    if (!own && !xfers.length && !sch) { if (confirm(`Delete ${a.name}?`)) { store.apply({ type: 'deleteAccount', id }); closeModal(); location.hash = '#/'; } return; }
+    closeModal();
+    const w2 = modal(`Delete ${a.name}`, `<form class="form">
+      <p>This removes the account and everything in it:</p>
+      <ul class="small">${own ? `<li>${own} transaction${own === 1 ? '' : 's'}</li>` : ''}${sch ? `<li>${sch} scheduled payment${sch === 1 ? '' : 's'}</li>` : ''}
+        ${xfers.length ? `<li><b>${xfers.length} transfer${xfers.length === 1 ? '' : 's'} with ${esc(others.join(', '))}.</b> These are removed from ${others.length === 1 ? 'that account' : 'those accounts'} too, so ${others.length === 1 ? 'its balance changes' : 'their balances change'}.</li>` : ''}</ul>
+      <p class="small">If you only want to hide it and keep its history, tick “Account closed” instead.</p>
+      <label><span>Type DELETE to confirm</span><input name="confirm" autocomplete="off" autocapitalize="characters"></label>
+      <div class="buttons"><button class="danger">Delete everything</button></div></form>`);
+    const f2 = $('form', w2);
+    f2.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (f2.confirm.value.trim().toUpperCase() !== 'DELETE') { f2.confirm.focus(); return; }
+      store.apply({ type: 'deleteAccount', id, purge: true });
+      closeModal(); location.hash = '#/'; toast(`${a.name} deleted`);
+    });
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1413,15 +1428,14 @@ function settingsView() {
     </section>
     <section class="card">
       <h2>Accounts</h2>
-      <p class="foot">Untick <b>Tax</b> for ISAs, pensions, Premium Bonds and anything else whose interest or dividends aren't taxable. Untick <b>Net worth</b> to leave an account out of totals and charts, for example one you hold for someone else. Untick <b>Coming up</b> to leave it out of Scheduled › Coming up and the cash forecast, for example a list of planned payments.</p>
+      <p class="foot">Untick <b>Tax</b> for ISAs, pensions, Premium Bonds and anything else whose interest or dividends aren't taxable. Untick <b>Net worth</b> to leave an account out of totals and charts, for example one you hold for someone else.</p>
       <div class="acct-settings">
-        <div class="as-head"><span>Account</span><span>Tax</span><span>Net worth</span><span>Coming up</span></div>
+        <div class="as-head"><span>Account</span><span>Tax</span><span>Net worth</span></div>
         ${sorted.map((a) => `<div class="as-row ${a.closed ? 'closed' : ''}">
           <div class="as-name"><b>${esc(a.name)}</b><small>${ACCOUNT_TYPES[a.type] || ''}${a.closed ? ' · closed' : ''}</small>
             <select class="as-cur" data-act="setCurrency" data-id="${a.id}" aria-label="Currency for ${esc(a.name)}">${curOpts(a.currency || BASE)}</select></div>
           <label class="tog"><input type="checkbox" data-act="setTax" data-id="${a.id}" ${isTaxFree(a) ? '' : 'checked'}><span class="sr">Include ${esc(a.name)} in tax calculations</span></label>
           <label class="tog"><input type="checkbox" data-act="setNW" data-id="${a.id}" ${inNetWorth(a) ? 'checked' : ''}><span class="sr">Count ${esc(a.name)} in net worth</span></label>
-          <label class="tog"><input type="checkbox" data-act="setPlan" data-id="${a.id}" ${a.excludePlan ? '' : 'checked'}><span class="sr">Include ${esc(a.name)} in Coming up and the forecast</span></label>
         </div>`).join('') || '<p class="small">No accounts yet.</p>'}
       </div>
     </section>
@@ -1438,7 +1452,6 @@ function settingsView() {
 const acctUpdate = (id, patch) => store.apply({ type: 'upsertAccount', account: { ...accountById(store.ledger, id), ...patch } });
 actions.setTax = (el) => acctUpdate(el.dataset.id, { taxFree: !el.checked });
 actions.setNW = (el) => acctUpdate(el.dataset.id, { excludeNW: !el.checked });
-actions.setPlan = (el) => acctUpdate(el.dataset.id, { excludePlan: !el.checked });
 actions.setCurrency = (el) => {
   const id = el.dataset.id, a = accountById(store.ledger, id);
   const has = store.ledger.transactions.some((t) => t.account === id || t.to === id);

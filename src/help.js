@@ -44,6 +44,7 @@ export const HELP = [
 <li>Gold notices at the top point out scheduled payments waiting to be entered, accounts maturing within 60 days, and any currency that needs an exchange rate.</li>
 <li>Tap <b>＋</b> at the top to add an account, or the green <b>＋</b> button to add a transaction.</li>
 <li>Closed accounts are hidden under “Closed accounts” at the bottom, with their history kept.</li>
+<li><b>Deleting an account:</b> open it, tap <b>Edit</b>, then <b>Delete</b>. If it has transactions, the app lists what will go (its transactions, scheduled payments and any transfers with other accounts, which changes those accounts' balances) and asks you to type DELETE. Undo works straight afterwards, and OneDrive's version history keeps the earlier file.</li>
 </ul>`,
   },
   {
@@ -235,7 +236,6 @@ export const HELP = [
 <li>Tap any payment in the list to change its schedule, or the transaction if it's already entered.</li>
 <li><b>Nothing is counted twice.</b> If you've already entered a scheduled payment with a future date (same account, amount and payee, within 4 days), it appears once, marked <i>entered</i>. Payments due today or overdue appear only under Due now, but still count in the projected balances.</li>
 <li><b>Possible duplicates:</b> if the same payee and amount appear twice within 3 days, for example in two different accounts or from two schedules, both are marked <i>duplicate?</i> and listed in a box at the top with buttons to open each one, so you can delete the one you don't want.</li>
-<li>If an account is really a list of planned payments rather than a bank account (for example a sheet imported from Excel), untick it under <b>Coming up</b> in More › Settings. It's then left out of Coming up and the cash forecast.</li>
 </ul>`,
   },
   {

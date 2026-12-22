@@ -544,7 +544,6 @@ form.quick button { padding: 8px 16px; }
 @media (min-width: 900px) { .fab { right: max(18px, calc(50% - 482px)); } }
 body:has(.sel-bar) .undo-chip { bottom: calc(190px + var(--safe-b)); }
 
-.as-head, .as-row { grid-template-columns: 1fr 48px 64px 72px; }
 .chip.warn { background: var(--brass-soft); color: var(--brass-ink); }
 .dup-card h2 { margin-bottom: 4px; }
 .dup-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
