@@ -28,6 +28,7 @@ export function installInvest(api) {
   api.accountPanels.push((a) => {
     const l = L(), today = todayISO();
     const cur = currencyOf(l, a.id);
+    if (a.type === 'pension' && !hasHoldings(l, a.id)) return `<a class="notice" href="#/pension/${a.id}"><b>Valuations, growth and pension details</b><span>Open</span></a>`;
     const hold = hasHoldings(l, a.id), hasVals = l.valuations.some((v) => v.account === a.id);
     if (!hold && !hasVals && a.type === 'isa') return /cash|fix|saver|easy|bond|notice|regular|lifetime/i.test(a.name) ? '' : `<section class="card panel slim"><p class="small">Stocks and shares ISA? <a href="#" data-act="invNew" data-id="${a.id}" data-a="buy">Record a purchase</a> to track its holdings, or <a href="#" data-act="valNew" data-id="${a.id}">add a valuation</a>.</p></section>`;
     if (hold || (!hasVals && a.type === 'investment')) {

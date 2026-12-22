@@ -369,6 +369,22 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'pensions', title: 'Pensions', html: `
+<p><b>Pensions</b> (from the Pensions heading on Accounts, or More › Pensions) brings all your pensions together, whoever provides them.</p>
+<ul>
+<li><b>Two kinds.</b> A <b>pension pot</b> (personal pension, SIPP or most workplace pensions) is money invested for you; record its value. A <b>final salary</b> scheme (defined benefit) promises a yearly income; record the yearly pension and any lump sum from each statement, and the transfer value if you have one.</li>
+<li><b>Add a pension</b> with ＋. Give it a name, the provider, your policy or member number, its status (paying in, not paying in, or being paid) and the date you can take it. You can enter the latest value as you add it.</li>
+<li><b>Valuations and statements:</b> tap <b>Add valuation</b> (or <b>Add statement</b>) whenever you get a statement or check online. Tap any row in the list to change or delete it.</li>
+<li><b>Growth a year</b> for a pot allows for money paid in or taken out along the way, and when, like the rate on a savings account. Payments you make into a relief-at-source pension count with the 25% the provider adds, so the tax relief isn't mistaken for growth. Each row shows the growth since the valuation before it.</li>
+<li>For a final salary scheme, the growth is how fast the promised yearly pension has risen. Use the same basis each year (for example, the pension built up so far) so like is compared with like.</li>
+<li><b>The graph</b> shows the value (or yearly pension) month by month, drawn straight between valuations. For a pot, the second line is the starting value plus money paid in, so the gap between them is growth.</li>
+<li><b>When you can take them:</b> a timeline of each pension's date, with your age if you add your date of birth. The minimum age for taking a pension pot is 55, rising to 57 on 6 April 2028 unless your scheme gives you a protected pension age.</li>
+<li><b>To do</b> on each pension reminds you when a valuation is over a year old, when to check your nomination (who gets the pension if you die), and when an access date looks too early.</li>
+<li>Payments into a pension are still recorded as transfers from your bank account; <b>Payments in and out</b> opens them. They also feed the pension allowance in Reports › Investments.</li>
+<li>Pots count towards net worth at their value; a final salary scheme counts at its transfer value, if you've entered one.</li>
+</ul>`,
+  },
+  {
     id: 'checkup', title: 'Check-up', html: `
 <p><b>More › Check-up</b> looks through all your accounts for things worth a look. A gold notice on the Accounts screen tells you when there's something new.</p>
 <ul>

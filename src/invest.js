@@ -67,7 +67,7 @@ export function holdings(L, accountId, asOf = null) {
 // ---------- account value ----------
 export function latestValuation(L, id, asOf = null) {
   let best = null;
-  for (const v of L.valuations) if (v.account === id && (!asOf || v.date <= asOf) && (!best || v.date > best.date)) best = v;
+  for (const v of L.valuations) if (v.account === id && v.value != null && (!asOf || v.date <= asOf) && (!best || v.date > best.date)) best = v;
   return best;
 }
 function flowsAfter(L, id, after, asOf) {
@@ -94,7 +94,7 @@ export function valueSeries(L, id, today) {
   const dates = [...L.transactions.filter((t) => t.account === id || t.to === id).map((t) => t.date), ...L.valuations.filter((v) => v.account === id).map((v) => v.date)].sort();
   if (!dates.length) return [];
   const cats = new Map(L.categories.map((c) => [c.id, categoryTax(c)]));
-  const vals = L.valuations.filter((v) => v.account === id).sort((x, y) => x.date.localeCompare(y.date));
+  const vals = L.valuations.filter((v) => v.account === id && v.value != null).sort((x, y) => x.date.localeCompare(y.date));
   const firstVal = vals[0];
   const a = accountById(L, id);
   // Money paid in: from the first valuation onwards, that valuation is the starting point,
@@ -129,7 +129,7 @@ export function netWorthSeries(L, today) {
   for (const a of accts) {
     const cur = currencyOf(L, a.id);
     const own = L.transactions.filter((t) => t.account === a.id || t.to === a.id).sort(byDate);
-    const vals = L.valuations.filter((v) => v.account === a.id);
+    const vals = L.valuations.filter((v) => v.account === a.id && v.value != null);
     const first = [own[0]?.date, ...vals.map((v) => v.date)].filter(Boolean).sort()[0];
     if (!first) continue;
     const simple = !vals.length && !own.some((t) => t.inv);

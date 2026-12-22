@@ -571,3 +571,28 @@ body:has(.sel-bar) .undo-chip { bottom: calc(190px + var(--safe-b)); }
 .hc-row { flex-wrap: wrap; }
 .hc-row > span:first-child { flex: 1 1 150px; }
 .hc-row > span:first-child small { display: block; }
+
+/* pensions */
+.pen-hero .hero-sub + .hero-sub { margin-top: 2px; }
+.pen-amt small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; text-align: right; }
+.pen-time { list-style: none; margin: 8px 0 0; padding: 0; }
+.pen-time li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.pt-date { flex: none; width: 96px; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 14px; }
+.pt-date small, .pt-name small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+.pt-name { flex: 1; min-width: 0; }
+.pen-time .chip { flex: none; }
+.tbl-wrap { overflow-x: auto; margin: 0 -4px; }
+.pen-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pen-tbl th { text-align: right; font-weight: 500; color: var(--muted); font-size: 12px; padding: 6px 4px; white-space: nowrap; }
+.pen-tbl td { text-align: right; padding: 8px 3px; border-top: 1px solid var(--line-2); white-space: nowrap; }
+.pen-tbl th:first-child, .pen-tbl td:first-child { text-align: left; }
+.pen-tbl tr[data-act] { cursor: pointer; }
+.pen-tbl small { color: var(--muted); display: inline; }
+.pen-details { display: grid; grid-template-columns: minmax(110px, 40%) 1fr; gap: 8px 12px; margin: 8px 0 0; font-size: 14px; }
+.pen-details dt { color: var(--muted); } .pen-details dd { margin: 0; overflow-wrap: anywhere; }
+.todo { margin: 6px 0 0; padding-left: 18px; font-size: 14px; } .todo li { margin: 6px 0; }
+.inline-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+p.sub { margin: -4px 0 10px; position: relative; z-index: 1; }
+.pen-form .seg { margin-bottom: 4px; }
+.group-head a.link { font-size: 14px; font-weight: 500; }
+.amt small.per { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }

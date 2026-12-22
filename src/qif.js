@@ -320,7 +320,7 @@ export function exportQIF(L, { from = '', to = '', accountIds = null } = {}) {
       if (!firstDate || t.date < firstDate) firstDate = t.date;
     }
     // Valued accounts: add a market value change at each valuation so Quicken shows the same value
-    const vals = (L.valuations || []).filter((v) => v.account === a.id && (!to || v.date <= to)).sort((x, y) => x.date.localeCompare(y.date));
+    const vals = (L.valuations || []).filter((v) => v.account === a.id && v.value != null && (!to || v.date <= to)).sort((x, y) => x.date.localeCompare(y.date));
     if (vals.length && type !== 'Invst') {
       let run = a.opening || 0, adj = 0;
       const all = L.transactions.filter((t) => t.account === a.id || t.to === a.id).map((t) => ({ date: t.date, amt: t.account === a.id ? t.amount : (t.toAmount ?? -t.amount) }));

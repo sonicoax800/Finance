@@ -54,7 +54,11 @@ export function demoLedger() {
     if (tx.payee === 'Amex payment') { tx.amount = cc; cc = 0; } else if (tx.account === 'cc') cc += tx.amount;
   }
   // Pension with valuations, investments with holdings
-  acct({ id: 'sipp', name: 'SIPP', type: 'pension', opening: 0, institution: 'AJ Bell', ras: true });
+  acct({ id: 'sipp', name: 'SIPP', type: 'pension', opening: 0, institution: 'AJ Bell', accountNumber: 'AB1234567', ras: true,
+    pension: { kind: 'dc', status: 'active', accessDate: '2032-06-01', charge: '0.25', funds: 'Global tracker', wishDate: '2019-03-01', website: 'ajbell.co.uk' } });
+  acct({ id: 'wp', name: 'Workplace pension', type: 'pension', opening: 0, institution: 'Aviva', pension: { kind: 'dc', status: 'deferred', employer: 'Former employer', accessDate: '2032-06-01', charge: '0.4' } });
+  acct({ id: 'fs', name: 'Engineering pension scheme', type: 'pension', opening: 0, institution: 'Northgate trustees',
+    pension: { kind: 'db', status: 'deferred', accessDate: '2034-06-01', indexation: 'CPI, capped at 5%', spouse: '50', wishDate: '2024-01-15' } });
   acct({ id: 'home', name: 'Home', type: 'property', opening: 0 });
   applyOp(L, { type: 'upsertSecurity', security: { id: 'vwrl', name: 'Vanguard FTSE All-World ETF', ticker: 'VWRL.LON', kind: 'etf' } });
   applyOp(L, { type: 'upsertSecurity', security: { id: 'lsi', name: 'Legal & General UK Index', isin: 'GB00BG0QPL53', kind: 'fund' } });
@@ -76,6 +80,9 @@ export function demoLedger() {
   t(plus(-700), 'cur', -800000, 'To HL', null, 'gia');
   for (const [d, v] of [[-720, 14200000], [-540, 15100000], [-360, 16050000], [-180, 17400000], [-20, 18630000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'v' + d, account: 'sipp', date: plus(d), value: v } });
   for (let m = 0; m < 24; m += 1) t(plus(-30 * m - 5), 'cur', -40000, 'SIPP contribution', null, 'sipp');
+  for (const [d, v] of [[-1460, 3850000], [-1095, 4120000], [-730, 3960000], [-365, 4410000], [-40, 4780000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'w' + d, account: 'wp', date: plus(d), value: v } });
+  for (const [d, p, l, c] of [[-1095, 1120000, 3360000, null], [-730, 1175000, 3525000, null], [-365, 1240000, 3720000, 29500000], [-30, 1290000, 3870000, null]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'f' + d, account: 'fs', date: plus(d), pension: p, lump: l, value: c } });
+  applyOp(L, { type: 'setSettings', settings: { dob: '1970-05-12' } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh1', account: 'home', date: plus(-600), value: 42500000 } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh2', account: 'home', date: plus(-30), value: 44000000 } });
   // Budgets, a goal, rules

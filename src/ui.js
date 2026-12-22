@@ -21,6 +21,7 @@ import { installReports } from './ui-reports.js';
 import { installTidy } from './ui-tidy.js';
 import { installLoans } from './ui-loans.js';
 import { installHealth } from './ui-health.js';
+import { installPension } from './ui-pension.js';
 
 // Extension points used by the feature modules (ui-*.js).
 const views = {};           // route -> (arg) => html
@@ -53,7 +54,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -168,9 +169,10 @@ function navLabel(h) {
   const L = store.ledger;
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
-    import: 'Import', qif: 'Quicken import', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile' };
+    import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile' };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
+  if (v === 'pension') return accountById(L, a)?.name || 'Pension';
   if (v === 'security') return L.securities.find((x) => x.id === a)?.name || 'Investment';
   if (v === 'archive') return 'Archive';
   if (v === 'help' && a) return 'Help';
@@ -275,6 +277,8 @@ function accountsView() {
     ${maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`).join('')}
     ${Object.keys(ACCOUNT_TYPES).filter((t) => groups[t]).map((t) => {
       const sub = groups[t].filter(inNetWorth).reduce((s, a) => s + baseBal(a), 0);
+      if (t === 'pension') return `<div class="group-head"><h2>Pensions</h2><a class="link" href="#/pensions">${fmt(sub)} ›</a></div>
+      <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
       return `<div class="group-head"><h2>${ACCOUNT_TYPES[t]}</h2><span>${fmt(sub)}</span></div>
       <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
     }).join('')}
@@ -289,6 +293,11 @@ function acctRow(a, today) {
   const b = valueOf(store.ledger, a.id, today);
   const cur = currencyOf(store.ledger, a.id);
   const meta = [a.institution, masked(a.accountNumber)].filter(Boolean).map(esc).join(' · ');
+  const dbYear = a.type === 'pension' && a.pension?.kind === 'db' ? [...store.ledger.valuations].filter((v) => v.account === a.id && v.pension).sort((x, y) => y.date.localeCompare(x.date))[0] : null;
+  if (a.type === 'pension') return `<li><a href="#/pension/${a.id}" class="row acct">
+    <span class="mono" aria-hidden="true">${esc(initials(a))}</span>
+    <span class="p"><b>${esc(a.name)}</b>${meta ? `<small>${meta}</small>` : ''}</span>
+    <span class="amt">${dbYear && !b ? `${fmt(dbYear.pension, cur)}<small class="per">a year</small>` : fmt(b, cur)}</span></a></li>`;
   return `<li><a href="#/acct/${a.id}" class="row acct">
     <span class="mono" aria-hidden="true">${esc(initials(a))}</span>
     <span class="p"><b>${esc(a.name)}</b>${meta || a.maturity ? `<small>${meta}${a.maturity ? ' ' + maturityChip(a) : ''}</small>` : ''}</span>

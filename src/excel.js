@@ -270,9 +270,9 @@ export function buildExport(ExcelJS, L, today) {
   }
   if ((L.valuations || []).length) {
     const vs = wb.addWorksheet(safeSheetName('Valuations', used));
-    vs.columns = [{ header: 'Account', key: 'acct', width: 24 }, { header: 'Date', key: 'date', width: 12, style: { numFmt: 'dd/mm/yyyy' } }, { header: 'Value', key: 'val', width: 16, style: { numFmt: MONEY } }, { header: 'Note', key: 'note', width: 30 }];
+    vs.columns = [{ header: 'Account', key: 'acct', width: 24 }, { header: 'Date', key: 'date', width: 12, style: { numFmt: 'dd/mm/yyyy' } }, { header: 'Value', key: 'val', width: 16, style: { numFmt: MONEY } }, { header: 'Yearly pension', key: 'pen', width: 16, style: { numFmt: MONEY } }, { header: 'Lump sum', key: 'lump', width: 16, style: { numFmt: MONEY } }, { header: 'Note', key: 'note', width: 30 }];
     head(vs);
-    for (const v of [...L.valuations].sort((x, y) => x.date.localeCompare(y.date))) vs.addRow({ acct: L.accounts.find((a) => a.id === v.account)?.name, date: asDate(v.date), val: toPounds(v.value), note: v.note || '' });
+    for (const v of [...L.valuations].sort((x, y) => x.date.localeCompare(y.date))) vs.addRow({ acct: L.accounts.find((a) => a.id === v.account)?.name, date: asDate(v.date), val: v.value != null ? toPounds(v.value) : null, pen: v.pension ? toPounds(v.pension) : null, lump: v.lump ? toPounds(v.lump) : null, note: v.note || '' });
   }
 
   const tax = wb.addWorksheet(safeSheetName('Tax years', used));
