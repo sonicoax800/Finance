@@ -485,3 +485,14 @@ i.chip { font-style: normal; margin-left: 4px; }
 .sched .row .p small + small { margin-top: 1px; }
 .list-hint { margin: 0 4px 8px; }
 .end-count[hidden], .end-date[hidden] { display: none !important; }
+/* bank import from images */
+.seg.small.bank-how { display: flex; margin: 10px 0; } .bank-how button { flex: 1; white-space: nowrap; font-size: 13px; }
+#bankPaste { width: 100%; font: 14px/1.4 var(--sans); padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); margin: 6px 0 10px; }
+.ocr-fields { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 6px; margin: 6px 0 0 32px; }
+.ocr-fields input { font: inherit; font-size: 15px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); color: var(--ink); min-width: 0; }
+.ocr-amt { grid-column: 1 / -1; display: flex; gap: 6px; }
+.ocr-amt input { flex: 1; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ocr-amt input.neg { color: var(--neg); } .ocr-amt input.pos { color: var(--pos); }
+.flip { padding: 0 14px; font-size: 18px; }
+.bank-row.ocr .bank-top { align-items: center; }
+.ocr-progress .meter-track { margin: 10px 0; }

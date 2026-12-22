@@ -95,6 +95,11 @@ GraphStorage.prototype.download = async function (path) {
   return c.text();
 };
 
+GraphStorage.prototype.remove = async function (path) {
+  const r = await this.req(`${GRAPH}:/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
+  if (!r.ok && r.status !== 404) throw new Error(`Couldn't delete ${path} (${r.status})`);
+};
+
 // In-memory storage for demo mode and tests. Nothing persists.
 export class MemoryStorage {
   constructor(initial = null) { this.data = initial ? JSON.stringify(initial) : null; this.etag = initial ? 'v1' : null; this.n = 1; this.files = {}; }
@@ -108,6 +113,7 @@ export class MemoryStorage {
     return Object.entries(this.files).filter(([k]) => k.startsWith(folder + '/')).map(([k, b]) => ({ name: k.slice(folder.length + 1), size: b.size, modified: new Date().toISOString() }));
   }
   async download(path) { return this.files[path] ? this.files[path].text() : ''; }
+  async remove(path) { delete this.files[path]; }
 }
 
 // Holds the current ledger plus local edits not yet saved. On a conflict it reloads

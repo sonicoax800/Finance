@@ -19,6 +19,7 @@ export const HELP = [
 <li>Everything is kept in one file, <i>ledger.json</i>, in your own OneDrive, in <b>Apps › Finance</b>. Exports to Excel and Quicken are saved in the same folder.</li>
 <li>The app signs in with your Microsoft account and has permission for that one folder only. It can't see any other files in your OneDrive.</li>
 <li>Nothing is stored on GitHub, which only hosts the app's code, or on your device. The only thing your browser keeps is your Microsoft sign-in.</li>
+<li>Screenshots and scans of statements are read on your device too; the images are never uploaded or kept.</li>
 <li>Files you import from Excel or Quicken are read on your device. Only the transactions you choose to import are saved, into the same OneDrive file.</li>
 <li>If you use “Fill in today's rates” in Settings, the app asks a public exchange-rate service for the currencies you use. Only the currency codes are sent, never your figures.</li>
 <li><b>Backups:</b> OneDrive keeps earlier versions of <i>ledger.json</i>. On OneDrive.com, open Apps › Finance, select the file and choose <b>Version history</b> to restore an earlier copy.</li>
@@ -212,9 +213,12 @@ export const HELP = [
   {
     id: 'bank-import', title: 'Importing bank statements and rules', html: `
 <ul>
-<li>Download a statement from your bank's website as <b>CSV</b>, or as <b>OFX</b> or <b>QFX</b> (sometimes labelled Quicken or Microsoft Money format), and save it to OneDrive.</li>
-<li>Go to <b>More › Import a bank statement</b>, choose the account it belongs to, and choose the file. For CSV files, check which columns hold the date, description and amount.</li>
-<li>Lines you've already entered, whether by hand, from a scheduled payment or as a transfer from another account, are spotted (same amount within three days, or the bank's own reference for OFX files) and unticked.</li>
+<li>Go to <b>More › Import a bank statement</b> and choose the account first. Then pick one of three ways in.</li>
+<li><b>Statement file:</b> download a statement from your bank's website as <b>CSV</b>, or as <b>OFX</b> or <b>QFX</b> (sometimes labelled Quicken or Microsoft Money format), save it to OneDrive and choose it. For CSV files, check which columns hold the date, description and amount.</li>
+<li><b>Screenshot or scan:</b> choose one or more screenshots of your banking app or website, photos of a paper statement, or a scanned page. On iPhone or iPad you can take a photo there and then. The app reads the text on your device (nothing is sent anywhere) and picks out each line's date, description and amount. When screenshots overlap, lines that appear in more than one are imported once. The first time, it downloads about 7 MB of text-reading data.</li>
+<li><b>Paste text:</b> paste lines copied from a website, a PDF statement, or text picked out of a photo (on iPhone, press and hold the text in a screenshot to copy it).</li>
+<li>For screenshots, scans and pasted text, every line can be corrected before importing: date, description and amount. Whether money went in or out is taken from a minus sign, CR or DR, or the change in the balance column. Where none of those is shown, the direction is guessed and the line is marked <b>check</b>; tap <b>±</b> to flip it. Clear, straight images with one transaction per line work best. Dates without a year are given the most recent matching date.</li>
+<li><b>No duplicates:</b> lines you've already entered, whether by hand, from an earlier import, from a scheduled payment or as a transfer from another account, are spotted (same amount within three days, or the bank's own reference for OFX files), marked “Already entered” and unticked. If you correct a line, it's checked again.</li>
 <li>Each line gets a category from your <b>rules</b> first, then from payees you've used before. Change any before importing, or tap <b>Rule</b> to create a rule from that line, which is applied to the rest of the statement straight away.</li>
 <li><b>Rules</b> (More › Rules for categorising): when a line's description contains the rule's words, it sets the category, or turns the line into a transfer to or from another of your accounts, and can tidy the payee name (for example “TESCO STORES 2231” becomes “Tesco”).</li>
 <li>Imported lines are marked as cleared, ready for reconciling.</li>
@@ -290,6 +294,17 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'archives', title: 'Archives', html: `
+<ul>
+<li>An archive is a separate, read-only copy of old records, such as years of Quicken history, kept in its own file in OneDrive (Apps › Finance › Archives). It isn't linked to your current accounts in any way, so it doesn't change balances, net worth, reports, budgets or tax figures.</li>
+<li>To create one, import a Quicken QIF file and choose <b>Save as a separate archive</b>, then give it a name, such as “Quicken 1999 to 2019”. Everything comes across as it was in Quicken, including investments and prices. You can create as many archives as you like.</li>
+<li><b>More › Archives</b> lists them. Open one to see the dates it covers, its accounts with their final balances, and each account's register by year.</li>
+<li><b>Search</b> inside an archive by words, account, category, dates and amount range.</li>
+<li><b>Export to Excel</b> saves the whole archive as a workbook on your device. <b>Delete archive</b> removes it after you type DELETE; it can be recovered from the OneDrive recycle bin for a while.</li>
+<li>Archives can't be edited. If you later want the history in your current accounts, import the same QIF file again and choose “Merge into my accounts”.</li>
+</ul>`,
+  },
+  {
     id: 'categories', title: 'Categories', html: `
 <ul>
 <li><b>More › Categories</b> lists every category with the number of transactions using it.</li>
@@ -317,7 +332,9 @@ export const HELP = [
     id: 'import-quicken', title: 'Importing from Quicken', html: `
 <ul>
 <li>Quicken's own data file (.QDF) can't be read by other programs, so export a QIF file instead. In Quicken for Windows: <b>File › Export › QIF File</b>, choose <b>All accounts</b>, tick <b>Transactions</b> and <b>Account list</b>, and save it to OneDrive.</li>
-<li>Then use <b>More › Import Quicken history (QIF)</b>. Each Quicken account can go into a new account, into one you already have, or be left out.</li>
+<li>Then use <b>More › Import Quicken history (QIF)</b> and choose where it goes:</li>
+<li><b>Merge into my accounts</b> makes the history part of your current accounts. Each Quicken account can go into a new account, into one you already have, or be left out.</li>
+<li><b>Save as a separate archive</b> keeps it apart, in its own file, without touching your current accounts, balances or reports (see Archives).</li>
 <li>When going into an existing account, the app only imports transactions dated before that account's first transaction, so nothing is doubled. It checks the Quicken balance at that date against the account's opening balance and, if they differ, adds one adjustment so they join up.</li>
 <li>Categories, sub-categories, splits, memos, cleared marks and transfers come across. A split becomes one transaction for each part.</li>
 <li>For investment accounts, purchases, sales, dividends (including reinvested dividends), interest, shares transferred in and out, fees and cash in and out all come across, with each investment set up for you. If the file includes Quicken's security list and price history, those come across too.</li>

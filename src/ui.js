@@ -1,7 +1,7 @@
 import {
   ACCOUNT_TYPES, FREQUENCIES, uid, fmt, fmtDate, todayISO, parseMoney, addFrequency, accountById, categoryName,
   findOrCreateCategory, findPayee, registerFor, balanceOf, dueSchedules, scheduleTxn, autoEnterOps,
-  findTransferPairs, mergePair, emptyLedger, isTaxFree, categoryTax, TAX_TAGS, taxYearOf, taxYearLabel, taxYearRange,
+  findTransferPairs, mergePair, emptyLedger, applyOp, isTaxFree, categoryTax, TAX_TAGS, taxYearOf, taxYearLabel, taxYearRange,
   taxYearReport, taxYearsWithData, PSA, dividendAllowance, ISA_ALLOWANCE, cashflow, spendingByCategory, parts,
   monthsBetween, CURRENCIES, BASE, currencyOf, rateOf, toBase, missingRates, received, inNetWorth, categoryDetail, searchTransactions,
 } from './ledger.js';
@@ -16,6 +16,7 @@ import { installMoney } from './ui-money.js';
 import { installPlan } from './ui-plan.js';
 import { installTax } from './ui-tax.js';
 import { installSafety } from './ui-safety.js';
+import { installArchive } from './ui-archive.js';
 
 // Extension points used by the feature modules (ui-*.js).
 const views = {};           // route -> (arg) => html
@@ -47,7 +48,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive]) install(api);
   store.on(() => render());
   window.addEventListener('hashchange', () => { closeModal(); render(); if (!location.hash.startsWith('#/help/')) window.scrollTo(0, 0); });
   let rw = window.innerWidth;
@@ -1167,6 +1168,20 @@ function qifView() {
       <input type="file" accept=".qif,.QIF,text/plain" data-act="qifFile"></section>
       <p class="pad small">Bank, cash, credit card, asset and loan accounts come across in full, including splits and transfers. For investment accounts, purchases, sales, dividends (including reinvested ones), share transfers and the price history all come across.</p>`;
   }
+  const dest = qifState.dest || 'merge';
+  const destPick = `<section class="card"><h2>Where should it go?</h2>
+      <label class="check"><input type="radio" name="qdest" value="merge" data-act="qifDest" ${dest === 'merge' ? 'checked' : ''}> <span><b>Merge into my accounts</b><br><span class="small">The history becomes part of your current accounts, balances and reports.</span></span></label>
+      <label class="check"><input type="radio" name="qdest" value="archive" data-act="qifDest" ${dest === 'archive' ? 'checked' : ''}> <span><b>Save as a separate archive</b><br><span class="small">Kept apart in its own file in OneDrive, read-only and searchable, and not linked to your current accounts in any way.</span></span></label>
+      ${dest === 'archive' ? `<label class="mode"><span>Archive name</span><input data-act="qifArchName" value="${esc(qifState.archName)}"></label>` : ''}
+    </section>`;
+  if (dest === 'archive') {
+    const n = qifState.parsed.accounts.reduce((x, a) => x + a.txns.length, 0);
+    return `${back}${destPick}
+      <section class="card"><p><b>${qifState.parsed.accounts.length}</b> account${qifState.parsed.accounts.length === 1 ? '' : 's'} and <b>${n.toLocaleString('en-GB')}</b> entr${n === 1 ? 'y' : 'ies'} will go into the archive, exactly as they are in Quicken.</p>
+      <ul class="small">${qifState.parsed.accounts.map((a) => `<li>${esc(a.name)} (${a.txns.length})</li>`).join('')}</ul></section>
+      <section class="card"><label class="check"><input type="checkbox" data-act="qifDayFirst" ${qifState.parsed.dayFirst ? 'checked' : ''}> Dates are day/month (UK format)</label></section>
+      <div class="buttons pad"><button data-act="qifCancel">Cancel</button><button class="primary" data-act="qifArchive">Create archive</button></div>`;
+  }
   const r = qifBuild();
   const L = store.ledger;
   const sumFor = (name) => r.summary.find((x) => x.name === name);
@@ -1191,7 +1206,7 @@ function qifView() {
         ${ex ? `<p class="${match ? 'ok' : 'warn'}">${match ? `✓ Joins up with “${esc(ex.name)}”, whose opening balance is ${fmt(ex.opening || 0)}` : `“${esc(ex.name)}” currently opens at ${fmt(ex.opening || 0)}, so the history doesn't join up exactly (difference ${fmt((ex.opening || 0) - sm.closing)}). Its opening balance will become ${fmt(sm.opening)} and a balance adjustment will cover the difference.`}</p>` : ''}</div>` : ''}
     </section>`;
   }).join('');
-  return `${back}
+  return `${back}${destPick}
     <section class="card"><label class="check"><input type="checkbox" data-act="qifDayFirst" ${qifState.parsed.dayFirst ? 'checked' : ''}> Dates are day/month (UK format)</label>
     ${qifState.parsed.warnings.length ? `<p class="warn">${qifState.parsed.warnings.length} entries couldn't be read and were left out.</p>` : ''}</section>
     ${cards}
@@ -1206,7 +1221,7 @@ actions.qifFile = async (el) => {
   const text = await decodeFile(f);
   const parsed = parseQIF(text, { defaultName: f.name.replace(/\.qif$/i, '') });
   if (!parsed.accounts.length) { alert('No transactions found in that file. Check it is a QIF export.'); return; }
-  qifState = { text, name: f.name, parsed, plan: qifPlanDefaults(parsed) };
+  qifState = { text, name: f.name, parsed, plan: qifPlanDefaults(parsed), dest: 'merge', archName: f.name.replace(/\.qif$/i, '') };
   render();
 };
 const qa = (el) => qifState.plan[qifState.parsed.accounts[+el.dataset.i].name];
@@ -1224,6 +1239,31 @@ actions.qifDayFirst = (el) => {
   const parsed = parseQIF(qifState.text, { dayFirst: el.checked, defaultName: qifState.name.replace(/\.qif$/i, '') });
   qifState = { ...qifState, parsed, plan: { ...qifPlanDefaults(parsed), ...qifState.plan } };
   render();
+};
+actions.qifDest = (el) => { qifState.dest = el.value; render(); };
+actions.qifArchName = (el) => { qifState.archName = el.value; };
+actions.qifArchive = async () => {
+  const name = (qifState.archName || '').trim() || 'Quicken archive';
+  const file = name.replace(/[\\/:*?"<>|#%]/g, ' ').replace(/\s+/g, ' ').trim() + '.json';
+  const A = emptyLedger();
+  const plan = Object.fromEntries(qifState.parsed.accounts.map((a) => [a.name, { target: 'new', name: a.name, type: a.type || 'other', before: '' }]));
+  const cats = [];
+  const lookup = (n) => { let c = cats.find((x) => x.name.toLowerCase() === n.toLowerCase()); if (!c) { c = { id: uid('c'), name: n }; cats.push(c); } return c.id; };
+  const r = buildQifImport(qifState.parsed, plan, A, { uid, categoryLookup: lookup });
+  applyOp(A, { type: 'importBatch', accounts: r.newAccounts, categories: cats, transactions: r.transactions });
+  for (const sec of r.securities) applyOp(A, { type: 'upsertSecurity', security: sec });
+  if (r.prices.length) applyOp(A, { type: 'setPrices', prices: r.prices });
+  A.settings = { archive: { name, created: todayISO(), source: qifState.name } };
+  try {
+    const existing = await store.storage.list('Archives');
+    if (existing.some((x) => x.name === file) && !confirm(`An archive called “${name}” already exists. Replace it?`)) return;
+    toast('Saving archive…');
+    await store.storage.upload(`Archives/${file}`, new Blob([JSON.stringify(A)], { type: 'application/json' }));
+    api.archiveSaved?.(file);
+    qifState = null;
+    toast(`Archive saved: ${r.transactions.length} transaction${r.transactions.length === 1 ? '' : 's'}`);
+    location.hash = '#/archive/' + encodeURIComponent(file);
+  } catch (e) { alert("Couldn't save the archive: " + e.message); }
 };
 actions.qifCancel = () => { qifState = null; location.hash = '#/more'; render(); };
 actions.qifGo = () => {

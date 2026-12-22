@@ -5,6 +5,7 @@ import {
 import { guessMapping, headerLabels } from './excel.js';
 import { parseCSV, parseOFX, csvLines, findDuplicate, applyRules, normPayee } from './bankimport.js';
 import { upcoming, isLiquid } from './plan.js';
+import { parseStatementText } from './statement.js';
 
 export function installMoney(api) {
   const { esc, $, $$, actions, views } = api;
@@ -105,11 +106,23 @@ export function installMoney(api) {
   views.bank = () => {
     const l = L();
     const head = `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/bank-import">Help</a></header><h1 class="pad">Import a bank statement</h1>`;
+    if (ocr) return `${head}<section class="card ocr-progress"><p><b>${esc(ocr.label)}</b></p><div class="meter-track"><span class="meter-fill ok" style="width:${Math.round(ocr.pct * 100)}%"></span></div>
+      <p class="foot">The text is read on this device. Nothing is sent anywhere.</p></section>`;
     if (!bank) {
+      const how = sessionStorage.getItem('bankHow') || 'file';
       return `${head}<section class="card">
-        <p class="small">Download your statement from your bank's website as <b>CSV</b>, <b>OFX</b> or <b>QFX</b> (sometimes called Quicken or Money format), save it to OneDrive, and choose it here. Lines you've already entered are spotted and left out.</p>
-        <label class="mode"><span>Into account</span><select name="acct" id="bankAcct">${l.accounts.filter((a) => !a.closed).map((a) => `<option value="${a.id}" ${sessionStorage.getItem('bankAcct') === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
-        <input type="file" accept=".csv,.ofx,.qfx,text/csv,text/plain" data-act="bankFile"></section>`;
+        <label class="mode"><span>Into account</span><select name="acct" id="bankAcct" data-act="bankAcctPick">${l.accounts.filter((a) => !a.closed).map((a) => `<option value="${a.id}" ${sessionStorage.getItem('bankAcct') === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+        <div class="seg small bank-how">${[['file', 'Statement file'], ['image', 'Screenshot or scan'], ['paste', 'Paste text']].map(([k, t]) => `<button class="${how === k ? 'on' : ''}" data-act="bankHow" data-v="${k}">${t}</button>`).join('')}</div>
+        ${how === 'file' ? `<p class="small">Download your statement from your bank's website as <b>CSV</b>, <b>OFX</b> or <b>QFX</b> (sometimes called Quicken or Money format), save it to OneDrive, and choose it here.</p>
+          <input type="file" accept=".csv,.ofx,.qfx,text/csv,text/plain" data-act="bankFile">`
+        : how === 'image' ? `<p class="small">Choose one or more screenshots of your banking app or website, photos of a paper statement, or a scanned page. On iPhone or iPad you can also take a photo. The text is read on this device; nothing is sent anywhere. If several screenshots overlap, lines that appear twice are only imported once.</p>
+          <input type="file" accept="image/*" multiple data-act="bankImage">
+          <p class="foot">Works best with a clear, straight image showing the date, description and amount on each line. The first time, it downloads about 7 MB of text-reading data.</p>`
+        : `<p class="small">Paste lines copied from your bank's website, a PDF statement, or text picked out of a photo (on iPhone, press and hold the text in a screenshot to copy it).</p>
+          <textarea id="bankPaste" rows="8" placeholder="21/12/2026  TESCO STORES  23.45  976.55"></textarea>
+          <button class="primary" data-act="bankPasteGo">Read these lines</button>`}
+        <p class="foot">You'll see every line before anything is imported. Lines already in the account, including ones entered as transfers from another account, are spotted and unticked, so nothing is imported twice.</p>
+      </section>`;
     }
     if (bank.step === 'map') {
       const labels = headerLabels(bank.rows, bank.map.headerRow);
@@ -121,6 +134,7 @@ export function installMoney(api) {
     }
     const a = accountById(l, bank.account), cur = currencyOf(l, a.id);
     const n = bank.lines.filter((x) => x.use).length;
+    if (bank.editable) return ocrReview(head, a, cur, n);
     return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines for <b>${esc(a.name)}</b>. ${bank.lines.filter((x) => x.dup).length} already in the app are unticked.</p>
         <p class="foot">Categories come from your rules, then from payees you've used before. Change any here, or tap “Rule” to remember the choice for next time.</p></section>
       <ul class="list bank-list">${bank.lines.map((x, i) => `<li class="bank-row ${x.dup ? 'dup' : ''}">
@@ -131,6 +145,85 @@ export function installMoney(api) {
           <button class="link" data-act="bankRule" data-i="${i}">Rule</button></div></li>`).join('')}</ul>
       <div class="buttons pad"><button data-act="bankCancel">Cancel</button><button class="primary" data-act="bankGo">Import ${n} transaction${n === 1 ? '' : 's'}</button></div>`;
   };
+  let ocr = null;
+  actions.bankHow = (el) => { sessionStorage.setItem('bankHow', el.dataset.v); api.render(); };
+  actions.bankAcctPick = (el) => sessionStorage.setItem('bankAcct', el.value);
+  const loadTesseract = async () => {
+    if (window.Tesseract) return window.Tesseract;
+    await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/tesseract/tesseract.min.js'; sc.onload = res; sc.onerror = () => rej(new Error("Couldn't load the text reader")); document.head.appendChild(sc); });
+    return window.Tesseract;
+  };
+  actions.bankImage = async (el) => {
+    const files = [...el.files]; if (!files.length) return;
+    const acct = $('#bankAcct').value; sessionStorage.setItem('bankAcct', acct);
+    const base = new URL('vendor/tesseract/', location.href).href;
+    const texts = [];
+    try {
+      ocr = { label: 'Getting the text reader ready…', pct: 0 }; api.render();
+      const T = await loadTesseract();
+      const worker = await T.createWorker('eng', 1, {
+        workerPath: base + 'worker.min.js', corePath: base, langPath: base + 'lang', workerBlobURL: false, gzip: true, cacheMethod: 'none',
+        logger: (m) => { if (m.status === 'recognizing text') { ocr = { label: `Reading image ${texts.length + 1} of ${files.length}…`, pct: (texts.length + m.progress) / files.length }; updateOcr(); } },
+      });
+      await worker.setParameters({ preserve_interword_spaces: '1' });
+      for (const f of files) { const { data } = await worker.recognize(f); texts.push(data.text); }
+      await worker.terminate();
+    } catch (e) { ocr = null; api.render(); alert("Couldn't read the image: " + (e.message || e)); return; }
+    ocr = null;
+    // Lines from different screenshots that are identical are probably the overlap between them
+    const per = texts.map((t) => parseStatementText(t, todayISO()));
+    const lines = [], seen = new Map();
+    per.forEach((ls, img) => ls.forEach((x) => {
+      const k = `${x.date}|${x.amount}|${normPayee(x.payee)}`;
+      const prev = seen.get(k);
+      lines.push({ ...x, overlap: prev !== undefined && prev !== img });
+      if (prev === undefined) seen.set(k, img);
+    }));
+    if (!lines.length) { api.render(); alert('No lines with a date and an amount were found. Try a clearer or closer image, or paste the text instead.'); return; }
+    bank = { account: acct, step: 'review', editable: true, source: files.length > 1 ? `${files.length} images` : 'image' };
+    prepare(lines); api.render();
+  };
+  const updateOcr = () => { const m = $('.ocr-progress'); if (m) { m.querySelector('b').textContent = ocr.label; m.querySelector('.meter-fill').style.width = Math.round(ocr.pct * 100) + '%'; } else api.render(); };
+  actions.bankPasteGo = () => {
+    const text = $('#bankPaste').value;
+    const acct = $('#bankAcct').value; sessionStorage.setItem('bankAcct', acct);
+    const lines = parseStatementText(text, todayISO());
+    if (!lines.length) { alert('No lines with a date and an amount were found. Each line needs a date, a description and an amount with pence, such as 23.45.'); return; }
+    bank = { account: acct, step: 'review', editable: true, source: 'pasted text' };
+    prepare(lines); api.render();
+  };
+  function ocrReview(head, a, cur, n) {
+    const l = L();
+    return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines read from the ${esc(bank.source)} for <b>${esc(a.name)}</b>.
+        ${bank.lines.filter((x) => x.dup).length} already in the app${bank.lines.some((x) => x.overlap) ? ` and ${bank.lines.filter((x) => x.overlap).length} repeated between screenshots` : ''} are unticked.</p>
+      <p class="foot">Text read from images can contain mistakes, so check each line. Fix any date, description or amount here. Amounts are negative for money out. Lines marked <b>check</b> had their direction guessed; tap ± to flip it.</p></section>
+      <ul class="list bank-list">${bank.lines.map((x, i) => `<li class="bank-row ocr ${x.dup || x.overlap ? 'dup' : ''}">
+        <label class="bank-top"><input type="checkbox" data-act="bankUse" data-i="${i}" ${x.use ? 'checked' : ''}>
+          <span class="p"><small>${x.dup ? 'Already entered' : x.overlap ? 'Repeated in another screenshot' : x.how === 'guess' ? '<b class="warn">check</b> direction guessed' : x.how === 'balance' ? 'direction from the balance' : ''}</small></span></label>
+        <div class="ocr-fields">
+          <input type="date" value="${x.date}" data-on="change" data-act="ocrEdit" data-i="${i}" data-f="date" aria-label="Date">
+          <input value="${esc(x.payee)}" data-on="change" data-act="ocrEdit" data-i="${i}" data-f="payee" aria-label="Description">
+          <span class="ocr-amt"><button class="flip" data-act="ocrFlip" data-i="${i}" aria-label="Flip between in and out">±</button><input inputmode="decimal" value="${(x.amount / 100).toFixed(2)}" data-on="change" data-act="ocrEdit" data-i="${i}" data-f="amount" aria-label="Amount" class="${x.amount < 0 ? 'neg' : 'pos'}"></span>
+        </div>
+        <div class="bank-cat">${x.to ? `<span class="small">Transfer ${x.amount < 0 ? 'to' : 'from'} ${esc(accountById(l, x.to)?.name || '?')}</span>` : `<select data-act="bankCat" data-i="${i}" aria-label="Category">${api.categoryOptions(x.category)}</select>`}
+          <button class="link" data-act="bankRule" data-i="${i}">Rule</button></div></li>`).join('')}</ul>
+      <div class="buttons pad"><button data-act="bankCancel">Cancel</button><button class="primary" data-act="bankGo">Import ${n} transaction${n === 1 ? '' : 's'}</button></div>`;
+  }
+  // After a correction, check again for duplicates and rules
+  const recheck = (i) => {
+    const l = L(), x = bank.lines[i];
+    const used = new Set(bank.lines.filter((y, j) => j !== i && y.dupId).map((y) => y.dupId));
+    const dup = findDuplicate(l, bank.account, x, used);
+    x.dup = !!dup; x.dupId = dup?.id; x.use = !dup && !x.overlap;
+  };
+  actions.ocrEdit = (el) => {
+    const i = +el.dataset.i, x = bank.lines[i];
+    if (el.dataset.f === 'amount') { const v = parseMoney(el.value); if (v !== null) x.amount = v; x.how = 'edited'; }
+    else if (el.dataset.f === 'date') { if (el.value) x.date = el.value; }
+    else x.payee = el.value.trim();
+    recheck(i); api.render();
+  };
+  actions.ocrFlip = (el) => { const i = +el.dataset.i; bank.lines[i].amount = -bank.lines[i].amount; bank.lines[i].how = 'edited'; recheck(i); api.render(); };
   actions.bankFile = async (el) => {
     const f = el.files[0]; if (!f) return;
     const acct = $('#bankAcct').value; sessionStorage.setItem('bankAcct', acct);
@@ -165,7 +258,7 @@ export function installMoney(api) {
       const dup = findDuplicate(l, bank.account, line, used);
       if (dup) used.add(dup.id);
       const r = applyRules(l, line);
-      return { ...line, raw: [line.payee, line.memo].filter(Boolean).join(' · '), payee: r.payee || line.payee, category: r.category, to: r.to && r.to !== bank.account ? r.to : null, rule: !!r.rule, dup: !!dup, use: !dup };
+      return { ...line, raw: line.raw || [line.payee, line.memo].filter(Boolean).join(' · '), payee: r.payee || line.payee, category: r.category, to: r.to && r.to !== bank.account ? r.to : null, rule: !!r.rule, dup: !!dup, dupId: dup?.id, use: !dup && !line.overlap };
     });
   }
   actions.bankUse = (el) => { bank.lines[+el.dataset.i].use = el.checked; const b = $('[data-act=bankGo]'); const n = bank.lines.filter((x) => x.use).length; if (b) b.textContent = `Import ${n} transaction${n === 1 ? '' : 's'}`; };
@@ -191,9 +284,9 @@ export function installMoney(api) {
       api.render();
     });
   };
-  actions.bankCancel = () => { bank = null; api.render(); };
+  actions.bankCancel = () => { bank = null; ocr = null; api.render(); };
   actions.bankGo = () => {
-    const lines = bank.lines.filter((x) => x.use);
+    const lines = bank.lines.filter((x) => x.use && x.amount);
     if (!lines.length) { alert('Nothing ticked to import.'); return; }
     const txns = lines.map((x) => {
       const t = { id: uid('t'), date: x.date, account: bank.account, amount: x.amount, payee: x.payee, memo: x.memo || '', category: x.to ? null : x.category, to: null, cleared: true, fitid: x.fitid || undefined };
@@ -208,7 +301,7 @@ export function installMoney(api) {
     location.hash = '#/acct/' + id;
   };
 
-  api.moreItems.push({ html: () => `<li><a class="row" href="#/bank"><span>Import a bank statement (CSV, OFX)</span><span>›</span></a></li>` });
+  api.moreItems.push({ html: () => `<li><a class="row" href="#/bank"><span>Import a bank statement (file, screenshot or scan)</span><span>›</span></a></li>` });
   api.moreItems.push({ html: () => `<li><a class="row" href="#/rules"><span>Rules for categorising</span><span>${L().rules.length} ›</span></a></li>` });
 
   // ---------------- upcoming payments (Scheduled tab)
