@@ -23,20 +23,58 @@ export function expandSchedules(L, from, to) {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// ---------- future events, without double counting ----------
+// An account can be left out of Coming up and the forecast (a.excludePlan), e.g. a sheet
+// that lists planned payments rather than a real account.
+export const inPlan = (a) => !!a && !a.excludePlan && !a.closed;
+const npay = (p) => String(p || '').toLowerCase().replace(/\b(ltd|limited|plc|dd|so|direct debit|standing order)\b/g, '').replace(/[^a-z0-9]/g, '');
+const near = (a, b, days) => Math.abs(Date.parse(a) - Date.parse(b)) <= days * 86400000;
+
+// Scheduled occurrences plus transactions already entered with future dates, from `from`
+// (exclusive) to `to`. A scheduled occurrence that has already been entered (same account,
+// amount and payee within 4 days) is shown once, as the entered transaction. Anything that
+// still looks the same as another item (same payee and amount within 3 days) is flagged
+// with `dupOf`, so it can be checked rather than silently hidden.
+export function futureEvents(L, from, to) {
+  const keep = (t) => inPlan(accountById(L, t.account)) || (t.to && inPlan(accountById(L, t.to)));
+  const entered = L.transactions.filter((t) => t.date > from && t.date <= to && keep(t)).map((t) => ({ date: t.date, txn: t, entered: true }));
+  const occ = [];
+  for (const e of expandSchedules(L, from, to)) {
+    if (e.date <= from || !keep(e.txn)) continue;
+    const t = e.txn;
+    const done = entered.find((x) => !x.schedule && x.txn.account === t.account && (x.txn.to || null) === (t.to || null)
+      && near(x.date, e.date, 4) && (t.calc || x.txn.amount === t.amount) && (npay(x.txn.payee) === npay(t.payee) || x.date === e.date));
+    if (done) done.schedule = e.schedule; else occ.push(e);
+  }
+  const all = [...occ, ...entered].sort((a, b) => a.date.localeCompare(b.date));
+  for (let i = 0; i < all.length; i++) {
+    const a = all[i];
+    if (a.txn.to || !a.txn.amount) continue;
+    for (let j = i + 1; j < all.length && near(all[j].date, a.date, 3); j++) {
+      const b = all[j];
+      if (b.txn.to || b.dupOf || (a.schedule && a.schedule === b.schedule)) continue;
+      if (Math.abs(b.txn.amount) === Math.abs(a.txn.amount) && npay(a.txn.payee) && npay(a.txn.payee) === npay(b.txn.payee)) { b.dupOf = a; a.hasDup = true; }
+    }
+  }
+  return all;
+}
+
 // Effect of a transaction on one account
 function effect(t, id) { return t.account === id ? t.amount : t.to === id ? received(t) : 0; }
 
 // Day-by-day projected balances for each liquid account, from today to `to`.
 export function upcoming(L, today, days) {
   const to = new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
-  const occ = expandSchedules(L, today, to);
-  // Already-entered transactions dated in the future also count
-  const future = L.transactions.filter((t) => t.date > today && t.date <= to).map((t) => ({ date: t.date, txn: t, entered: true }));
-  const events = [...occ, ...future].sort((a, b) => a.date.localeCompare(b.date));
+  // Occurrences due today or overdue are listed under "Due now", so start after today
+  const events = futureEvents(L, today, to);
   const bal = new Map(L.accounts.map((a) => [a.id, balanceOf(L, a.id, today)]));
+  // Payments due now or overdue but not yet entered (listed under "Due now") still count
+  for (const e of expandSchedules(L, '0000-01-01', today)) {
+    for (const id of [e.txn.account, e.txn.to]) if (id && inPlan(accountById(L, id))) bal.set(id, (bal.get(id) || 0) + effect(e.txn, id));
+  }
   const low = new Map();
   const rows = events.map((e) => {
-    const touched = [e.txn.account, e.txn.to].filter(Boolean);
+    const touched = [e.txn.account, e.txn.to].filter((id) => id && inPlan(accountById(L, id)));
     const after = {};
     for (const id of touched) {
       bal.set(id, (bal.get(id) || 0) + effect(e.txn, id));
@@ -46,20 +84,17 @@ export function upcoming(L, today, days) {
     }
     return { ...e, after };
   });
-  return { to, rows, overdrawn: [...low.values()] };
+  return { to, rows, overdrawn: [...low.values()], dups: rows.filter((r) => r.dupOf) };
 }
 
 // Weekly forecast of liquid accounts' total (in pounds) over `months`.
 export function forecast(L, today, months = 6) {
   const end = new Date(Date.parse(today)); end.setUTCMonth(end.getUTCMonth() + months);
   const to = end.toISOString().slice(0, 10);
-  const liquid = L.accounts.filter(isLiquid);
+  const liquid = L.accounts.filter((a) => isLiquid(a) && inPlan(a));
   const ids = new Set(liquid.map((a) => a.id));
   let total = liquid.reduce((s, a) => s + toBase(L, balanceOf(L, a.id, today), currencyOf(L, a.id)), 0);
-  const events = [
-    ...expandSchedules(L, today, to).filter((e) => e.date > today).map((e) => e.txn),
-    ...L.transactions.filter((t) => t.date > today && t.date <= to),
-  ].sort((a, b) => a.date.localeCompare(b.date));
+  const events = futureEvents(L, today, to).map((e) => e.txn);
   const points = [{ date: today, value: total }];
   let i = 0, lowest = { date: today, value: total };
   for (let d = Date.parse(today) + 7 * 86400000; d <= Date.parse(to) + 6 * 86400000; d += 7 * 86400000) {

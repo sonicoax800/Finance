@@ -338,7 +338,11 @@ document.addEventListener('change', (e) => {
   const p = findPayee(store.ledger, e.target.value);
   if (!p) return;
   if (p.kind === 'transfer' && p.to) f.category.value = 'x:' + p.to; else if (p.category) f.category.value = p.category;
-  if (!f.out.value && !f.in.value) (p.kind === 'in' ? f.in : f.out).value = (p.amount / 100).toFixed(2);
+  if (!f.out.value && !f.in.value) {
+    const box = p.kind === 'in' ? f.in : f.out;
+    box.value = (p.amount / 100).toFixed(2);
+    setTimeout(() => { if (document.activeElement === box) box.select(); }); // typing replaces the suggested amount
+  }
 });
 document.addEventListener('keydown', (e) => {
   const tag = e.target.tagName, typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
@@ -1409,14 +1413,15 @@ function settingsView() {
     </section>
     <section class="card">
       <h2>Accounts</h2>
-      <p class="foot">Untick <b>Tax</b> for ISAs, pensions, Premium Bonds and anything else whose interest or dividends aren't taxable. Untick <b>Net worth</b> to leave an account out of totals and charts, for example one you hold for someone else.</p>
+      <p class="foot">Untick <b>Tax</b> for ISAs, pensions, Premium Bonds and anything else whose interest or dividends aren't taxable. Untick <b>Net worth</b> to leave an account out of totals and charts, for example one you hold for someone else. Untick <b>Coming up</b> to leave it out of Scheduled › Coming up and the cash forecast, for example a list of planned payments.</p>
       <div class="acct-settings">
-        <div class="as-head"><span>Account</span><span>Tax</span><span>Net worth</span></div>
+        <div class="as-head"><span>Account</span><span>Tax</span><span>Net worth</span><span>Coming up</span></div>
         ${sorted.map((a) => `<div class="as-row ${a.closed ? 'closed' : ''}">
           <div class="as-name"><b>${esc(a.name)}</b><small>${ACCOUNT_TYPES[a.type] || ''}${a.closed ? ' · closed' : ''}</small>
             <select class="as-cur" data-act="setCurrency" data-id="${a.id}" aria-label="Currency for ${esc(a.name)}">${curOpts(a.currency || BASE)}</select></div>
           <label class="tog"><input type="checkbox" data-act="setTax" data-id="${a.id}" ${isTaxFree(a) ? '' : 'checked'}><span class="sr">Include ${esc(a.name)} in tax calculations</span></label>
           <label class="tog"><input type="checkbox" data-act="setNW" data-id="${a.id}" ${inNetWorth(a) ? 'checked' : ''}><span class="sr">Count ${esc(a.name)} in net worth</span></label>
+          <label class="tog"><input type="checkbox" data-act="setPlan" data-id="${a.id}" ${a.excludePlan ? '' : 'checked'}><span class="sr">Include ${esc(a.name)} in Coming up and the forecast</span></label>
         </div>`).join('') || '<p class="small">No accounts yet.</p>'}
       </div>
     </section>
@@ -1433,6 +1438,7 @@ function settingsView() {
 const acctUpdate = (id, patch) => store.apply({ type: 'upsertAccount', account: { ...accountById(store.ledger, id), ...patch } });
 actions.setTax = (el) => acctUpdate(el.dataset.id, { taxFree: !el.checked });
 actions.setNW = (el) => acctUpdate(el.dataset.id, { excludeNW: !el.checked });
+actions.setPlan = (el) => acctUpdate(el.dataset.id, { excludePlan: !el.checked });
 actions.setCurrency = (el) => {
   const id = el.dataset.id, a = accountById(store.ledger, id);
   const has = store.ledger.transactions.some((t) => t.account === id || t.to === id);

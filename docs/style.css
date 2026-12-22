@@ -543,3 +543,11 @@ form.quick button { padding: 8px 16px; }
 @media print { .rtabs, .saved-reps, .rep-opts, .undo-chip, .sel-bar { display: none !important; } .rep-wrap { overflow: visible; } table.rep th:first-child { position: static; } }
 @media (min-width: 900px) { .fab { right: max(18px, calc(50% - 482px)); } }
 body:has(.sel-bar) .undo-chip { bottom: calc(190px + var(--safe-b)); }
+
+.as-head, .as-row { grid-template-columns: 1fr 48px 64px 72px; }
+.chip.warn { background: var(--brass-soft); color: var(--brass-ink); }
+.dup-card h2 { margin-bottom: 4px; }
+.dup-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
+.dup-list li { padding: 10px 0; border-top: 1px solid var(--line-2); }
+.dup-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.dup-btns button { font-size: 13px; padding: 7px 10px; }

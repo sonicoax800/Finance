@@ -232,7 +232,10 @@ export const HELP = [
 <li><b>Coming up</b>, the second tab on the Scheduled screen, lists everything due in the next 30, 60 or 90 days, day by day, from your scheduled payments plus any transactions you've entered with a future date.</li>
 <li>Each line shows what the account's balance will be after it. Payments already due appear at the top with Enter and Skip.</li>
 <li>If a current, savings or cash account is due to go overdrawn, a red warning shows the date and balance, and the Accounts screen warns you up to 30 days ahead.</li>
-<li>Tap any payment in the list to change its schedule.</li>
+<li>Tap any payment in the list to change its schedule, or the transaction if it's already entered.</li>
+<li><b>Nothing is counted twice.</b> If you've already entered a scheduled payment with a future date (same account, amount and payee, within 4 days), it appears once, marked <i>entered</i>. Payments due today or overdue appear only under Due now, but still count in the projected balances.</li>
+<li><b>Possible duplicates:</b> if the same payee and amount appear twice within 3 days, for example in two different accounts or from two schedules, both are marked <i>duplicate?</i> and listed in a box at the top with buttons to open each one, so you can delete the one you don't want.</li>
+<li>If an account is really a list of planned payments rather than a bank account (for example a sheet imported from Excel), untick it under <b>Coming up</b> in More › Settings. It's then left out of Coming up and the cash forecast.</li>
 </ul>`,
   },
   {

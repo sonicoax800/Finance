@@ -1,0 +1,27 @@
+// Coming up: nothing counted twice, duplicates flagged, accounts can be left out
+import assert from 'node:assert/strict';
+import { emptyLedger, applyOp } from '../src/ledger.js';
+import { upcoming, forecast } from '../src/plan.js';
+const L = emptyLedger();
+const acct = (a) => applyOp(L, { type: 'upsertAccount', account: { closed: false, opening: 0, ...a } });
+acct({ id: 'fd', name: 'FD Current', type: 'current', opening: 100000 });
+acct({ id: 'mp', name: 'Monthly payees', type: 'current' });
+const sch = (id, account, amount, payee, next) => applyOp(L, { type: 'upsertSchedule', schedule: { id, template: { account, amount, payee, to: null, category: null, memo: '' }, freq: 'monthly', anchor: +next.slice(8), next, end: null, auto: false } });
+sch('s1', 'fd', -4500, 'Bristol Wessex Water', '2027-01-01');
+sch('s2', 'mp', -4500, 'Bristol Wessex Water', '2027-01-01');
+sch('s3', 'fd', -3500, 'BT Broadband', '2027-01-03');
+applyOp(L, { type: 'upsertTxn', txn: { id: 't1', date: '2027-01-02', account: 'fd', amount: -3500, payee: 'BT Broadband Ltd', to: null } });
+sch('s4', 'fd', -1000, 'Gym', '2026-12-22');
+const u = upcoming(L, '2026-12-22', 30);
+assert.equal(u.rows.length, 3, 'today\'s payment only under Due now; entered BT shown once');
+assert.equal(u.rows.filter((r) => r.txn.payee.startsWith('BT')).length, 1);
+assert.ok(u.rows.find((r) => r.txn.payee.startsWith('BT')).entered);
+assert.equal(u.dups.length, 1);
+assert.equal(u.rows.filter((r) => r.dupOf || r.hasDup).length, 2);
+assert.equal(u.rows.filter((r) => r.after.fd !== undefined).at(-1).after.fd, 91000);
+const f = forecast(L, '2026-12-22', 2);
+assert.ok(Number.isFinite(f.end));
+applyOp(L, { type: 'upsertAccount', account: { ...L.accounts.find((a) => a.id === 'mp'), excludePlan: true } });
+const u2 = upcoming(L, '2026-12-22', 30);
+assert.equal(u2.rows.length, 2); assert.equal(u2.dups.length, 0);
+console.log('UPCOMING OK');
