@@ -2,7 +2,7 @@
 // (OneDrive > Apps > <app name>), which is all the Files.ReadWrite.AppFolder
 // permission can reach. Nothing is stored anywhere else, including the browser.
 
-import { emptyLedger, applyOp } from './ledger.js';
+import { emptyLedger, applyOp, normalize } from './ledger.js';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
 const LEDGER_FILE = 'ledger.json';
@@ -45,7 +45,7 @@ export class GraphStorage {
 
   // ifMatch: string => only overwrite that version; false => fail if exists; undefined => replace.
   async upload(name, blob, ifMatch) {
-    const path = `${GRAPH}:/${encodeURIComponent(name)}:`;
+    const path = `${GRAPH}:/${name.split('/').map(encodeURIComponent).join('/')}:`;
     const headers = {};
     if (typeof ifMatch === 'string') headers['If-Match'] = ifMatch;
     const behaviour = ifMatch === false ? 'fail' : 'replace';
@@ -80,6 +80,21 @@ export class GraphStorage {
   }
 }
 
+// Backups live in a Backups folder inside the app folder.
+GraphStorage.prototype.list = async function (folder) {
+  const r = await this.req(`${GRAPH}:/${encodeURIComponent(folder)}:/children?$select=name,size,lastModifiedDateTime&$top=200`);
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error(`Couldn't list ${folder} (${r.status})`);
+  return (await r.json()).value.map((x) => ({ name: x.name, size: x.size, modified: x.lastModifiedDateTime }));
+};
+GraphStorage.prototype.download = async function (path) {
+  const r = await this.req(`${GRAPH}:/${path.split('/').map(encodeURIComponent).join('/')}`);
+  if (!r.ok) throw new Error(`Couldn't open ${path} (${r.status})`);
+  const meta = await r.json();
+  const c = await fetch(meta['@microsoft.graph.downloadUrl'], { cache: 'no-store' });
+  return c.text();
+};
+
 // In-memory storage for demo mode and tests. Nothing persists.
 export class MemoryStorage {
   constructor(initial = null) { this.data = initial ? JSON.stringify(initial) : null; this.etag = initial ? 'v1' : null; this.n = 1; this.files = {}; }
@@ -89,6 +104,10 @@ export class MemoryStorage {
     this.data = JSON.stringify(ledger); this.etag = 'v' + ++this.n; return this.etag;
   }
   async upload(name, blob) { this.files[name] = blob; return { name, webUrl: null }; }
+  async list(folder) {
+    return Object.entries(this.files).filter(([k]) => k.startsWith(folder + '/')).map(([k, b]) => ({ name: k.slice(folder.length + 1), size: b.size, modified: new Date().toISOString() }));
+  }
+  async download(path) { return this.files[path] ? this.files[path].text() : ''; }
 }
 
 // Holds the current ledger plus local edits not yet saved. On a conflict it reloads
@@ -103,7 +122,7 @@ export class Store {
 
   async load() {
     const { ledger, etag } = await this.storage.load();
-    this.ledger = ledger || emptyLedger();
+    this.ledger = normalize(ledger || emptyLedger());
     this.etag = etag;
     this.isNew = !ledger;
     this.emit();
@@ -154,6 +173,6 @@ export class Store {
   async refresh() {
     if (this.pending.length || this.saving) return;
     const { ledger, etag } = await this.storage.load();
-    if (etag !== this.etag) { this.ledger = ledger || emptyLedger(); this.etag = etag; this.emit(); }
+    if (etag !== this.etag) { this.ledger = normalize(ledger || emptyLedger()); this.etag = etag; this.emit(); }
   }
 }

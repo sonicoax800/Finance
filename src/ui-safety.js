@@ -1,0 +1,178 @@
+// App lock, monthly backups and alerts.
+import { fmt, fmtDate, todayISO, parseMoney, taxYearOf, taxYearReport, ISA_ALLOWANCE, accountById, normalize } from './ledger.js';
+import { pensionAllowance } from './invest.js';
+import { BRAND, seal } from './brand.js';
+import { lockSettings, saveLock, clearLock, lockEnabled, biometricAvailable, enrolBiometric, verifyBiometric, setPin, checkPin } from './lock.js';
+
+// ---------------- lock screen (used before the app shows anything, and when returning to it)
+export function lockGate({ onForgot } = {}) {
+  if (!lockEnabled()) return Promise.resolve();
+  if (document.querySelector('.lock')) return Promise.resolve(); // already showing
+  return new Promise((resolve) => {
+    const s = lockSettings();
+    const el = document.createElement('div');
+    el.className = 'lock';
+    el.innerHTML = `<div class="lock-inner">${seal('lg')}<h1>${BRAND.name}</h1><p class="lock-msg">Locked</p>
+      ${s.credId ? '<button class="primary big-btn" data-bio>Unlock with Face ID, Touch ID or Windows Hello</button>' : ''}
+      ${s.pinHash ? `<div class="pin"><div class="pin-dots" aria-live="polite"></div><div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((k) => `<button ${k === '' ? 'disabled class="blank"' : ''} data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}</button>`).join('')}</div></div>` : ''}
+      <button class="link forgot">Forgotten? Sign out and sign in again</button></div>`;
+    document.body.appendChild(el);
+    document.body.classList.add('locked');
+    const done = () => { el.remove(); document.body.classList.remove('locked'); sessionStorage.setItem('mfs-unlocked', String(Date.now())); resolve(); };
+    const msg = (t) => { el.querySelector('.lock-msg').textContent = t; };
+    const bio = async () => { if (await verifyBiometric()) done(); else msg('Not recognised. Try again' + (s.pinHash ? ' or use your PIN.' : '.')); };
+    el.querySelector('[data-bio]')?.addEventListener('click', bio);
+    if (s.credId) setTimeout(bio, 300);
+    let pin = '';
+    const dots = el.querySelector('.pin-dots');
+    const show = () => { if (dots) dots.textContent = '●'.repeat(pin.length) || ' '; };
+    show();
+    el.querySelectorAll('.pin-pad button[data-k]').forEach((b) => b.addEventListener('click', async () => {
+      const k = b.dataset.k;
+      if (k === '⌫') pin = pin.slice(0, -1); else if (k !== '' && pin.length < 8) pin += k;
+      show();
+      if (pin.length >= (lockSettings().pinLen || 4)) {
+        if (await checkPin(pin)) done();
+        else {
+          pin = ''; show();
+          const fails = lockSettings().fails || 0;
+          if (fails >= 5) { clearLock(); msg('Too many attempts. Signing out…'); setTimeout(() => onForgot?.(), 800); }
+          else msg(`Wrong PIN (${5 - fails} tries left)`);
+        }
+      }
+    }));
+    el.querySelector('.forgot').addEventListener('click', () => {
+      if (confirm('Sign out? You can sign in again with your Microsoft account. The lock on this device will be removed.')) { clearLock(); onForgot?.(); }
+    });
+  });
+}
+
+export function installSafety(api) {
+  const { esc, $, actions, views } = api;
+  const L = () => api.L;
+
+  // ---------------- re-lock after time away
+  let hiddenAt = null;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    else if (hiddenAt && lockEnabled()) {
+      const mins = +(lockSettings().after ?? 5);
+      if (Date.now() - hiddenAt >= mins * 60000) lockGate({ onForgot: () => api.ctx.auth?.signOut() });
+    }
+  });
+
+  // ---------------- security settings (this device)
+  api.settingsSections.push(() => {
+    const s = lockSettings();
+    return `<section class="card"><h2>Lock (this device)</h2>
+      <p class="foot">Ask for Face ID, Touch ID or Windows Hello, or a PIN, when the app opens and after it's been in the background. This is set separately on each device and stored only on it.</p>
+      <div class="lock-opts">
+        <div class="lo-row"><span><b>Face ID / Touch ID / Windows Hello</b><small>${s.credId ? 'On' : 'Off'}</small></span>${s.credId ? '<button data-act="bioOff">Turn off</button>' : '<button data-act="bioOn">Turn on</button>'}</div>
+        <div class="lo-row"><span><b>PIN</b><small>${s.pinHash ? 'Set' : 'Not set'}</small></span><span>${s.pinHash ? '<button data-act="pinOff">Remove</button> ' : ''}<button data-act="pinSet">${s.pinHash ? 'Change' : 'Set a PIN'}</button></span></div>
+        ${lockEnabled() ? `<label class="lo-row"><span><b>Lock after</b></span><select data-act="lockAfter">${[[0, 'Immediately'], [1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour']].map(([v, t]) => `<option value="${v}" ${+(s.after ?? 5) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+      </div></section>`;
+  });
+  actions.bioOn = async () => {
+    if (!(await biometricAvailable())) { alert('This device or browser doesn\'t offer Face ID, Touch ID or Windows Hello to web apps. Set a PIN instead.'); return; }
+    try { await enrolBiometric(BRAND.name); api.toast('Lock turned on'); api.render(); } catch (e) { alert('That didn\'t work: ' + (e.message || e)); }
+  };
+  actions.bioOff = () => { const s = lockSettings(); delete s.credId; saveLock(s); api.render(); };
+  actions.pinOff = () => { const s = lockSettings(); delete s.pinHash; delete s.pinSalt; delete s.pinLen; saveLock(s); api.render(); };
+  actions.pinSet = async () => {
+    const a = prompt('Choose a PIN of 4 to 8 digits');
+    if (a === null) return;
+    if (!/^\d{4,8}$/.test(a)) { alert('Use 4 to 8 digits.'); return; }
+    const b = prompt('Enter the PIN again');
+    if (a !== b) { alert('Those didn\'t match.'); return; }
+    await setPin(a);
+    const s = lockSettings(); s.pinLen = a.length; saveLock(s);
+    api.toast('PIN set'); api.render();
+  };
+  actions.lockAfter = (el) => { const s = lockSettings(); s.after = +el.value; saveLock(s); };
+
+  // ---------------- backups
+  const monthKey = () => todayISO().slice(0, 7);
+  api.bootHooks.push(async () => {
+    if (api.ctx.demo) return;
+    const l = L();
+    if (l.settings?.lastBackup === monthKey() || !l.accounts.length) return;
+    await api.store.storage.upload(`Backups/ledger-${monthKey()}.json`, new Blob([JSON.stringify(l)], { type: 'application/json' }));
+    api.store.apply({ type: 'setSettings', settings: { lastBackup: monthKey() } });
+  });
+  let backupList = null;
+  views.backups = () => {
+    if (!backupList) {
+      backupList = 'loading';
+      api.store.storage.list('Backups').then((x) => { backupList = x.sort((a, b) => b.name.localeCompare(a.name)); api.render(); }).catch((e) => { backupList = { error: e.message }; api.render(); });
+    }
+    const body = backupList === 'loading' ? '<p class="pad small">Loading…</p>'
+      : backupList.error ? `<p class="pad warn">${esc(backupList.error)}</p>`
+        : `<ul class="list">${backupList.map((b) => `<li><div class="row"><span class="p"><b>${esc(b.name.replace(/^ledger-|\.json$/g, ''))}</b><small>${fmtDate(b.modified.slice(0, 10))} · ${Math.round(b.size / 1024)} KB</small></span><button data-act="restore" data-n="${esc(b.name)}">Restore</button></div></li>`).join('') || '<li class="empty">No backups yet</li>'}</ul>`;
+    return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/backups">Help</a></header>
+      <h1 class="pad">Backups</h1>
+      <section class="card"><p class="small">At the start of each month the app saves a copy of your ledger in OneDrive, in Apps › ${esc(api.ctx.appFolderName)} › Backups. OneDrive's own version history is there too.</p>
+        <button class="primary" data-act="backupNow">Back up now</button></section>${body}`;
+  };
+  actions.backupNow = async () => {
+    const name = `ledger-${todayISO()}-${new Date().toTimeString().slice(0, 5).replace(':', '')}.json`;
+    try { await api.store.storage.upload(`Backups/${name}`, new Blob([JSON.stringify(L())], { type: 'application/json' })); backupList = null; api.toast('Backed up'); api.render(); }
+    catch (e) { alert('Backup failed: ' + e.message); }
+  };
+  actions.restore = async (el) => {
+    const name = el.dataset.n;
+    const typed = prompt(`Restore ${name}? Everything in the app will be replaced with that copy, on every device. Your current data stays in OneDrive's version history.\n\nType RESTORE to confirm.`);
+    if ((typed || '').trim().toUpperCase() !== 'RESTORE') return;
+    try {
+      const data = JSON.parse(await api.store.storage.download(`Backups/${name}`));
+      if (!Array.isArray(data.accounts) || !Array.isArray(data.transactions)) throw new Error('That file isn\'t a ledger backup.');
+      await api.store.apply({ type: 'replaceAll', ledger: normalize(data) });
+      api.toast('Restored'); location.hash = '#/';
+    } catch (e) { alert('Restore failed: ' + e.message); }
+  };
+  api.moreItems.push({ html: () => `<li><a class="row" href="#/backups"><span>Backups</span><span>${L().settings?.lastBackup ? 'Last ' + L().settings.lastBackup + ' ' : ''}›</span></a></li>` });
+
+  // ---------------- alerts
+  const on = (k) => (L().settings?.alerts?.[k] ?? true);
+  api.settingsSections.push(() => {
+    const a = L().settings?.alerts || {};
+    const opt = (k, t) => `<label class="check"><input type="checkbox" data-act="alertOpt" data-k="${k}" ${(a[k] ?? true) ? 'checked' : ''}> ${t}</label>`;
+    return `<section class="card"><h2>Alerts</h2><p class="foot">Shown at the top of the Accounts screen.</p>
+      ${opt('large', 'Large payments in the last 7 days')}
+      <label class="taxband"><span>Count a payment as large from £</span><input class="inc-in" inputmode="decimal" data-on="change" data-act="largeAmt" value="${((L().settings?.largeAmt ?? 100000) / 100).toFixed(0)}"></label>
+      ${opt('isa', 'Unused ISA allowance from February until 5 April')}
+      ${opt('pension', 'Pension carry-forward about to expire (January to 5 April)')}
+      ${opt('reconcile', 'Accounts not reconciled for 6 weeks (once you\'ve reconciled them)')}
+      <p class="foot">Payments due, accounts maturing or going overdrawn, budgets and out-of-date prices are always shown.</p></section>`;
+  });
+  actions.alertOpt = (el) => api.store.apply({ type: 'setSettings', settings: { alerts: { ...(L().settings?.alerts || {}), [el.dataset.k]: el.checked } } });
+  actions.largeAmt = (el) => { const v = parseMoney(el.value); if (v) api.store.apply({ type: 'setSettings', settings: { largeAmt: Math.abs(v) } }); };
+  api.notices.push(() => {
+    const l = L(), today = todayISO(), out = [];
+    const md = today.slice(5);
+    const y = taxYearOf(today);
+    if (on('isa') && md >= '02-01' && md <= '04-05' && l.accounts.some((a) => a.type === 'isa' && !a.closed)) {
+      const left = ISA_ALLOWANCE - taxYearReport(l, y).isaSubs;
+      if (left > 0) out.push(`<a class="notice" href="#/reports/tax"><b>${fmt(left)} of this year's ISA allowance is unused</b><span>Until 5 April</span></a>`);
+    }
+    if (on('pension') && (md >= '01-01' && md <= '04-05') && l.accounts.some((a) => a.type === 'pension' && !a.closed)) {
+      const pa = pensionAllowance(l, y, { mpaa: !!l.settings?.mpaa });
+      const hadAny = pa.previous.some((r) => r.contributions > 0) || pa.current.contributions > 0;
+      if (hadAny && pa.expiring > 0 && !l.settings?.mpaa) out.push(`<a class="notice" href="#/reports/invest"><b>${fmt(pa.expiring)} of unused pension allowance expires on 5 April</b><span>Pensions</span></a>`);
+    }
+    if (on('large')) {
+      const limit = l.settings?.largeAmt ?? 100000;
+      const week = new Date(Date.parse(today) - 7 * 86400000).toISOString().slice(0, 10);
+      const big = l.transactions.filter((t) => !t.to && !t.inv && t.amount <= -limit && t.date >= week && t.date <= today);
+      if (big.length) {
+        sessionStorage.setItem('largeLink', JSON.stringify({ preset: 'custom', from: week, to: today, kind: 'out', min: String(limit / 100) }));
+        out.push(`<a class="notice" href="#/search" data-act="largeSearch"><b>${big.length} payment${big.length > 1 ? 's' : ''} over ${fmt(limit)} this week</b><span>${esc(big[0].payee || '')}${big.length > 1 ? '…' : ''}</span></a>`);
+      }
+    }
+    if (on('reconcile')) {
+      const cutoff = new Date(Date.parse(today) - 42 * 86400000).toISOString().slice(0, 10);
+      for (const a of l.accounts) if (!a.closed && a.reconciled && a.reconciled.date < cutoff) out.push(`<a class="notice" href="#/reconcile/${a.id}"><b>${esc(a.name)} last reconciled ${fmtDate(a.reconciled.date)}</b><span>Reconcile</span></a>`);
+    }
+    return out.join('');
+  });
+  actions.largeSearch = () => { sessionStorage.setItem('search', sessionStorage.getItem('largeLink')); location.hash = '#/search'; };
+}

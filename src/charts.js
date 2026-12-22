@@ -195,3 +195,39 @@ export function bars(host, rows, { color = 'var(--series-line)', height = 180 } 
   hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
   hit.addEventListener('pointerleave', () => { band.setAttribute('opacity', 0); tip.hide(); });
 }
+
+// Several lines over the same months (e.g. value and money paid in). series: [{name, color, values: []}], labels: []
+export function multiLine(host, labels, series, { height = 210, tips } = {}) {
+  const { svg, W, H } = frame(host, height);
+  if (labels.length < 2) { host.innerHTML = '<p class="chart-empty">Not enough history yet.</p>'; return; }
+  const pad = { l: 52, r: 12, t: 14, b: 26 };
+  const all = series.flatMap((s) => s.values);
+  const ticks = niceTicks(Math.min(0, ...all), Math.max(...all));
+  const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+  const n = labels.length;
+  const X = (i) => pad.l + (i / (n - 1)) * (W - pad.l - pad.r);
+  const Y = (v) => pad.t + (1 - (v - y0) / (y1 - y0 || 1)) * (H - pad.t - pad.b);
+  for (const t of ticks) {
+    el('line', { x1: pad.l, x2: W - pad.r, y1: Y(t), y2: Y(t), class: t === 0 ? 'axis zero' : 'grid' }, svg);
+    el('text', { x: pad.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = compact(t);
+  }
+  const every = Math.ceil(n / Math.max(2, Math.floor((W - pad.l) / 70)));
+  labels.forEach((l, i) => { if (!((n - 1 - i) % every)) el('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = l; });
+  for (const s of series) {
+    const d = s.values.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
+    el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'stroke-dasharray': s.dashed ? '5 4' : 'none' }, svg);
+  }
+  const cross = el('line', { y1: pad.t, y2: H - pad.b, class: 'cross', opacity: 0 }, svg);
+  const dots = series.map((s) => el('circle', { r: 4.5, fill: s.color, stroke: 'var(--card)', 'stroke-width': 2, opacity: 0 }, svg));
+  const tip = tooltip(host);
+  const move = (e) => {
+    const r = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left - pad.l) / (W - pad.l - pad.r)) * (n - 1))));
+    cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('opacity', 1);
+    series.forEach((s, k) => { dots[k].setAttribute('cx', X(i)); dots[k].setAttribute('cy', Y(s.values[i])); dots[k].setAttribute('opacity', 1); });
+    tip.show(`<span>${(tips && tips[i]) || labels[i]}</span>${series.map((s) => `<div class="tip-row"><i style="background:${s.color}"></i>${s.name} <b>${money(s.values[i])}</b></div>`).join('')}`, X(i), Math.min(...series.map((s) => Y(s.values[i]))));
+  };
+  const leave = () => { cross.setAttribute('opacity', 0); dots.forEach((d) => d.setAttribute('opacity', 0)); tip.hide(); };
+  const hit = el('rect', { x: pad.l, y: 0, width: W - pad.l - pad.r, height: H, fill: 'transparent' }, svg);
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move); hit.addEventListener('pointerleave', leave);
+}

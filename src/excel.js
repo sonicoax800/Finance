@@ -5,6 +5,10 @@ import {
   parseDate, parseMoney, uid, registerFor, balanceOf, accountById, categoryName, ACCOUNT_TYPES, toPounds,
   isTaxFree, taxYearReport, taxYearsWithData, taxYearLabel, fmtDate, toBase, currencyOf, inNetWorth,
 } from './ledger.js';
+import { valueOf, holdings, hasHoldings } from './invest.js';
+import {
+  CURRENCIES,
+} from './ledger.js';
 
 export function cellValue(v) {
   if (v === null || v === undefined) return null;
@@ -200,7 +204,7 @@ export function buildExport(ExcelJS, L, today) {
   for (const a of cnt) {
     const cur = currencyOf(L, a.id);
     sum.addRow({ name: a.name, type: ACCOUNT_TYPES[a.type] || a.type, inst: a.institution || '', num: a.accountNumber || '', sort: a.sortCode || '', mat: a.maturity ? asDate(a.maturity) : null,
-      cur, native: toPounds(balanceOf(L, a.id, today)), bal: toPounds(toBase(L, balanceOf(L, a.id, today), cur)), all: toPounds(toBase(L, balanceOf(L, a.id), cur)) });
+      cur, native: toPounds(valueOf(L, a.id, today)), bal: toPounds(toBase(L, valueOf(L, a.id, today), cur)), all: toPounds(toBase(L, valueOf(L, a.id), cur)) });
   }
   const total = sum.addRow({ name: 'Net worth', bal: { formula: `SUM(I2:I${cnt.length + 1})` }, all: { formula: `SUM(J2:J${cnt.length + 1})` } });
   total.font = { bold: true };
@@ -220,7 +224,9 @@ export function buildExport(ExcelJS, L, today) {
     ws.addRow({ payee: 'Opening balance', bal: toPounds(a.opening || 0) });
     for (const r of registerFor(L, a.id)) {
       const t = r.txn;
-      const cat = r.other ? (r.amount < 0 ? 'Transfer to ' : 'Transfer from ') + (accountById(L, r.other)?.name || '?') : categoryName(L, t.category);
+      const cat = r.other ? (r.amount < 0 ? 'Transfer to ' : 'Transfer from ') + (accountById(L, r.other)?.name || '?')
+        : t.splits?.length ? 'Split: ' + t.splits.map((p) => `${categoryName(L, p.category) || 'Uncategorised'} ${toPounds(Math.abs(p.amount)).toFixed(2)}`).join('; ')
+        : t.inv ? `${t.inv.action} ${t.inv.units || ''} ${(L.securities || []).find((x) => x.id === t.inv.security)?.name || ''}`.replace(/\s+/g, ' ').trim() : categoryName(L, t.category);
       ws.addRow({
         date: asDate(t.date), payee: t.payee, cat, memo: t.memo,
         out: r.amount < 0 ? toPounds(-r.amount) : null, in: r.amount > 0 ? toPounds(r.amount) : null, bal: toPounds(r.balance),
@@ -247,6 +253,27 @@ export function buildExport(ExcelJS, L, today) {
     });
   }
   all.autoFilter = { from: 'A1', to: 'G1' };
+
+  const heldAccts = L.accounts.filter((a) => hasHoldings(L, a.id));
+  if (heldAccts.length) {
+    const hs = wb.addWorksheet(safeSheetName('Holdings', used));
+    hs.columns = [
+      { header: 'Account', key: 'acct', width: 22 }, { header: 'Investment', key: 'sec', width: 32 }, { header: 'Ticker / ISIN', key: 'tick', width: 16 },
+      { header: 'Units', key: 'units', width: 12, style: { numFmt: '#,##0.####' } }, { header: 'Price', key: 'price', width: 12, style: { numFmt: '#,##0.00##' } },
+      { header: 'Price date', key: 'pd', width: 12, style: { numFmt: 'dd/mm/yyyy' } }, { header: 'Value', key: 'val', width: 14, style: { numFmt: MONEY } },
+      { header: 'Cost', key: 'cost', width: 14, style: { numFmt: MONEY } }, { header: 'Gain', key: 'gain', width: 14, style: { numFmt: MONEY } },
+    ];
+    head(hs);
+    for (const a of heldAccts) for (const h of holdings(L, a.id, today)) {
+      hs.addRow({ acct: a.name, sec: h.sec?.name, tick: h.sec?.ticker || h.sec?.isin || '', units: h.units, price: h.price, pd: h.priceDate ? asDate(h.priceDate) : null, val: toPounds(h.value), cost: toPounds(h.cost), gain: toPounds(h.gain) });
+    }
+  }
+  if ((L.valuations || []).length) {
+    const vs = wb.addWorksheet(safeSheetName('Valuations', used));
+    vs.columns = [{ header: 'Account', key: 'acct', width: 24 }, { header: 'Date', key: 'date', width: 12, style: { numFmt: 'dd/mm/yyyy' } }, { header: 'Value', key: 'val', width: 16, style: { numFmt: MONEY } }, { header: 'Note', key: 'note', width: 30 }];
+    head(vs);
+    for (const v of [...L.valuations].sort((x, y) => x.date.localeCompare(y.date))) vs.addRow({ acct: L.accounts.find((a) => a.id === v.account)?.name, date: asDate(v.date), val: toPounds(v.value), note: v.note || '' });
+  }
 
   const tax = wb.addWorksheet(safeSheetName('Tax years', used));
   tax.columns = [

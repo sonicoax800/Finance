@@ -77,6 +77,11 @@ The app has its own detailed help: tap **?** at the top of any main screen, or g
 - **Category detail:** in Reports, tap a spending category to see its sub-categories, monthly totals and every transaction.
 - **Settings:** for each account, choose whether it counts in tax calculations and net worth, and its currency. Accounts in other currencies are converted to pounds for totals, at rates you enter or fill in from the European Central Bank's published rates.
 - **More › Export to Quicken (QIF)** creates `Finances export.qif` for all accounts or one, for all history or a date range. In Quicken for Windows use **File › File Import › QIF File**, ideally into a new Quicken file.
+- **Investments and pensions:** valuations for pensions, property and other assets; holdings with buy, sell, dividend and reinvest entries; prices entered, imported or fetched; capital gains using HMRC's matching rules; pension annual allowance with carry forward.
+- **Day to day:** split transactions, statement reconciliation, bank statement import (CSV, OFX, QFX) with duplicate detection and categorising rules, and an upcoming-payments view with projected balances.
+- **Planning:** budgets, cash forecast, savings goals and a retirement planner (Reports › Budgets and Planning).
+- **Tax:** estimated tax on savings, dividends and gains, and a tax-year summary to print or save as PDF for your return.
+- **Safety:** Face ID, Touch ID or Windows Hello lock, or a PIN; monthly backups in OneDrive with restore; alerts on the Accounts screen.
 - **More › Export to Excel** writes `Finances export.xlsx` to the same OneDrive folder, with a summary tab (including account details), a tab per account with running balances, an all-transactions tab and a tax-years tab.
 - If two devices save at the same moment, the app reloads the other device's copy and re-applies your change, so nothing is lost.
 - **Backups:** OneDrive keeps version history for `ledger.json`. On OneDrive.com, right-click the file and choose *Version history*.

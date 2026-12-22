@@ -1,0 +1,166 @@
+// Upcoming payments, forecasts, budgets, goals and retirement. Pure logic, amounts in pence.
+import {
+  accountById, balanceOf, currencyOf, toBase, received, addFrequency, scheduleTxn, categoryName, parts, monthsBetween,
+  monthKey, inNetWorth,
+} from './ledger.js';
+import { valueOf } from './invest.js';
+
+const LIQUID = ['current', 'savings', 'cash', 'credit'];
+export const isLiquid = (a) => LIQUID.includes(a.type) && !a.closed;
+
+// Every scheduled occurrence between from and to (inclusive), without changing anything.
+export function expandSchedules(L, from, to) {
+  const out = [];
+  for (const s of L.schedules) {
+    if (!s.next || s.done) continue;
+    let d = s.next, guard = 0;
+    while (d && d <= to && guard++ < 600) {
+      if (!s.end || d <= s.end) { if (d >= from) out.push({ date: d, schedule: s, txn: scheduleTxn(s, d) }); }
+      else break;
+      d = addFrequency(d, s.freq, s.anchor);
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Effect of a transaction on one account
+function effect(t, id) { return t.account === id ? t.amount : t.to === id ? received(t) : 0; }
+
+// Day-by-day projected balances for each liquid account, from today to `to`.
+export function upcoming(L, today, days) {
+  const to = new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
+  const occ = expandSchedules(L, today, to);
+  // Already-entered transactions dated in the future also count
+  const future = L.transactions.filter((t) => t.date > today && t.date <= to).map((t) => ({ date: t.date, txn: t, entered: true }));
+  const events = [...occ, ...future].sort((a, b) => a.date.localeCompare(b.date));
+  const bal = new Map(L.accounts.map((a) => [a.id, balanceOf(L, a.id, today)]));
+  const low = new Map();
+  const rows = events.map((e) => {
+    const touched = [e.txn.account, e.txn.to].filter(Boolean);
+    const after = {};
+    for (const id of touched) {
+      bal.set(id, (bal.get(id) || 0) + effect(e.txn, id));
+      after[id] = bal.get(id);
+      const a = accountById(L, id);
+      if (a && isLiquid(a) && a.type !== 'credit' && bal.get(id) < 0 && !low.has(id)) low.set(id, { account: a, date: e.date, balance: bal.get(id) });
+    }
+    return { ...e, after };
+  });
+  return { to, rows, overdrawn: [...low.values()] };
+}
+
+// Weekly forecast of liquid accounts' total (in pounds) over `months`.
+export function forecast(L, today, months = 6) {
+  const end = new Date(Date.parse(today)); end.setUTCMonth(end.getUTCMonth() + months);
+  const to = end.toISOString().slice(0, 10);
+  const liquid = L.accounts.filter(isLiquid);
+  const ids = new Set(liquid.map((a) => a.id));
+  let total = liquid.reduce((s, a) => s + toBase(L, balanceOf(L, a.id, today), currencyOf(L, a.id)), 0);
+  const events = [
+    ...expandSchedules(L, today, to).filter((e) => e.date > today).map((e) => e.txn),
+    ...L.transactions.filter((t) => t.date > today && t.date <= to),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const points = [{ date: today, value: total }];
+  let i = 0, lowest = { date: today, value: total };
+  for (let d = Date.parse(today) + 7 * 86400000; d <= Date.parse(to) + 6 * 86400000; d += 7 * 86400000) {
+    const iso = new Date(Math.min(d, Date.parse(to))).toISOString().slice(0, 10);
+    while (i < events.length && events[i].date <= iso) {
+      const t = events[i++];
+      for (const id of [t.account, t.to]) if (id && ids.has(id)) total += toBase(L, effect(t, id), currencyOf(L, id));
+      if (total < lowest.value) lowest = { date: t.date, value: total };
+    }
+    points.push({ date: iso, value: total });
+    if (iso === to) break;
+  }
+  return { points, lowest, end: total, start: points[0].value };
+}
+
+// ---------- budgets ----------
+// budget: { id, target: category id or "group:Name", amount (monthly, pence) }
+export function budgetLabel(L, b) { return b.target.startsWith('group:') ? b.target.slice(6) : categoryName(L, b.target) || 'Unknown'; }
+function matchesBudget(L, b, catId) {
+  if (!catId) return false;
+  if (b.target.startsWith('group:')) return (categoryName(L, catId) || '').split(':')[0].trim() === b.target.slice(6);
+  return catId === b.target;
+}
+export function budgetStatus(L, from, to, monthsCount = 1) {
+  const spent = new Map(L.budgets.map((b) => [b.id, 0]));
+  for (const t of L.transactions) {
+    if (t.to || t.date < from || t.date > to) continue;
+    for (const p of parts(t)) {
+      const b = L.budgets.find((x) => matchesBudget(L, x, p.category));
+      if (b) spent.set(b.id, spent.get(b.id) - toBase(L, p.amount, currencyOf(L, t.account)));
+    }
+  }
+  return L.budgets.map((b) => {
+    const budget = b.amount * monthsCount, s = spent.get(b.id);
+    return { budget: b, label: budgetLabel(L, b), limit: budget, spent: s, left: budget - s, pct: budget ? s / budget : 0 };
+  }).sort((x, y) => y.pct - x.pct);
+}
+// Suggested monthly budgets from the last 12 months' average spending per group.
+export function suggestBudgets(L, today) {
+  const from = new Date(Date.parse(today) - 365 * 86400000).toISOString().slice(0, 10);
+  const sums = new Map();
+  for (const t of L.transactions) {
+    if (t.to || t.date < from || t.date > today) continue;
+    for (const p of parts(t)) {
+      if (p.amount >= 0 || !p.category) continue;
+      const g = (categoryName(L, p.category) || '').split(':')[0].trim();
+      sums.set(g, (sums.get(g) || 0) - toBase(L, p.amount, currencyOf(L, t.account)));
+    }
+  }
+  return [...sums.entries()].map(([g, v]) => ({ target: 'group:' + g, amount: Math.ceil(v / 12 / 500) * 500 })).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
+}
+
+// ---------- goals ----------
+// goal: { id, name, target (pence), date, accounts: [ids], start (pence, optional) }
+export function goalStatus(L, g, today) {
+  const saved = (g.accounts || []).reduce((s, id) => s + (accountById(L, id) ? toBase(L, valueOf(L, id, today), currencyOf(L, id)) : 0), 0) + (g.extra || 0);
+  const left = Math.max(0, g.target - saved);
+  let monthsLeft = null, perMonth = null;
+  if (g.date && g.date > today) {
+    monthsLeft = Math.max(1, monthsBetween(today, g.date).length - 1);
+    perMonth = Math.ceil(left / monthsLeft);
+  }
+  return { goal: g, saved, left, pct: g.target ? Math.min(1, saved / g.target) : 0, monthsLeft, perMonth, done: saved >= g.target };
+}
+
+// ---------- retirement ----------
+// cfg: { birthYear, retireAge, spa, statePension (annual pence), accounts: [ids], monthly (pence), growth (% real),
+//        drawdown: 'rate' | 'deplete', rate (%), endAge, lumpSum (bool) }
+export const LSA = 26827500; // lump sum allowance
+export const FULL_STATE_PENSION = 1254760; // 2026/27, £241.30 a week
+export function retirementDefaults(L) {
+  const pensions = L.accounts.filter((a) => !a.closed && ['pension', 'isa', 'investment'].includes(a.type)).map((a) => a.id);
+  return { birthYear: 1965, retireAge: 65, spa: 67, statePension: FULL_STATE_PENSION, accounts: pensions, monthly: 0, growth: 4, drawdown: 'deplete', rate: 4, endAge: 95, lumpSum: true };
+}
+export function retirementPlan(L, cfg, today) {
+  const year = +today.slice(0, 4);
+  const age = year - cfg.birthYear;
+  const pot0 = cfg.accounts.reduce((s, id) => s + (accountById(L, id) ? toBase(L, valueOf(L, id, today), currencyOf(L, id)) : 0), 0);
+  const g = (cfg.growth || 0) / 100;
+  const series = [];
+  let pot = pot0;
+  for (let a = age; a < cfg.retireAge; a++) {
+    series.push({ age: a, pot, phase: 'saving' });
+    pot = pot * (1 + g) + (cfg.monthly || 0) * 12;
+  }
+  const atRetire = pot;
+  const lump = cfg.lumpSum ? Math.min(Math.round(atRetire * 0.25), LSA) : 0;
+  pot -= lump;
+  const n = Math.max(1, (cfg.endAge || 95) - cfg.retireAge + 1); // withdrawals at the start of each year, endAge included
+  // Level income that runs the pot down to nothing by endAge (or a fixed % of the starting pot)
+  const income = cfg.drawdown === 'rate' ? Math.round(pot * (cfg.rate || 4) / 100)
+    : g > 0 ? Math.floor((pot * g) / ((1 - Math.pow(1 + g, -n)) * (1 + g))) : Math.floor(pot / n);
+  let runOut = null;
+  for (let a = cfg.retireAge; a <= (cfg.endAge || 95); a++) {
+    series.push({ age: a, pot: Math.max(0, pot), phase: 'drawing' });
+    pot = (pot - income) * (1 + g);
+    if (pot < -100 && runOut === null) runOut = a;
+  }
+  const sp = cfg.statePension || 0;
+  return {
+    age, potNow: pot0, atRetire: Math.round(atRetire), lump, income, statePension: sp,
+    totalFrom: (cfg.spa <= cfg.retireAge) ? income + sp : income, totalAfterSpa: income + sp, runOut, series,
+  };
+}

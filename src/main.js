@@ -3,6 +3,7 @@ import { GraphStorage, MemoryStorage, Store } from './storage.js';
 import { startUI } from './ui.js';
 import { demoLedger } from './demo.js';
 import { BRAND, seal } from './brand.js';
+import { lockGate } from './ui-safety.js';
 
 const cfg = window.FINANCE_CONFIG || {};
 const app = document.getElementById('app');
@@ -38,6 +39,7 @@ async function main() {
     const store = new Store(new MemoryStorage(demoLedger()));
     await store.load();
     done();
+    await lockGate({ onForgot: () => location.reload() });
     startUI(store, { demo: true, appFolderName: cfg.appName || 'Finance' });
     return;
   }
@@ -64,6 +66,7 @@ async function main() {
     return;
   }
   done();
+  await lockGate({ onForgot: () => auth.signOut() });
   startUI(store, { auth, appFolderName: cfg.appName || 'Finance' });
 }
 

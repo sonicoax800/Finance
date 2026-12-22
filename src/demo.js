@@ -48,7 +48,41 @@ export function demoLedger() {
   for (const tx of [...L.transactions].sort((a, b) => a.date.localeCompare(b.date))) {
     if (tx.payee === 'Amex payment') { tx.amount = cc; cc = 0; } else if (tx.account === 'cc') cc += tx.amount;
   }
+  // Pension with valuations, investments with holdings
+  acct({ id: 'sipp', name: 'SIPP', type: 'pension', opening: 0, institution: 'AJ Bell', ras: true });
+  acct({ id: 'home', name: 'Home', type: 'property', opening: 0 });
+  applyOp(L, { type: 'upsertSecurity', security: { id: 'vwrl', name: 'Vanguard FTSE All-World ETF', ticker: 'VWRL.LON', kind: 'etf' } });
+  applyOp(L, { type: 'upsertSecurity', security: { id: 'lsi', name: 'Legal & General UK Index', isin: 'GB00BG0QPL53', kind: 'fund' } });
+  applyOp(L, { type: 'upsertSecurity', security: { id: 'ulvr', name: 'Unilever', ticker: 'ULVR.LON', kind: 'share', pence: true } });
+  const inv = (date, account, action, security, units, price, extra = {}) => {
+    const amount = action === 'buy' ? -Math.round(units * price * 100) - (extra.fees || 0) : action === 'sell' ? Math.round(units * price * 100) - (extra.fees || 0) : extra.amount || 0;
+    applyOp(L, { type: 'upsertTxn', txn: { id: 'i' + n++, date, account, amount, payee: { vwrl: 'Vanguard FTSE All-World ETF', lsi: 'Legal & General UK Index', ulvr: 'Unilever' }[security], category: extra.category || null, cleared: true, inv: { action, security, units, price, fees: extra.fees || 0, ...(extra.inv || {}) } } });
+  };
+  inv(plus(-700), 'gia', 'buy', 'vwrl', 60, 95, { fees: 995 });
+  inv(plus(-500), 'gia', 'buy', 'ulvr', 120, 41.2, { fees: 995 });
+  inv(plus(-400), 'ss', 'buy', 'lsi', 4000, 2.45);
+  inv(plus(-200), 'gia', 'sell', 'ulvr', 50, 46.8, { fees: 995 });
+  inv(plus(-150), 'gia', 'div', 'ulvr', 0, 0, { amount: 2860, category: 'c10' });
+  inv(plus(-60), 'ss', 'reinvest', 'lsi', 52, 2.71, { category: 'c10', inv: { income: Math.round(52 * 2.71 * 100) } });
+  applyOp(L, { type: 'setPrices', prices: [
+    { security: 'vwrl', date: plus(-3), price: 118.4 }, { security: 'ulvr', date: plus(-3), price: 47.95 }, { security: 'lsi', date: plus(-50), price: 2.83 },
+    { security: 'vwrl', date: plus(-200), price: 104.1 }, { security: 'vwrl', date: plus(-400), price: 99.7 },
+  ] });
+  t(plus(-700), 'cur', -800000, 'To HL', null, 'gia');
+  for (const [d, v] of [[-720, 14200000], [-540, 15100000], [-360, 16050000], [-180, 17400000], [-20, 18630000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'v' + d, account: 'sipp', date: plus(d), value: v } });
+  for (let m = 0; m < 24; m += 1) t(plus(-30 * m - 5), 'cur', -40000, 'SIPP contribution', null, 'sipp');
+  applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh1', account: 'home', date: plus(-600), value: 42500000 } });
+  applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh2', account: 'home', date: plus(-30), value: 44000000 } });
+  // Budgets, a goal, rules
+  applyOp(L, { type: 'upsertBudget', budget: { id: 'b1', target: 'group:Groceries', amount: 25000 } });
+  applyOp(L, { type: 'upsertBudget', budget: { id: 'b2', target: 'group:Eating out', amount: 6000 } });
+  applyOp(L, { type: 'upsertBudget', budget: { id: 'b3', target: 'group:Bills', amount: 45000 } });
+  applyOp(L, { type: 'upsertGoal', goal: { id: 'g1', name: 'New car', target: 2000000, date: plus(400), accounts: ['sav'] } });
+  applyOp(L, { type: 'upsertRule', rule: { id: 'r1', text: 'tesco', category: 'c0', rename: 'Tesco' } });
+  applyOp(L, { type: 'setSettings', settings: { income: { [new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1]: 5400000 } } });
   const d36 = plus(-35);
+  applyOp(L, { type: 'upsertSchedule', schedule: { id: 's2', template: { account: 'cur', amount: -21400, payee: 'Council tax', category: 'c2', memo: '', to: null }, freq: 'monthly', anchor: 1, next: plus(6).slice(0, 8) + '01' > plus(0) ? plus(6).slice(0, 8) + '01' : addFrequency(plus(0).slice(0, 8) + '01', 'monthly', 1), end: null, auto: true } });
+  applyOp(L, { type: 'upsertSchedule', schedule: { id: 's3', template: { account: 'cur', amount: 342000, payee: 'Employer Ltd', category: 'c8', memo: '', to: null }, freq: 'monthly', anchor: 25, next: addFrequency(plus(-10).slice(0, 8) + '25', 'monthly', 25), end: null, auto: false } });
   applyOp(L, { type: 'upsertSchedule', schedule: { id: 's1', template: { account: 'cur', amount: -14500, payee: 'Octopus Energy', category: 'c1', memo: '', to: null }, freq: 'monthly', anchor: +d36.slice(8, 10), next: addFrequency(d36, 'monthly', +d36.slice(8, 10)), end: null, auto: false } });
   return L;
 }

@@ -8,6 +8,8 @@ export const ACCOUNT_TYPES = {
   loan: 'Loan / mortgage',
   investment: 'Investment',
   pension: 'Pension',
+  property: 'Property',
+  vehicle: 'Vehicle',
   cash: 'Cash',
   other: 'Other',
 };
@@ -31,7 +33,33 @@ export function emptyLedger() {
     payees: [],
     transactions: [],
     schedules: [],
+    valuations: [],
+    securities: [],
+    prices: [],
+    budgets: [],
+    goals: [],
+    rules: [],
   };
+}
+
+// Older ledgers don't have the newer lists; add them so every screen can rely on them.
+export function normalize(L) {
+  const base = emptyLedger();
+  for (const k of Object.keys(base)) if (L[k] === undefined) L[k] = base[k];
+  return L;
+}
+
+// The category parts of a transaction: its splits, or itself. Share trades have none
+// (buying a fund isn't spending); a reinvested dividend counts as income.
+export function parts(t) {
+  if (t.to) return [];
+  if (t.inv) {
+    const a = t.inv.action;
+    if (a === 'buy' || a === 'sell' || a === 'sharesIn' || a === 'sharesOut') return [];
+    if (a === 'reinvest') return [{ category: t.category, amount: t.inv.income || 0 }];
+  }
+  if (t.splits && t.splits.length) return t.splits;
+  return [{ category: t.category, amount: t.amount }];
 }
 
 export function uid(prefix = '') {
@@ -180,7 +208,34 @@ export function findOrCreateCategory(L, name) {
 // replaying onto a newer copy of the ledger is last-write-wins per record.
 
 export function applyOp(L, op) {
+  normalize(L);
   switch (op.type) {
+    case 'replaceAll': { for (const k of Object.keys(L)) delete L[k]; Object.assign(L, normalize(JSON.parse(JSON.stringify(op.ledger)))); break; }
+    case 'upsertValuation': upsert(L.valuations, op.valuation); break;
+    case 'deleteValuation': L.valuations = L.valuations.filter((v) => v.id !== op.id); break;
+    case 'upsertSecurity': upsert(L.securities, op.security); L.securities.sort((a, b) => a.name.localeCompare(b.name)); break;
+    case 'deleteSecurity':
+      if (!L.transactions.some((t) => t.inv?.security === op.id)) { L.securities = L.securities.filter((x) => x.id !== op.id); L.prices = L.prices.filter((p) => p.security !== op.id); }
+      break;
+    case 'setPrices':
+      for (const p of op.prices) {
+        const i = L.prices.findIndex((x) => x.security === p.security && x.date === p.date);
+        if (i >= 0) L.prices[i] = p; else L.prices.push(p);
+      }
+      break;
+    case 'deletePrice': L.prices = L.prices.filter((x) => !(x.security === op.security && x.date === op.date)); break;
+    case 'upsertBudget': upsert(L.budgets, op.budget); break;
+    case 'deleteBudget': L.budgets = L.budgets.filter((b) => b.id !== op.id); break;
+    case 'upsertGoal': upsert(L.goals, op.goal); break;
+    case 'deleteGoal': L.goals = L.goals.filter((g) => g.id !== op.id); break;
+    case 'upsertRule': upsert(L.rules, op.rule); break;
+    case 'deleteRule': L.rules = L.rules.filter((r) => r.id !== op.id); break;
+    case 'reconcile': {
+      for (const t of L.transactions) if (op.ids.includes(t.id)) { t.rec = { ...(t.rec || {}), [op.account]: op.date }; t.cleared = true; }
+      const a = accountById(L, op.account);
+      if (a) a.reconciled = { date: op.date, balance: op.balance };
+      break;
+    }
     case 'upsertAccount': upsert(L.accounts, op.account); break;
     case 'wipe': { const keep = L.settings; Object.assign(L, emptyLedger(), { settings: keep }); break; }
     case 'setSettings': L.settings = { ...(L.settings || {}), ...op.settings }; break;
@@ -233,9 +288,10 @@ function rememberPayee(L, t) {
   const name = (t.payee || '').trim();
   if (!name) return;
   const key = name.toLowerCase();
+  const main = t.splits?.length ? [...t.splits].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0] : null;
   const rec = {
     name,
-    category: t.category || null,
+    category: (main ? main.category : t.category) || null,
     amount: Math.abs(t.amount),
     kind: t.to ? 'transfer' : t.amount < 0 ? 'out' : 'in',
     to: t.to || null,
@@ -364,9 +420,10 @@ export function mergePair(txns, pair) {
 export const TAX_FREE_TYPES = ['isa', 'pension'];
 export const isTaxFree = (a) => (a.taxFree === undefined ? TAX_FREE_TYPES.includes(a.type) : !!a.taxFree);
 
-export const TAX_TAGS = { interest: 'Savings interest', dividend: 'Dividends' };
+export const TAX_TAGS = { interest: 'Savings interest', dividend: 'Dividends', giftaid: 'Gift Aid donations' };
 export function guessTaxTag(name) {
   if (/dividend/i.test(name)) return 'dividend';
+  if (/gift ?aid/i.test(name)) return 'giftaid';
   if (/interest/i.test(name) && !/paid|charge|mortgage|loan|card/i.test(name)) return 'interest';
   return null;
 }
@@ -395,21 +452,27 @@ export function taxYearReport(L, y) {
   const [from, to] = taxYearRange(y);
   const cats = new Map(L.categories.map((c) => [c.id, categoryTax(c)]));
   const rows = new Map();
-  let isaSubs = 0;
+  let isaSubs = 0, giftaid = 0;
   const isaRows = new Map();
   for (const t of L.transactions) {
     if (t.date < from || t.date > to) continue;
-    const tag = t.to ? null : cats.get(t.category);
-    if (tag) {
+    let tag = null;
+    for (const p of parts(t)) {
+      const tg = cats.get(p.category);
+      if (!tg) continue;
+      tag = tg;
+      const v = toBase(L, p.amount, currencyOf(L, t.account));
+      if (tg === 'giftaid') { giftaid += Math.abs(v); continue; }
       const a = accountById(L, t.account);
       if (!a) continue;
       const r = rows.get(a.id) || { account: a, taxFree: isTaxFree(a), interest: 0, dividend: 0 };
-      r[tag] += toBase(L, t.amount, currencyOf(L, t.account));
+      r[tg] += v;
       rows.set(a.id, r);
     }
+    if (tag === 'giftaid') tag = null;
     // ISA subscriptions: money paid into an ISA, not interest/dividends, not ISA-to-ISA transfers
     const into = t.to ? accountById(L, t.to) : t.amount > 0 ? accountById(L, t.account) : null;
-    if (into && into.type === 'isa' && !tag) {
+    if (into && into.type === 'isa' && !tag && !(t.inv && t.inv.action !== 'fee')) {
       const from = t.to ? accountById(L, t.account) : null;
       if (from && from.type === 'isa') continue;
       const amt = Math.abs(t.to ? toBase(L, received(t), currencyOf(L, t.to)) : toBase(L, t.amount, currencyOf(L, t.account)));
@@ -426,6 +489,7 @@ export function taxYearReport(L, y) {
     dividend: taxable.reduce((s, r) => s + r.dividend, 0),
     taxFreeIncome: list.filter((r) => r.taxFree).reduce((s, r) => s + r.interest + r.dividend, 0),
     isaSubs,
+    giftaid,
     isaByAccount: [...isaRows.entries()].map(([id, amt]) => ({ account: accountById(L, id), amount: amt })),
   };
 }
@@ -480,8 +544,10 @@ export function cashflow(L, from, to) {
     if (t.to || t.date < from || t.date > to) continue;
     const r = m.get(monthKey(t.date));
     if (!r) continue;
-    const v = toBase(L, t.amount, currencyOf(L, t.account));
-    if (v > 0) r.in += v; else r.out -= v;
+    for (const p of parts(t)) {
+      const v = toBase(L, p.amount, currencyOf(L, t.account));
+      if (v > 0) r.in += v; else r.out -= v;
+    }
   }
   return months.map((k) => m.get(k));
 }
@@ -489,10 +555,13 @@ export function cashflow(L, from, to) {
 export function spendingByCategory(L, from, to, { group = true } = {}) {
   const sums = new Map();
   for (const t of L.transactions) {
-    if (t.to || t.amount >= 0 || t.date < from || t.date > to) continue;
-    let name = categoryName(L, t.category) || 'Uncategorised';
-    if (group) name = name.split(':')[0].trim();
-    sums.set(name, (sums.get(name) || 0) - toBase(L, t.amount, currencyOf(L, t.account)));
+    if (t.to || t.date < from || t.date > to) continue;
+    for (const p of parts(t)) {
+      if (p.amount >= 0) continue;
+      let name = categoryName(L, p.category) || 'Uncategorised';
+      if (group) name = name.split(':')[0].trim();
+      sums.set(name, (sums.get(name) || 0) - toBase(L, p.amount, currencyOf(L, t.account)));
+    }
   }
   return [...sums.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 }
@@ -504,16 +573,20 @@ export function categoryDetail(L, group, from, to, { kind = 'out' } = {}) {
   const months = new Map(monthsBetween(from, to).map((k) => [k, 0]));
   for (const t of L.transactions) {
     if (t.to || t.date < from || t.date > to) continue;
-    if (kind === 'out' ? t.amount >= 0 : t.amount <= 0) continue;
-    const name = categoryName(L, t.category) || 'Uncategorised';
-    const top = name.split(':')[0].trim();
-    if (top !== group) continue;
-    const v = Math.abs(toBase(L, t.amount, currencyOf(L, t.account)));
-    rows.push({ txn: t, value: v });
-    const sub = name.includes(':') ? name.split(':').slice(1).join(':').trim() : '(general)';
-    subs.set(sub, (subs.get(sub) || 0) + v);
-    const k = monthKey(t.date);
-    if (months.has(k)) months.set(k, months.get(k) + v);
+    let inRow = 0;
+    for (const p of parts(t)) {
+      if (kind === 'out' ? p.amount >= 0 : p.amount <= 0) continue;
+      const name = categoryName(L, p.category) || 'Uncategorised';
+      const top = name.split(':')[0].trim();
+      if (top !== group) continue;
+      const v = Math.abs(toBase(L, p.amount, currencyOf(L, t.account)));
+      inRow += v;
+      const sub = name.includes(':') ? name.split(':').slice(1).join(':').trim() : '(general)';
+      subs.set(sub, (subs.get(sub) || 0) + v);
+      const k = monthKey(t.date);
+      if (months.has(k)) months.set(k, months.get(k) + v);
+    }
+    if (inRow) rows.push({ txn: t, value: inRow });
   }
   rows.sort((a, b) => b.txn.date.localeCompare(a.txn.date));
   return {
@@ -538,10 +611,10 @@ export function searchTransactions(L, q) {
     const kind = t.to ? 'transfer' : t.amount < 0 ? 'out' : 'in';
     if (q.kind && q.kind !== 'all' && q.kind !== kind) continue;
     if (q.category) {
-      const name = categoryName(L, t.category);
-      if (q.category === 'none') { if (t.category || t.to) continue; }
-      else if (q.category.startsWith('group:')) { if (!name || name.split(':')[0].trim() !== q.category.slice(6)) continue; }
-      else if (t.category !== q.category) continue;
+      const cats = t.splits?.length ? t.splits.map((p) => p.category) : [t.category];
+      if (q.category === 'none') { if (t.to || cats.some(Boolean)) continue; }
+      else if (q.category.startsWith('group:')) { if (!cats.some((c) => { const n = categoryName(L, c); return n && n.split(':')[0].trim() === q.category.slice(6); })) continue; }
+      else if (!cats.includes(q.category)) continue;
     }
     // amount as seen from the chosen account, else the paying side
     const amt = q.account && t.to === q.account && t.account !== q.account ? received(t) : t.amount;
@@ -549,7 +622,7 @@ export function searchTransactions(L, q) {
     if (min !== null && abs < min) continue;
     if (max !== null && abs > max) continue;
     if (text) {
-      const hay = [t.payee, t.memo, categoryName(L, t.category), accountById(L, t.account)?.name, t.to ? accountById(L, t.to)?.name : '', (abs / 100).toFixed(2)].join(' ').toLowerCase();
+      const hay = [t.payee, t.memo, categoryName(L, t.category), ...(t.splits || []).map((p) => categoryName(L, p.category) + ' ' + (p.memo || '')), accountById(L, t.account)?.name, t.to ? accountById(L, t.to)?.name : '', (abs / 100).toFixed(2)].join(' ').toLowerCase();
       if (!text.split(/\s+/).every((w) => hay.includes(w))) continue;
     }
     out.push({ txn: t, amount: amt, account: q.account && t.to === q.account && t.account !== q.account ? q.account : t.account });
