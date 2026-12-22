@@ -3,7 +3,7 @@
 
 import {
   parseDate, parseMoney, uid, registerFor, balanceOf, accountById, categoryName, ACCOUNT_TYPES, toPounds,
-  isTaxFree, taxYearReport, taxYearsWithData, taxYearLabel, fmtDate,
+  isTaxFree, taxYearReport, taxYearsWithData, taxYearLabel, fmtDate, toBase, currencyOf, inNetWorth,
 } from './ledger.js';
 
 export function cellValue(v) {
@@ -170,6 +170,8 @@ function safeSheetName(name, used) {
 }
 
 const MONEY = '£#,##0.00;[Red]-£#,##0.00';
+const SYM = { GBP: '£', EUR: '€', USD: '$' };
+const moneyFmt = (cur = 'GBP') => { const s = SYM[cur] || `"${cur} "`; return `${s}#,##0.00;[Red]-${s}#,##0.00`; };
 
 export function buildExport(ExcelJS, L, today) {
   const wb = new ExcelJS.Workbook();
@@ -187,13 +189,20 @@ export function buildExport(ExcelJS, L, today) {
     { header: 'Account no.', key: 'num', width: 14 },
     { header: 'Sort code', key: 'sort', width: 11 },
     { header: 'Matures', key: 'mat', width: 12, style: { numFmt: 'dd/mm/yyyy' } },
-    { header: `Balance at ${today}`, key: 'bal', width: 18, style: { numFmt: MONEY } },
-    { header: 'Balance incl. future-dated', key: 'all', width: 24, style: { numFmt: MONEY } },
+    { header: 'Currency', key: 'cur', width: 9 },
+    { header: `Balance at ${today}`, key: 'native', width: 18, style: { numFmt: '#,##0.00;[Red]-#,##0.00' } },
+    { header: 'In £', key: 'bal', width: 16, style: { numFmt: MONEY } },
+    { header: '£ incl. future-dated', key: 'all', width: 20, style: { numFmt: MONEY } },
   ];
   head(sum);
   const open = L.accounts.filter((a) => !a.closed);
-  for (const a of open) sum.addRow({ name: a.name, type: ACCOUNT_TYPES[a.type] || a.type, inst: a.institution || '', num: a.accountNumber || '', sort: a.sortCode || '', mat: a.maturity ? asDate(a.maturity) : null, bal: toPounds(balanceOf(L, a.id, today)), all: toPounds(balanceOf(L, a.id)) });
-  const total = sum.addRow({ name: 'Net worth', bal: { formula: `SUM(G2:G${open.length + 1})` }, all: { formula: `SUM(H2:H${open.length + 1})` } });
+  const cnt = open.filter(inNetWorth);
+  for (const a of cnt) {
+    const cur = currencyOf(L, a.id);
+    sum.addRow({ name: a.name, type: ACCOUNT_TYPES[a.type] || a.type, inst: a.institution || '', num: a.accountNumber || '', sort: a.sortCode || '', mat: a.maturity ? asDate(a.maturity) : null,
+      cur, native: toPounds(balanceOf(L, a.id, today)), bal: toPounds(toBase(L, balanceOf(L, a.id, today), cur)), all: toPounds(toBase(L, balanceOf(L, a.id), cur)) });
+  }
+  const total = sum.addRow({ name: 'Net worth', bal: { formula: `SUM(I2:I${cnt.length + 1})` }, all: { formula: `SUM(J2:J${cnt.length + 1})` } });
   total.font = { bold: true };
 
   for (const a of L.accounts) {
@@ -203,9 +212,9 @@ export function buildExport(ExcelJS, L, today) {
       { header: 'Payee', key: 'payee', width: 30 },
       { header: 'Category / transfer', key: 'cat', width: 26 },
       { header: 'Memo', key: 'memo', width: 24 },
-      { header: 'Paid out', key: 'out', width: 13, style: { numFmt: MONEY } },
-      { header: 'Paid in', key: 'in', width: 13, style: { numFmt: MONEY } },
-      { header: 'Balance', key: 'bal', width: 14, style: { numFmt: MONEY } },
+      { header: 'Paid out', key: 'out', width: 13, style: { numFmt: moneyFmt(currencyOf(L, a.id)) } },
+      { header: 'Paid in', key: 'in', width: 13, style: { numFmt: moneyFmt(currencyOf(L, a.id)) } },
+      { header: 'Balance', key: 'bal', width: 14, style: { numFmt: moneyFmt(currencyOf(L, a.id)) } },
     ];
     head(ws);
     ws.addRow({ payee: 'Opening balance', bal: toPounds(a.opening || 0) });

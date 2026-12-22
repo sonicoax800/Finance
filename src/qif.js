@@ -205,3 +205,73 @@ export function buildQifImport(parsed, plan, L, { uid, categoryLookup }) {
   txns.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return { newAccounts, openingUpdates, transactions: txns.map((t) => ({ id: uid('t'), ...t })), summary };
 }
+
+// ---------- export ----------
+const QIF_TYPE = { current: 'Bank', savings: 'Bank', isa: 'Bank', credit: 'CCard', cash: 'Cash', loan: 'Oth L', investment: 'Oth A', pension: 'Oth A', other: 'Oth A' };
+const qifCat = (name) => name.split(':').map((x) => x.trim()).join(':');
+const qd = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
+const qa = (minor) => (minor / 100).toFixed(2);
+const clean = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
+
+// opts: { from, to, accountIds } — all optional. Returns QIF text (UK day/month dates).
+export function exportQIF(L, { from = '', to = '', accountIds = null } = {}) {
+  const accounts = L.accounts.filter((a) => !accountIds || accountIds.includes(a.id));
+  const name = (id) => L.accounts.find((a) => a.id === id)?.name || 'Unknown';
+  const out = [];
+  // categories
+  const used = new Map();
+  for (const t of L.transactions) if (t.category && !t.to) used.set(t.category, (used.get(t.category) || 0) + Math.sign(t.amount));
+  if (used.size) {
+    out.push('!Type:Cat');
+    for (const c of L.categories) {
+      if (!used.has(c.id)) continue;
+      out.push('N' + qifCat(c.name), used.get(c.id) > 0 ? 'I' : 'E', '^');
+    }
+  }
+  out.push('!Option:AutoSwitch', '!Account');
+  for (const a of accounts) out.push('N' + clean(a.name), 'T' + QIF_TYPE[a.type || 'other'], ...(a.institution ? ['D' + clean(a.institution)] : []), '^');
+  out.push('!Clear:AutoSwitch');
+  let count = 0;
+  for (const a of accounts) {
+    out.push('!Account', 'N' + clean(a.name), 'T' + QIF_TYPE[a.type || 'other'], '^', '!Type:' + QIF_TYPE[a.type || 'other']);
+    // opening balance as at the start of the range
+    let opening = a.opening || 0;
+    let firstDate = null;
+    const rows = [];
+    for (const t of L.transactions) {
+      const mine = t.account === a.id, recv = t.to === a.id && t.account !== a.id;
+      if (!mine && !recv) continue;
+      const amt = mine ? t.amount : (t.toAmount ?? -t.amount);
+      if (from && t.date < from) { opening += amt; continue; }
+      if (to && t.date > to) continue;
+      rows.push({ t, amt, other: mine ? t.to : t.account });
+      if (!firstDate || t.date < firstDate) firstDate = t.date;
+    }
+    rows.sort((x, y) => (x.t.date + String(x.t.seq || 0).padStart(9, '0')).localeCompare(y.t.date + String(y.t.seq || 0).padStart(9, '0')));
+    const openDate = from || firstDate || new Date().toISOString().slice(0, 10);
+    out.push('D' + qd(openDate), 'T' + qa(opening), 'CX', 'POpening Balance', `L[${clean(a.name)}]`, '^');
+    for (const { t, amt, other } of rows) {
+      out.push('D' + qd(t.date), 'T' + qa(amt));
+      if (t.cleared) out.push('C*');
+      if (t.payee) out.push('P' + clean(t.payee));
+      if (t.memo) out.push('M' + clean(t.memo));
+      if (other) out.push(`L[${clean(name(other))}]`);
+      else if (t.category) out.push('L' + qifCat(L.categories.find((c) => c.id === t.category)?.name || ''));
+      out.push('^');
+      count++;
+    }
+  }
+  return { text: out.join('\r\n') + '\r\n', count, accounts: accounts.length };
+}
+
+// Quicken for Windows (UK) reads QIF as Windows-1252, so encode to that.
+const CP1252 = { 0x20ac: 0x80, 0x201a: 0x82, 0x192: 0x83, 0x201e: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x2c6: 0x88, 0x2030: 0x89, 0x160: 0x8a, 0x2039: 0x8b, 0x152: 0x8c, 0x17d: 0x8e, 0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x2dc: 0x98, 0x2122: 0x99, 0x161: 0x9a, 0x203a: 0x9b, 0x153: 0x9c, 0x17e: 0x9e, 0x178: 0x9f };
+export function toWindows1252(text) {
+  const bytes = new Uint8Array(text.length);
+  let n = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0);
+    bytes[n++] = c < 0x80 || (c >= 0xa0 && c <= 0xff) ? c : CP1252[c] ?? 0x3f;
+  }
+  return bytes.slice(0, n);
+}

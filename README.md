@@ -62,6 +62,9 @@ In Quicken for Windows, choose **File › Export › QIF file**, pick all accoun
 
 ## Using it
 
+The app has its own detailed help: tap **?** at the top of any main screen, or go to **More › Help**. The points below are a summary.
+
+
 - **＋** adds a payment, deposit or **transfer**. A transfer appears in both registers automatically.
 - Payees are remembered: type a known payee and its category, amount and type fill in.
 - **Repeat this** on a new transaction, or the **Scheduled** tab, sets up standing orders and direct debits. Tick *Enter automatically* for fixed amounts; the others appear as "due" so you can check the amount first.
@@ -70,6 +73,10 @@ In Quicken for Windows, choose **File › Export › QIF file**, pick all accoun
 - **Registers:** the last 12 months are always shown in full. Older transactions are folded into calendar years: tap **+** to open a year and **−** to close it.
 - **Starting again:** **More › Delete all data and start again** clears everything (type DELETE to confirm), ready for a fresh import. OneDrive's version history still has the old file.
 - **Import checks:** if a tab's totals don't match its Balance column, the import shows the first row where they differ and lists any skipped rows. You can also choose to add balance adjustments so the account matches the sheet, which is useful for investment growth.
+- **Search:** search across all accounts or one, by words, date range (including tax years), category or group, amount range, and payments, deposits or transfers.
+- **Category detail:** in Reports, tap a spending category to see its sub-categories, monthly totals and every transaction.
+- **Settings:** for each account, choose whether it counts in tax calculations and net worth, and its currency. Accounts in other currencies are converted to pounds for totals, at rates you enter or fill in from the European Central Bank's published rates.
+- **More › Export to Quicken (QIF)** creates `Finances export.qif` for all accounts or one, for all history or a date range. In Quicken for Windows use **File › File Import › QIF File**, ideally into a new Quicken file.
 - **More › Export to Excel** writes `Finances export.xlsx` to the same OneDrive folder, with a summary tab (including account details), a tab per account with running balances, an all-transactions tab and a tax-years tab.
 - If two devices save at the same moment, the app reloads the other device's copy and re-applies your change, so nothing is lost.
 - **Backups:** OneDrive keeps version history for `ledger.json`. On OneDrive.com, right-click the file and choose *Version history*.

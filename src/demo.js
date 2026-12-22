@@ -10,7 +10,9 @@ export function demoLedger() {
   acct({ id: 'fix', name: '1 year fixed ISA', type: 'isa', opening: 1500000, institution: 'Coventry Building Society', accountNumber: '77812345', rate: '4.45% AER', maturity: plus(38) });
   acct({ id: 'ss', name: 'Stocks & Shares ISA', type: 'isa', opening: 2400000, institution: 'Vanguard' });
   acct({ id: 'gia', name: 'General investment', type: 'investment', opening: 800000, institution: 'Hargreaves Lansdown', reference: 'HL-448812' });
+  acct({ id: 'eur', name: 'Euro account', type: 'current', opening: 250000, institution: 'Wise', currency: 'EUR' });
   acct({ id: 'cc', name: 'Credit card', type: 'credit', opening: -42000, institution: 'American Express', accountNumber: '3782822463100051' });
+  applyOp(L, { type: 'setSettings', settings: { rates: { EUR: 0.84 }, ratesDate: todayISO() } });
   const cats = ['Groceries', 'Bills: Energy', 'Bills: Council tax', 'Bills: Broadband', 'Eating out', 'Fuel', 'Holidays', 'Home', 'Salary', 'Interest', 'Dividends'];
   cats.forEach((name, i) => applyOp(L, { type: 'upsertCategory', category: { id: 'c' + i, name } }));
   let n = 0, seed = 7;
@@ -39,6 +41,8 @@ export function demoLedger() {
     if (before(28) && m % 3 === 0) t(day(28), 'gia', 18000 + rnd() * 6000, 'Dividend', 'c10');
     if (before(28) && m % 6 === 0) t(day(28), 'ss', 26000 + rnd() * 8000, 'Dividend', 'c10');
   }
+  t(plus(-40), 'cur', -100000, 'To Wise', null, 'eur'); L.transactions[L.transactions.length - 1].toAmount = 118500;
+  t(plus(-20), 'eur', -4520, 'Café de Flore', 'c4');
   // card payments clear the previous month's spending
   let cc = -42000;
   for (const tx of [...L.transactions].sort((a, b) => a.date.localeCompare(b.date))) {

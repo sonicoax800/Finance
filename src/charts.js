@@ -4,11 +4,15 @@ const NS = 'http://www.w3.org/2000/svg';
 const gbp0 = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
 const gbp2 = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 export const money = (p) => gbp2.format(p / 100);
-export function compact(p) {
-  const v = p / 100, a = Math.abs(v);
-  if (a >= 1e6) return (v < 0 ? '-' : '') + '£' + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'm';
-  if (a >= 1e3) return (v < 0 ? '-' : '') + '£' + (a / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k';
-  return gbp0.format(v);
+const syms = {};
+export function symbol(cur = 'GBP') {
+  return (syms[cur] ||= new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur }).formatToParts(0).find((x) => x.type === 'currency').value);
+}
+export function compact(p, cur = 'GBP') {
+  const v = p / 100, a = Math.abs(v), s = symbol(cur), sign = v < 0 ? '-' : '';
+  if (a >= 1e6) return sign + s + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'm';
+  if (a >= 1e3) return sign + s + (a / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k';
+  return sign + s + Math.round(a).toLocaleString('en-GB');
 }
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const monthLabel = (k, withYear = true) => MON[+k.slice(5, 7) - 1] + (withYear ? ' ' + k.slice(0, 4) : '');
@@ -156,4 +160,38 @@ export function sparkline(host, values, { color = 'currentColor', height = 44 } 
   const Y = (v) => 4 + (1 - (v - min) / (max - min || 1)) * (H - 8);
   el('path', { d: values.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(''), fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg);
   el('circle', { cx: X(values.length - 1), cy: Y(values[values.length - 1]), r: 3.5, fill: color }, svg);
+}
+
+// Single-series bars by month (category drill-down).
+export function bars(host, rows, { color = 'var(--series-line)', height = 180 } = {}) {
+  const { svg, W, H } = frame(host, height);
+  if (!rows.length || rows.every((r) => !r.value)) { host.innerHTML = '<p class="chart-empty">Nothing in this period.</p>'; return; }
+  const pad = { l: 48, r: 8, t: 10, b: 26 };
+  const ticks = niceTicks(0, Math.max(1, ...rows.map((r) => r.value)));
+  const y1 = ticks[ticks.length - 1];
+  const Y = (v) => pad.t + (1 - v / y1) * (H - pad.t - pad.b);
+  for (const t of ticks) {
+    el('line', { x1: pad.l, x2: W - pad.r, y1: Y(t), y2: Y(t), class: t === 0 ? 'axis' : 'grid' }, svg);
+    el('text', { x: pad.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = compact(t);
+  }
+  const slot = (W - pad.l - pad.r) / rows.length;
+  const bw = Math.max(4, Math.min(26, slot - 4));
+  const every = Math.ceil(rows.length / Math.max(2, Math.floor((W - pad.l) / 44)));
+  rows.forEach((r, i) => {
+    const cx = pad.l + slot * i + slot / 2, x = cx - bw / 2, h = Y(0) - Y(r.value);
+    if (h >= 0.5) { const rr = Math.min(4, bw / 2, h), y = Y(r.value); el('path', { d: `M${x},${Y(0)}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + bw - rr}Q${x + bw},${y} ${x + bw},${y + rr}V${Y(0)}Z`, fill: color }, svg); }
+    if (!((rows.length - 1 - i) % every)) el('text', { x: cx, y: H - 6, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = r.label;
+  });
+  const band = el('rect', { y: pad.t, height: H - pad.t - pad.b, width: slot, class: 'band', opacity: 0 }, svg);
+  svg.insertBefore(band, svg.firstChild);
+  const tip = tooltip(host);
+  const move = (e) => {
+    const rect = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientX - rect.left - pad.l) / slot)));
+    band.setAttribute('x', pad.l + slot * i); band.setAttribute('opacity', 1);
+    tip.show(`<span>${rows[i].tip || rows[i].label}</span><b>${money(rows[i].value)}</b>`, pad.l + slot * i + slot / 2, Y(rows[i].value));
+  };
+  const hit = el('rect', { x: pad.l, y: 0, width: W - pad.l - pad.r, height: H, fill: 'transparent' }, svg);
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
+  hit.addEventListener('pointerleave', () => { band.setAttribute('opacity', 0); tip.hide(); });
 }

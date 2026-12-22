@@ -3,12 +3,13 @@ import {
   findOrCreateCategory, findPayee, registerFor, balanceOf, dueSchedules, scheduleTxn, autoEnterOps,
   findTransferPairs, mergePair, emptyLedger, isTaxFree, categoryTax, TAX_TAGS, taxYearOf, taxYearLabel, taxYearRange,
   taxYearReport, taxYearsWithData, PSA, dividendAllowance, ISA_ALLOWANCE, netWorthSeries, cashflow, spendingByCategory,
-  monthsBetween,
+  monthsBetween, CURRENCIES, BASE, currencyOf, rateOf, toBase, missingRates, received, inNetWorth, categoryDetail, searchTransactions,
 } from './ledger.js';
 import { readWorkbook, guessMapping, headerLabels, buildAccountImport, buildExport, detectDetails } from './excel.js';
-import { parseQIF, buildQifImport } from './qif.js';
+import { parseQIF, buildQifImport, exportQIF, toWindows1252 } from './qif.js';
 import { BRAND, seal } from './brand.js';
-import { lineChart, pairedBars, sparkline, compact, monthLabel } from './charts.js';
+import { HELP, HELP_FOR } from './help.js';
+import { lineChart, pairedBars, sparkline, compact, monthLabel, bars, symbol } from './charts.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -20,7 +21,7 @@ let store, ctx, importState = null;
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
   store.on(() => render());
-  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { closeModal(); render(); if (!location.hash.startsWith('#/help/')) window.scrollTo(0, 0); });
   let rw = window.innerWidth;
   window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - rw) > 20) { rw = window.innerWidth; mountCharts(); } });
   document.addEventListener('visibilitychange', async () => {
@@ -52,6 +53,10 @@ function render() {
   else if (view === 'more') body = moreView();
   else if (view === 'import') body = importView();
   else if (view === 'qif') body = qifView();
+  else if (view === 'settings') body = settingsView();
+  else if (view === 'search') body = searchView();
+  else if (view === 'cat') body = categoryView(decodeURIComponent(arg || ''));
+  else if (view === 'help') body = helpView(arg);
   else if (view === 'categories') body = categoriesView();
   else body = accountsView();
   const scroll = window.scrollY;
@@ -60,12 +65,13 @@ function render() {
   app.innerHTML = `
     ${ctx.demo ? '<div class="demo">Demo mode: sample data, nothing is saved</div>' : ''}
     <div class="band" aria-hidden="true"></div>
-    <main>${['', 'bills', 'reports', 'more'].includes(view) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span></div>` : ''}${body}</main>
+    <main>${['', 'bills', 'reports', 'more', 'search'].includes(view) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span><a class="help-btn" href="#/help/${HELP_FOR[view] || ''}" aria-label="Help">?</a></div>` : ''}${body}</main>
     <nav class="tabs" aria-label="Sections">
       ${tab('', 'Accounts', 'accounts', view === '' || view === 'acct')}
       ${tab('bills', 'Scheduled', 'calendar', view === 'bills')}
-      ${tab('reports', 'Reports', 'chart', view === 'reports')}
-      ${tab('more', 'More', 'more', ['more', 'import', 'qif', 'categories'].includes(view))}
+      ${tab('search', 'Search', 'search', view === 'search')}
+      ${tab('reports', 'Reports', 'chart', view === 'reports' || view === 'cat')}
+      ${tab('more', 'More', 'more', ['more', 'import', 'qif', 'categories', 'settings', 'help'].includes(view))}
     </nav>
     ${statusPill()}`;
   if (keepScroll) window.scrollTo(0, scroll);
@@ -77,6 +83,7 @@ const ICONS = {
   accounts: '<path d="M3 9.5 12 4l9 5.5M5 10v8m4.67-8v8m4.66-8v8M19 10v8M3 20h18"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4m8-4v4"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/>',
   chart: '<path d="M4 20V4m0 16h16"/><path d="m7 15 4-5 3 3 5-6"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
   more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -136,7 +143,9 @@ function accountsView() {
       </div>`;
   }
   const open = L.accounts.filter((a) => !a.closed);
-  const net = open.reduce((s, a) => s + balanceOf(L, a.id, today), 0);
+  const baseBal = (a) => toBase(L, balanceOf(L, a.id, today), currencyOf(L, a.id));
+  const net = open.filter(inNetWorth).reduce((s, a) => s + baseBal(a), 0);
+  const noRate = missingRates(L);
   const series = netWorthSeries(L, today);
   const yearAgo = series.length > 12 ? series[series.length - 13].value : null;
   const change = yearAgo !== null ? net - yearAgo : null;
@@ -153,10 +162,11 @@ function accountsView() {
       ${change !== null ? `<div class="hero-sub">${change >= 0 ? '▲' : '▼'} ${fmt(Math.abs(change))} over 12 months</div>` : `<div class="hero-sub">${open.length} account${open.length > 1 ? 's' : ''}</div>`}
       ${spark.length > 2 ? chart((h) => sparkline(h, spark, { color: 'var(--brass)' })) : ''}
     </section>
+    ${noRate.length ? `<a class="notice" href="#/settings"><b>Set an exchange rate for ${noRate.join(', ')}</b><span>Settings</span></a>` : ''}
     ${due.length ? `<a class="notice" href="#/bills"><b>${due.length} scheduled payment${due.length > 1 ? 's' : ''} due</b><span>Review</span></a>` : ''}
     ${maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`).join('')}
     ${Object.keys(ACCOUNT_TYPES).filter((t) => groups[t]).map((t) => {
-      const sub = groups[t].reduce((s, a) => s + balanceOf(L, a.id, today), 0);
+      const sub = groups[t].filter(inNetWorth).reduce((s, a) => s + baseBal(a), 0);
       return `<div class="group-head"><h2>${ACCOUNT_TYPES[t]}</h2><span>${fmt(sub)}</span></div>
       <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
     }).join('')}
@@ -169,11 +179,12 @@ function heroMoney(p) {
 }
 function acctRow(a, today) {
   const b = balanceOf(store.ledger, a.id, today);
+  const cur = currencyOf(store.ledger, a.id);
   const meta = [a.institution, masked(a.accountNumber)].filter(Boolean).map(esc).join(' · ');
   return `<li><a href="#/acct/${a.id}" class="row acct">
     <span class="mono" aria-hidden="true">${esc(initials(a))}</span>
     <span class="p"><b>${esc(a.name)}</b>${meta || a.maturity ? `<small>${meta}${a.maturity ? ' ' + maturityChip(a) : ''}</small>` : ''}</span>
-    <span class="amt ${b < 0 ? 'neg' : ''}">${fmt(b)}</span></a></li>`;
+    <span class="amt ${b < 0 ? 'neg' : ''}">${fmt(b, cur)}</span></a></li>`;
 }
 
 // ---------------------------------------------------------------- register
@@ -183,20 +194,24 @@ function registerView(id) {
   const today = todayISO();
   const q = (sessionStorage.getItem('q:' + id) || '').toLowerCase();
   let rows = registerFor(L, id).reverse();
+  for (const r of rows) r.cur = currencyOf(L, id);
   if (q) rows = rows.filter((r) => [r.txn.payee, r.txn.memo, categoryName(L, r.txn.category), accountById(L, r.other)?.name, fmt(Math.abs(r.amount))].join(' ').toLowerCase().includes(q));
   const bal = balanceOf(L, id, today);
   const all = balanceOf(L, id);
+  const cur = currencyOf(L, id);
   return `<header><a href="#/" class="back">‹ Accounts</a><button class="link" data-act="editAccount" data-id="${id}">Edit</button></header>
     <section class="reg-head card">
       <div class="reg-title"><span class="mono lg" aria-hidden="true">${esc(initials(a))}</span>
         <div><h1>${esc(a.name)}</h1><div class="sub">${esc(a.institution || ACCOUNT_TYPES[a.type])}${isTaxFree(a) ? ' · tax-free' : ''}</div></div></div>
-      <div class="bal ${bal < 0 ? 'neg' : ''}">${fmt(bal)}</div>
-      ${all !== bal ? `<div class="sub">${fmt(all)} including future-dated</div>` : ''}
+      <div class="bal ${bal < 0 ? 'neg' : ''}">${fmt(bal, cur)}</div>
+      ${cur !== BASE ? `<div class="sub">${rateOf(L, cur) ? `About ${fmt(toBase(L, bal, cur))}` : 'No exchange rate set'}</div>` : ''}
+      ${all !== bal ? `<div class="sub">${fmt(all, cur)} including future-dated</div>` : ''}
       ${detailsList(a)}
     </section>
-    <input class="search" type="search" placeholder="Search payee, category, amount" value="${esc(q)}" data-act="search" data-id="${id}">
+    <div class="search-row"><input class="search" type="search" placeholder="Filter this account" value="${esc(q)}" data-act="search" data-id="${id}">
+      <a class="btn" href="#/search" data-act="searchAccount" data-id="${id}">Advanced</a></div>
     ${registerGroups(id, rows, today, !!q)}
-    <ul class="list reg"><li class="row opening"><span>Opening balance</span><span class="amt">${fmt(a.opening || 0)}</span></li></ul>
+    <ul class="list reg"><li class="row opening"><span>Opening balance</span><span class="amt">${fmt(a.opening || 0, cur)}</span></li></ul>
     <button class="fab" data-act="newTxn" data-account="${id}" aria-label="New transaction">＋</button>`;
 }
 // Last 12 months always in full; older transactions folded into calendar years.
@@ -216,8 +231,8 @@ function registerGroups(id, rows, today, searching) {
     const partial = list[0].txn.date.slice(0, 4) === cutoff.slice(0, 4) ? ` to ${fmtDate(list[0].txn.date).replace(/ \d{4}$/, '')}` : '';
     html += `<button class="year ${isOpen ? 'open' : ''}" data-act="toggleYear" data-id="${id}" data-y="${y}" aria-expanded="${isOpen}">
         <span class="pm" aria-hidden="true">${isOpen ? '−' : '+'}</span>
-        <span class="p"><b>${y}${partial}</b><small>${list.length} transaction${list.length === 1 ? "" : "s"} · in ${compact(inn)} · out ${compact(out)}</small></span>
-        <span class="a"><small>Year-end</small><b>${fmt(list[0].balance)}</b></span>
+        <span class="p"><b>${y}${partial}</b><small>${list.length} transaction${list.length === 1 ? "" : "s"} · in ${compact(inn, currencyOf(store.ledger, id))} · out ${compact(out, currencyOf(store.ledger, id))}</small></span>
+        <span class="a"><small>Year-end</small><b>${fmt(list[0].balance, currencyOf(store.ledger, id))}</b></span>
       </button>
       ${isOpen ? `<ul class="list reg yr">${list.map((r) => regRow(r, today)).join('')}</ul>` : ''}`;
   }
@@ -254,7 +269,7 @@ function regRow(r, today) {
   return `<li><a href="#" class="row txn ${t.date > today ? 'future' : ''}" data-act="editTxn" data-id="${t.id}">
     <span class="d">${fmtDate(t.date)}</span>
     <span class="p"><b>${esc(t.payee || (r.other ? 'Transfer' : '—'))}</b><small>${label}${t.memo ? ' · ' + esc(t.memo) : ''}</small></span>
-    <span class="a"><b class="${r.amount < 0 ? 'neg' : 'pos'}">${fmt(r.amount)}</b><small>${fmt(r.balance)}</small></span></a></li>`;
+    <span class="a"><b class="${r.amount < 0 ? 'neg' : 'pos'}">${fmt(r.amount, r.cur)}</b><small>${fmt(r.balance, r.cur)}</small></span></a></li>`;
 }
 actions.search = (el) => {
   sessionStorage.setItem('q:' + el.dataset.id, el.value);
@@ -310,9 +325,10 @@ function txnForm(t, opts = {}) {
     <div class="seg">
       ${['out', 'in', 'transfer'].map((k) => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span>${{ out: 'Payment', in: 'Deposit', transfer: 'Transfer' }[k]}</span></label>`).join('')}
     </div>
-    <label class="big">£<input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(poundsInput(t.amount || null))}" required></label>
+ <label class="big"><span class="cur-sym">${symbol(currencyOf(store.ledger, t.account))}</span><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(poundsInput(t.amount || null))}" required></label>
     <label><span class="lab-acct">${kind === 'transfer' ? 'From' : 'Account'}</span><select name="account">${accountOptions(t.account)}</select></label>
     <label class="only-transfer"><span>To</span><select name="to">${accountOptions(defaultTo)}</select></label>
+    <label class="only-transfer fx"><span>Amount received <i class="fx-cur"></i></span><input name="toAmount" inputmode="decimal" autocomplete="off" value="${t.toAmount != null ? (t.toAmount / 100).toFixed(2) : ''}"></label>
     <label><span>Payee</span><input name="payee" list="payees" autocomplete="off" value="${esc(t.payee)}" placeholder="${kind === 'transfer' ? 'Optional' : 'Who'}"></label>
     <datalist id="payees">${store.ledger.payees.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>
     <label class="not-transfer"><span>Category</span><select name="category">${categoryOptions(t.category)}</select></label>
@@ -342,7 +358,15 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
     form.dataset.kind = k;
     $('.lab-acct', form).textContent = k === 'transfer' ? 'From' : 'Account';
   };
-  $$('input[name=kind]', form).forEach((r) => r.addEventListener('change', () => setKind(r.value)));
+  $$('input[name=kind]', form).forEach((r) => r.addEventListener('change', () => { setKind(r.value); syncCur(); }));
+  // Currency symbol follows the account; transfers between currencies ask for the amount received.
+  const syncCur = () => {
+    const L = store.ledger, c1 = currencyOf(L, form.account.value), c2 = form.to ? currencyOf(L, form.to.value) : c1;
+    $('.cur-sym', form).textContent = symbol(c1);
+    const fx = $('.fx', form);
+    if (fx) { const show = form.dataset.kind === 'transfer' && c1 !== c2; fx.style.display = show ? '' : 'none'; $('.fx-cur', fx).textContent = `(${c2})`; form.toAmount.required = show; }
+  };
+  form.account.addEventListener('change', syncCur); form.to?.addEventListener('change', syncCur); syncCur();
   ['amount', 'category', 'to'].forEach((n) => form[n]?.addEventListener('input', () => touched.add(n)));
   form.payee.addEventListener('change', () => {
     const p = findPayee(store.ledger, form.payee.value);
@@ -378,6 +402,9 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
       memo: form.memo.value.trim(),
     };
     if (form.date) rec.date = form.date.value;
+    const L0 = store.ledger;
+    if (kind === 'transfer' && currencyOf(L0, rec.account) !== currencyOf(L0, rec.to)) rec.toAmount = Math.abs(parseMoney(form.toAmount.value) || 0);
+    else delete rec.toAmount;
     if (form.cleared) rec.cleared = form.cleared.checked;
     const sched = form.freq ? {
       freq: form.freq.value, next: form.next?.value, end: form.end.value || null, auto: form.auto.checked,
@@ -483,7 +510,7 @@ function billsView() {
     return `<li class="sched ${due ? 'due' : ''}">
       <a href="#" class="row" data-act="editSchedule" data-id="${s.id}">
         <span class="p"><b>${esc(t.payee || (t.to ? 'Transfer' : '—'))}</b><small>${where} · ${FREQUENCIES[s.freq]}${s.auto ? ' · auto' : ''}</small></span>
-        <span class="a"><b class="${t.amount < 0 && !t.to ? 'neg' : 'pos'}">${fmt(t.to ? -t.amount : t.amount)}</b><small>${s.next ? (due ? 'Due ' : '') + fmtDate(s.next) : 'Ended'}</small></span>
+        <span class="a"><b class="${t.amount < 0 && !t.to ? 'neg' : 'pos'}">${fmt(t.to ? -t.amount : t.amount, currencyOf(L, t.account))}</b><small>${s.next ? (due ? 'Due ' : '') + fmtDate(s.next) : 'Ended'}</small></span>
       </a>
       ${due ? `<div class="sched-btns"><button data-act="skipSchedule" data-id="${s.id}">Skip</button><button class="primary" data-act="enterSchedule" data-id="${s.id}">Enter</button></div>` : ''}
     </li>`;
@@ -538,6 +565,7 @@ function period(L, today) {
 }
 actions.period = (el) => { sessionStorage.setItem('period', el.value); if (el.value.startsWith('ty:')) sessionStorage.setItem('taxYear', el.value.slice(3)); render(); };
 actions.nwRange = (el) => { sessionStorage.setItem('nwRange', el.dataset.v); render(); };
+actions.allCats = () => { sessionStorage.setItem('allCats', '1'); render(); };
 actions.taxBand = (el) => store.apply({ type: 'setSettings', settings: { taxBand: el.value } });
 
 function reportsView() {
@@ -561,8 +589,9 @@ function reportsView() {
 
   // Spending by category
   const cats = spendingByCategory(L, P.from, P.to);
-  const top = cats.slice(0, 8);
-  if (cats.length > 8) top.push({ name: `Other (${cats.length - 8})`, value: cats.slice(8).reduce((s, c) => s + c.value, 0), other: true });
+  const showAll = sessionStorage.getItem('allCats') === '1';
+  const top = showAll ? cats.slice() : cats.slice(0, 8);
+  if (!showAll && cats.length > 8) top.push({ name: `Other (${cats.length - 8})`, value: cats.slice(8).reduce((s, c) => s + c.value, 0), other: true });
   const maxCat = Math.max(1, ...top.map((c) => c.value));
 
   return `<header class="top"><h1>Reports</h1></header>
@@ -591,10 +620,10 @@ function reportsView() {
 
     <section class="card report">
       <div class="report-head"><h2>Spending by category</h2><span class="small">${esc(P.label)}</span></div>
-      ${top.length ? `<ul class="hbars">${top.map((c) => `<li><span class="hb-name">${esc(c.name)}</span><span class="hb-val">${fmt(c.value)}</span>
+      ${top.length ? `<ul class="hbars">${top.map((c) => `<li><a class="hb" ${c.other ? 'href="#" data-act="allCats"' : `href="#/cat/${encodeURIComponent(c.name)}"`}><span class="hb-name">${esc(c.name)} <i aria-hidden="true">›</i></span><span class="hb-val">${fmt(c.value)}</span>
         <span class="hb-pct">${tout ? Math.round((c.value / tout) * 100) : 0}%</span>
-        <span class="hb-track"><span class="hb-bar ${c.other ? 'other' : ''}" style="width:${Math.max(1.5, (c.value / maxCat) * 100).toFixed(1)}%"></span></span></li>`).join('')}</ul>` : '<p class="chart-empty">No spending in this period.</p>'}
-      <p class="foot">Categories are grouped by the part before a colon, so “Bills: Energy” counts under Bills.</p>
+        <span class="hb-track"><span class="hb-bar ${c.other ? 'other' : ''}" style="width:${Math.max(1.5, (c.value / maxCat) * 100).toFixed(1)}%"></span></span></a></li>`).join('')}</ul>` : '<p class="chart-empty">No spending in this period.</p>'}
+      <p class="foot">Tap a category to see its sub-categories, month by month totals and every transaction. Categories are grouped by the part before a colon, so “Bills: Energy” counts under Bills.</p>
     </section>
 
     ${taxCard(L, P.y, today)}`;
@@ -658,11 +687,14 @@ function moreView() {
   const acct = ctx.auth?.account();
   return `<header class="top"><h1>More</h1></header>
     <ul class="list">
+      <li><a class="row" href="#/settings"><span>Settings</span><span>Tax, currencies, accounts ›</span></a></li>
+      <li><a class="row" href="#/help"><span>Help</span><span>›</span></a></li>
       <li><a class="row" href="#" data-act="newAccount"><span>Add an account</span><span>›</span></a></li>
       <li><a class="row" href="#/categories"><span>Categories</span><span>${store.ledger.categories.length} ›</span></a></li>
       <li><a class="row" href="#/import"><span>Import from Excel</span><span>›</span></a></li>
       <li><a class="row" href="#/qif"><span>Import Quicken history (QIF)</span><span>›</span></a></li>
       <li><a class="row" href="#" data-act="export"><span>Export to Excel</span><span>›</span></a></li>
+      <li><a class="row" href="#" data-act="exportQif"><span>Export to Quicken (QIF)</span><span>›</span></a></li>
       <li><a class="row" href="#" data-act="reload"><span>Reload from OneDrive</span><span>↻</span></a></li>
     </ul>
     <section class="card about">
@@ -1045,6 +1077,234 @@ actions.qifGo = () => {
   qifState = null;
   location.hash = '#/';
 };
+
+// ---------------------------------------------------------------- settings
+function settingsView() {
+  const L = store.ledger;
+  const band = L.settings?.taxBand || 'basic';
+  const used = [...new Set(L.accounts.map((a) => a.currency || BASE))].filter((c) => c !== BASE);
+  const rates = L.settings?.rates || {};
+  const curOpts = (sel) => Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k} · ${v}</option>`).join('');
+  const sorted = [...L.accounts].sort((a, b) => (a.closed - b.closed) || a.name.localeCompare(b.name));
+  return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/settings">Help</a></header>
+    <h1 class="pad">Settings</h1>
+    <section class="card">
+      <h2>Tax</h2>
+      <label class="taxband"><span>Your income tax band</span><select data-act="taxBand">
+        ${[['basic', 'Basic rate'], ['higher', 'Higher rate'], ['additional', 'Additional rate']].map(([k, l]) => `<option value="${k}" ${k === band ? 'selected' : ''}>${l}</option>`).join('')}
+      </select></label>
+      <p class="foot">Sets your personal savings allowance in the tax-year report. Choose below which accounts count towards it.</p>
+    </section>
+    <section class="card">
+      <h2>Accounts</h2>
+      <p class="foot">Untick <b>Tax</b> for ISAs, pensions, Premium Bonds and anything else whose interest or dividends aren't taxable. Untick <b>Net worth</b> to leave an account out of totals and charts, for example one you hold for someone else.</p>
+      <div class="acct-settings">
+        <div class="as-head"><span>Account</span><span>Tax</span><span>Net worth</span></div>
+        ${sorted.map((a) => `<div class="as-row ${a.closed ? 'closed' : ''}">
+          <div class="as-name"><b>${esc(a.name)}</b><small>${ACCOUNT_TYPES[a.type] || ''}${a.closed ? ' · closed' : ''}</small>
+            <select class="as-cur" data-act="setCurrency" data-id="${a.id}" aria-label="Currency for ${esc(a.name)}">${curOpts(a.currency || BASE)}</select></div>
+          <label class="tog"><input type="checkbox" data-act="setTax" data-id="${a.id}" ${isTaxFree(a) ? '' : 'checked'}><span class="sr">Include ${esc(a.name)} in tax calculations</span></label>
+          <label class="tog"><input type="checkbox" data-act="setNW" data-id="${a.id}" ${inNetWorth(a) ? 'checked' : ''}><span class="sr">Count ${esc(a.name)} in net worth</span></label>
+        </div>`).join('') || '<p class="small">No accounts yet.</p>'}
+      </div>
+    </section>
+    <section class="card">
+      <h2>Exchange rates</h2>
+      ${used.length ? `<p class="foot">Accounts in other currencies show their own currency. Totals, charts and the tax report convert them to pounds at these rates.</p>
+        <div class="rates">${used.map((c) => `<label><span>1 ${c} =</span><span class="rate-in">£<input inputmode="decimal" data-act="setRate" data-c="${c}" value="${rates[c] ?? ''}" placeholder="0.0000"></span></label>`).join('')}</div>
+        <button data-act="fetchRates">Fill in today's rates</button>
+        <p class="foot">${L.settings?.ratesDate ? `Rates last set ${fmtDate(L.settings.ratesDate)}. ` : ''}“Fill in today's rates” asks the European Central Bank's published reference rates (via frankfurter.app) for the currencies above. Only the currency codes are sent, never your figures.</p>`
+        : '<p class="foot">All your accounts are in pounds. To use another currency, choose it for an account above.</p>'}
+    </section>`;
+}
+const acctUpdate = (id, patch) => store.apply({ type: 'upsertAccount', account: { ...accountById(store.ledger, id), ...patch } });
+actions.setTax = (el) => acctUpdate(el.dataset.id, { taxFree: !el.checked });
+actions.setNW = (el) => acctUpdate(el.dataset.id, { excludeNW: !el.checked });
+actions.setCurrency = (el) => {
+  const id = el.dataset.id, a = accountById(store.ledger, id);
+  const has = store.ledger.transactions.some((t) => t.account === id || t.to === id);
+  if (has && !confirm(`Change ${a.name} to ${el.value}? Its amounts stay as they are (they aren't converted), so only do this if the account was set up in the wrong currency.`)) { el.value = a.currency || BASE; return; }
+  acctUpdate(id, { currency: el.value });
+};
+actions.setRate = (el) => {
+  clearTimeout(actions._rt);
+  actions._rt = setTimeout(() => {
+    const v = parseFloat(el.value);
+    const rates = { ...(store.ledger.settings?.rates || {}) };
+    if (v > 0) rates[el.dataset.c] = v; else delete rates[el.dataset.c];
+    store.apply({ type: 'setSettings', settings: { rates, ratesDate: todayISO() } });
+  }, 700);
+};
+actions.fetchRates = async () => {
+  const L = store.ledger;
+  const used = [...new Set(L.accounts.map((a) => a.currency || BASE))].filter((c) => c !== BASE);
+  try {
+    const r = await fetch(`https://api.frankfurter.app/latest?from=GBP&to=${used.join(',')}`);
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    const rates = { ...(L.settings?.rates || {}) };
+    for (const [c, v] of Object.entries(j.rates || {})) rates[c] = +(1 / v).toFixed(6);
+    const missing = used.filter((c) => !(j.rates || {})[c]);
+    store.apply({ type: 'setSettings', settings: { rates, ratesDate: j.date || todayISO() } });
+    toast(missing.length ? `Rates set; none published for ${missing.join(', ')}` : 'Exchange rates updated');
+  } catch (e) { alert("Couldn't get rates just now. Enter them by hand instead."); }
+};
+
+// ---------------------------------------------------------------- search
+const SEARCH_KEY = 'search';
+function searchState() { try { return JSON.parse(sessionStorage.getItem(SEARCH_KEY)) || { preset: 'any', kind: 'all' }; } catch { return { preset: 'any', kind: 'all' }; } }
+function saveSearch(st) { sessionStorage.setItem(SEARCH_KEY, JSON.stringify(st)); }
+function presetRange(preset, st, today) {
+  const back = (days) => new Date(Date.parse(today) - days * 86400000).toISOString().slice(0, 10);
+  if (preset === '30d') return [back(30), today];
+  if (preset === '12m') return [back(365), today];
+  if (preset === 'ty') return taxYearRange(taxYearOf(today));
+  if (preset === 'lty') return taxYearRange(taxYearOf(today) - 1);
+  if (preset === 'cy') return [`${today.slice(0, 4)}-01-01`, `${today.slice(0, 4)}-12-31`];
+  if (preset === 'ly') { const y = +today.slice(0, 4) - 1; return [`${y}-01-01`, `${y}-12-31`]; }
+  if (preset === 'custom') return [st.from || '', st.to || ''];
+  return ['', ''];
+}
+actions.searchAccount = (el) => { saveSearch({ ...searchState(), account: el.dataset.id }); location.hash = '#/search'; };
+function searchView() {
+  const L = store.ledger, st = searchState();
+  const groups = [...new Set(L.categories.map((c) => c.name.split(':')[0].trim()))].sort();
+  const catOpts = `<option value="">Any category</option><option value="none" ${st.category === 'none' ? 'selected' : ''}>Uncategorised</option>
+    <optgroup label="Groups">${groups.map((g) => `<option value="group:${esc(g)}" ${st.category === 'group:' + g ? 'selected' : ''}>${esc(g)} (all)</option>`).join('')}</optgroup>
+    <optgroup label="Categories">${L.categories.map((c) => `<option value="${c.id}" ${st.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`;
+  const presets = [['any', 'Any time'], ['30d', 'Last 30 days'], ['12m', 'Last 12 months'], ['ty', 'This tax year'], ['lty', 'Last tax year'], ['cy', 'This calendar year'], ['ly', 'Last calendar year'], ['custom', 'Choose dates']];
+  return `<header class="top"><h1>Search</h1></header>
+    <form class="card search-form" data-act="noop" autocomplete="off">
+      <input class="search" type="search" name="text" placeholder="Payee, memo, category or amount" value="${esc(st.text || '')}" data-act="sText">
+      <div class="seg small kinds">${[['all', 'All'], ['out', 'Payments'], ['in', 'Deposits'], ['transfer', 'Transfers']].map(([k, l]) => `<button type="button" class="${(st.kind || 'all') === k ? 'on' : ''}" data-act="sKind" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="grid">
+        <label><span>Account</span><select data-act="sField" data-f="account"><option value="">All accounts</option>${L.accounts.map((a) => `<option value="${a.id}" ${st.account === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+        <label><span>Category</span><select data-act="sField" data-f="category">${catOpts}</select></label>
+        <label><span>When</span><select data-act="sField" data-f="preset">${presets.map(([k, l]) => `<option value="${k}" ${(st.preset || 'any') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="amt-range"><span>Amount between</span><span class="pair"><input inputmode="decimal" placeholder="Min" value="${esc(st.min ?? '')}" data-act="sMoney" data-f="min"><input inputmode="decimal" placeholder="Max" value="${esc(st.max ?? '')}" data-act="sMoney" data-f="max"></span></label>
+        ${st.preset === 'custom' ? `<label><span>From</span><input type="date" value="${esc(st.from || '')}" data-act="sDate" data-f="from"></label><label><span>To</span><input type="date" value="${esc(st.to || '')}" data-act="sDate" data-f="to"></label>` : ''}
+      </div>
+      <button type="button" class="link" data-act="sClear">Clear search</button>
+    </form>
+    <div id="results">${searchResults()}</div>`;
+}
+function searchResults() {
+  const L = store.ledger, st = searchState(), today = todayISO();
+  const [from, to] = presetRange(st.preset || 'any', st, today);
+  const q = { text: st.text, account: st.account || '', category: st.category || '', from, to, kind: st.kind || 'all',
+    min: st.min !== undefined && st.min !== '' ? parseMoney(st.min) : null, max: st.max !== undefined && st.max !== '' ? parseMoney(st.max) : null };
+  const res = searchTransactions(L, q);
+  let inn = 0, out = 0;
+  for (const r of res) { if (r.txn.to && !q.account) continue; const v = toBase(L, r.amount, currencyOf(L, r.account)); if (v > 0) inn += v; else out -= v; }
+  const limit = +sessionStorage.getItem('searchLimit') || 200;
+  return `<div class="res-head"><b>${res.length.toLocaleString('en-GB')} transaction${res.length === 1 ? '' : 's'}</b>
+      ${res.length ? `<span>In ${fmt(inn)} · Out ${fmt(out)}</span>` : ''}</div>
+    ${res.length ? `<ul class="list reg">${res.slice(0, limit).map((r) => resultRow(r)).join('')}</ul>
+      ${res.length > limit ? `<button class="wide" data-act="sMore">Show more (${res.length - limit} left)</button>` : ''}` : '<div class="empty"><p>No transactions match. Try widening the dates or clearing a filter.</p></div>'}
+    ${res.length && !q.account ? '<p class="foot pad">Transfers between your own accounts are left out of the in and out totals.</p>' : ''}`;
+}
+function resultRow(r) {
+  const L = store.ledger, t = r.txn, cur = currencyOf(L, r.account);
+  const other = t.to ? (r.account === t.account ? t.to : t.account) : null;
+  const label = other ? `${r.amount < 0 ? '→' : '←'} ${esc(accountById(L, other)?.name || '?')}` : esc(categoryName(L, t.category) || 'Uncategorised');
+  return `<li><a href="#" class="row txn" data-act="editTxn" data-id="${t.id}">
+    <span class="d">${fmtDate(t.date)}</span>
+    <span class="p"><b>${esc(t.payee || (other ? 'Transfer' : '—'))}</b><small>${esc(accountById(L, r.account)?.name || '')} · ${label}${t.memo ? ' · ' + esc(t.memo) : ''}</small></span>
+    <span class="a"><b class="${r.amount < 0 ? 'neg' : 'pos'}">${fmt(r.amount, cur)}</b></span></a></li>`;
+}
+function refreshResults() {
+  const box = $('#results'); if (!box) return;
+  box.innerHTML = searchResults(); bind(box);
+}
+const sUpdate = (patch, full = false) => { saveSearch({ ...searchState(), ...patch }); sessionStorage.removeItem('searchLimit'); full ? render() : refreshResults(); };
+actions.noop = () => {};
+actions.sText = (el) => { clearTimeout(actions._sq); actions._sq = setTimeout(() => sUpdate({ text: el.value }), 250); };
+actions.sKind = (el) => { $$('.kinds button').forEach((b) => b.classList.toggle('on', b === el)); sUpdate({ kind: el.dataset.v }); };
+actions.sField = (el) => sUpdate({ [el.dataset.f]: el.value }, el.dataset.f === 'preset');
+actions.sDate = (el) => sUpdate({ [el.dataset.f]: el.value });
+actions.sMoney = (el) => { clearTimeout(actions._sm); actions._sm = setTimeout(() => sUpdate({ [el.dataset.f]: el.value.trim() }), 400); };
+actions.sClear = () => { saveSearch({ preset: 'any', kind: 'all' }); render(); };
+actions.sMore = () => { sessionStorage.setItem('searchLimit', String((+sessionStorage.getItem('searchLimit') || 200) + 300)); refreshResults(); };
+
+// ---------------------------------------------------------------- category drill-down
+function categoryView(group) {
+  const L = store.ledger, today = todayISO();
+  const P = period(L, today);
+  const d = categoryDetail(L, group, P.from, P.to);
+  const maxSub = Math.max(1, ...d.subs.map((x) => x.value));
+  const rows = d.months.map((m) => ({ label: monthLabel(m.month, false), tip: monthLabel(m.month), value: m.value }));
+  const avg = d.months.length ? Math.round(d.total / d.months.length) : 0;
+  const years = taxYearsWithData(L, today);
+  return `<header><a href="#/reports" class="back">‹ Reports</a><a class="link" href="#/search" data-act="catSearch" data-g="${esc(group)}">Search these</a></header>
+    <h1 class="pad">${esc(group)}</h1>
+    <label class="period"><span class="sr">Period</span><select data-act="period">
+      <option value="12m" ${P.key === '12m' ? 'selected' : ''}>Last 12 months</option>
+      ${years.map((y) => `<option value="ty:${y}" ${P.key === 'ty:' + y ? 'selected' : ''}>${taxYearLabel(y)} tax year</option>`).join('')}
+    </select></label>
+    <section class="card report">
+      <div class="stat-row"><div><span>Total</span><b>${fmt(d.total)}</b></div><div><span>Monthly average</span><b>${fmt(avg)}</b></div><div><span>Transactions</span><b>${d.rows.length}</b></div></div>
+      ${chart((h) => bars(h, rows))}
+    </section>
+    ${d.subs.length > 1 ? `<section class="card report"><div class="report-head"><h2>Breakdown</h2></div>
+      <ul class="hbars">${d.subs.map((x) => `<li><span class="hb-name">${esc(x.name)}</span><span class="hb-val">${fmt(x.value)}</span><span class="hb-pct">${d.total ? Math.round((x.value / d.total) * 100) : 0}%</span>
+        <span class="hb-track"><span class="hb-bar" style="width:${Math.max(1.5, (x.value / maxSub) * 100).toFixed(1)}%"></span></span></li>`).join('')}</ul></section>` : ''}
+    <div class="period-head"><h2>Transactions</h2><span>${esc(P.label)}</span></div>
+    ${d.rows.length ? `<ul class="list reg">${d.rows.slice(0, 400).map((r) => resultRow({ txn: r.txn, amount: r.txn.amount, account: r.txn.account })).join('')}</ul>` : '<div class="empty"><p>No transactions in this period.</p></div>'}`;
+}
+actions.catSearch = (el) => {
+  const P = period(store.ledger, todayISO());
+  saveSearch({ preset: 'custom', from: P.from, to: P.to, kind: 'out', category: 'group:' + el.dataset.g });
+  location.hash = '#/search';
+};
+
+// ---------------------------------------------------------------- export to Quicken
+actions.exportQif = () => {
+  const L = store.ledger, today = todayISO();
+  const years = taxYearsWithData(L, today);
+  const wrap = modal('Export to Quicken', `<form class="form">
+    <p class="small">Creates a QIF file that Quicken for Windows can import. In Quicken choose <b>File › File Import › QIF File</b>, pick the file, and choose <b>All accounts</b>. Importing into a new Quicken file avoids doubling up transactions that are already there.</p>
+    <label><span>Accounts</span><select name="scope"><option value="all">All accounts (${L.accounts.length})</option>${L.accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></label>
+    <label><span>Dates</span><select name="range"><option value="all">All history</option>${years.map((y) => `<option value="ty:${y}">${taxYearLabel(y)} tax year</option>`).join('')}<option value="custom">Choose dates</option></select></label>
+    <div class="two custom" style="display:none"><label><span>From</span><input type="date" name="from"></label><label><span>To</span><input type="date" name="to"></label></div>
+    ${L.accounts.some((a) => (a.currency || BASE) !== BASE) ? '<p class="hint">QIF files have no currency. Each account is exported in its own currency, so set up matching currencies in Quicken.</p>' : ''}
+    <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Create QIF file</button></div>
+  </form>`);
+  const form = $('form', wrap);
+  form.range.addEventListener('change', () => { $('.custom', form).style.display = form.range.value === 'custom' ? '' : 'none'; });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    let from = '', to = '';
+    if (form.range.value.startsWith('ty:')) [from, to] = taxYearRange(+form.range.value.slice(3));
+    else if (form.range.value === 'custom') { from = form.from.value; to = form.to.value; }
+    const res = exportQIF(L, { from, to, accountIds: form.scope.value === 'all' ? null : [form.scope.value] });
+    const blob = new Blob([toWindows1252(res.text)], { type: 'application/qif' });
+    const name = 'Finances export.qif';
+    closeModal();
+    toast('Saving QIF file…');
+    let item = null;
+    try { item = await store.storage.upload(name, blob); } catch (err) { /* still offer the download */ }
+    const done = modal('Quicken file ready', `<div class="form">
+      <p>${res.count.toLocaleString('en-GB')} transactions from ${res.accounts} account${res.accounts === 1 ? '' : 's'}.${item ? ` Saved as <b>${name}</b> in OneDrive, in <i>Apps › ${esc(ctx.appFolderName)}</i>.` : ''}</p>
+      <p class="small">On your Windows PC, open that file from your OneDrive folder in Quicken (<b>File › File Import › QIF File</b>, account: <b>All accounts</b>), or download a copy here.</p>
+      <button class="btn primary" data-dl>Download QIF file</button>
+    </div>`);
+    $('[data-dl]', done).addEventListener('click', () => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    });
+  });
+};
+
+// ---------------------------------------------------------------- help
+function helpView(section) {
+  if (section) setTimeout(() => { document.getElementById('h-' + section)?.scrollIntoView({ block: 'start' }); window.scrollBy(0, -10); }, 0);
+  return `<header><a href="#/more" class="back">‹ More</a></header>
+    <h1 class="pad">Help</h1>
+    <nav class="card help-toc" aria-label="Help contents"><h2>Contents</h2>
+      <ol>${HELP.map((h) => `<li><a href="#/help/${h.id}">${h.title}</a></li>`).join('')}</ol></nav>
+    ${HELP.map((h) => `<section class="card help" id="h-${h.id}"><h2>${h.title}</h2>${h.html}</section>`).join('')}
+    <p class="foot pad center">${BRAND.name}</p>`;
+}
 
 // ---------------------------------------------------------------- toast
 export function toast(msg) {
