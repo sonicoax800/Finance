@@ -29,7 +29,7 @@ var ev=Object.defineProperty;var tv=(n,e,t)=>()=>{if(t)throw t[0];try{return n&&
 <li><b>Install it.</b> On iPhone or iPad, open the app in Safari, tap Share, then <b>Add to Home Screen</b>. On Windows, choose <b>Install app</b> from the browser's menu. The installed app signs in separately from the browser, once.</li>
 <li><b>Bring in your data.</b> Use <b>More \u203A Import from Excel</b> for a workbook with one tab per account, and <b>More \u203A Import Quicken history (QIF)</b> for older history from Quicken. See the import sections below.</li>
 <li><b>Try it first.</b> Add <i>?demo</i> to the end of the web address, or tap \u201CLook around with sample data\u201D on the sign-in screen. Demo mode uses made-up figures and saves nothing.</li>
-<li><b>Getting around:</b> the bar at the bottom takes you to each main section. Whenever you open something from another screen, a <b>\u2039</b> button at the top left takes you back to where you were, with your search or place in the list kept. On iPhone and iPad you can also swipe from the left edge; on Windows, Alt+Left works too.</li>
+<li><b>Getting around:</b> the bar at the bottom takes you to each main section. Whenever you open something from another screen, a <b>\u2039</b> button at the top left takes you back to where you were, with your search or place in the list kept. On Windows, Alt+Left works too.</li>
 </ul>`},{id:"accounts",title:"Accounts",html:`
 <ul>
 <li>The green panel shows your <b>net worth today</b>: the total of every open account that counts towards net worth, in pounds. The small line shows the last two years, and the figure under it is the change over 12 months.</li>
