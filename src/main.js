@@ -7,7 +7,32 @@ import { lockGate } from './ui-safety.js';
 import { createLocalCache, clearLocalCache } from './localcache.js';
 
 // Keeps the app itself (not your data) available offline.
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+import { BUILD } from './build.js';
+
+// Updates: the service worker always asks the server first, and the app compares its build
+// stamp with version.json so a phone that kept an old copy picks up the new one.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); });
+  }).catch(() => {});
+}
+async function latestBuild() {
+  try { const r = await fetch('version.json', { cache: 'no-store' }); return r.ok ? (await r.json()).build : null; } catch { return null; }
+}
+window.MFS_BUILD = BUILD;
+window.mfsCheckUpdate = async (quiet) => {
+  const v = await latestBuild();
+  if (v && v > BUILD) {
+    if (sessionStorage.getItem('mfs-reloaded') === v) return v; // already tried; don't loop
+    sessionStorage.setItem('mfs-reloaded', v);
+    if (!quiet || !document.querySelector('.modal')) location.reload();
+  }
+  return v;
+};
+if (location.protocol === 'https:') {
+  window.mfsCheckUpdate();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.mfsCheckUpdate(true); });
+}
 
 const cfg = window.FINANCE_CONFIG || {};
 const app = document.getElementById('app');

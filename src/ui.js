@@ -991,8 +991,16 @@ function moreView() {
       <p>OneDrive keeps version history for the file, so an earlier copy can be restored from OneDrive.com if needed.</p>
     </section>
     <ul class="list danger-zone"><li><a class="row" href="#" data-act="wipe"><span class="neg">Delete all data and start again</span><span>›</span></a></li></ul>
-    ${acct ? `<p class="center small">Signed in as ${esc(acct.username || acct.name)}</p><button class="wide" data-act="signOut">Sign out</button>` : ''}`;
+    ${acct ? `<p class="center small">Signed in as ${esc(acct.username || acct.name)}</p><button class="wide" data-act="signOut">Sign out</button>` : ''}
+    <p class="center small version">Version ${esc(window.MFS_BUILD || '')} · <button class="link" data-act="checkUpdate">Check for update</button></p>`;
 }
+actions.checkUpdate = async () => {
+  toast('Checking…');
+  sessionStorage.removeItem('mfs-reloaded');
+  const v = await window.mfsCheckUpdate?.();
+  if (!v) toast("Couldn't check. Are you online?");
+  else if (v <= window.MFS_BUILD) toast('You have the latest version');
+};
 actions.signOut = () => (ctx.signOut ? ctx.signOut() : ctx.auth.signOut());
 actions.wipe = () => {
   const L = store.ledger;
