@@ -307,6 +307,11 @@ export function findPayee(L, name) {
 }
 
 export function advanceSchedule(s) {
+  // "How many times": count down the payments left
+  if (s.remaining != null) {
+    s.remaining -= 1;
+    if (s.remaining <= 0) { s.remaining = 0; s.next = null; s.done = true; return; }
+  }
   const n = addFrequency(s.next, s.freq, s.anchor);
   if (s.end && n > s.end) { s.next = null; s.done = true; } else s.next = n;
 }

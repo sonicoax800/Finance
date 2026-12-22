@@ -85,10 +85,12 @@ export const HELP = [
     id: 'scheduled', title: 'Scheduled payments', html: `
 <ul>
 <li>Use these for standing orders, direct debits, salary and regular transfers. Tap <b>＋</b> on the Scheduled screen, or tick “Repeat this” on a new transaction.</li>
+<li>Like Quicken, <b>Scheduled payments</b> lists each one once, with its next date, how often it repeats and how many payments are left (or its end date). Tap one to change anything about it, including the amount, the next date and how often, or tap <b>Delete schedule</b> at the bottom to remove it. Payments already entered stay in the register.</li>
+<li><b>Ends</b>: never, after a number of payments (for example 12 for a year of monthly payments), or on a date. The number counts down each time a payment is entered or skipped, and the schedule moves to “Ended” when it reaches zero.
 <li>Choose how often: weekly, every 2 or 4 weeks, monthly, quarterly, every 6 months or yearly. Monthly payments keep to the same day, and move to the last day in shorter months.</li>
 <li><b>Enter automatically</b> suits fixed amounts. When the app opens on or after the due date, it enters the payment and moves on to the next date, catching up on any it missed.</li>
 <li>Without that, a due payment is highlighted with <b>Enter</b> and <b>Skip</b>. Enter lets you check the amount first, which suits bills that vary.</li>
-<li>An optional end date stops the schedule. Ended schedules are kept under “Ended”.</li>
+<li>Ended schedules are kept under “Ended” at the bottom of the list, where you can still change or delete them.</li>
 </ul>`,
   },
   {
@@ -219,12 +221,12 @@ export const HELP = [
 </ul>`,
   },
   {
-    id: 'upcoming', title: 'Upcoming payments', html: `
+    id: 'upcoming', title: 'Coming up: payments in the next 30 to 90 days', html: `
 <ul>
-<li>The Scheduled tab opens on <b>Upcoming</b>: everything due in the next 30, 60 or 90 days, day by day, from your scheduled payments plus any transactions you've entered with a future date.</li>
+<li><b>Coming up</b>, the second tab on the Scheduled screen, lists everything due in the next 30, 60 or 90 days, day by day, from your scheduled payments plus any transactions you've entered with a future date.</li>
 <li>Each line shows what the account's balance will be after it. Payments already due appear at the top with Enter and Skip.</li>
 <li>If a current, savings or cash account is due to go overdrawn, a red warning shows the date and balance, and the Accounts screen warns you up to 30 days ahead.</li>
-<li><b>All schedules</b> lists every scheduled payment, for adding, changing or deleting them.</li>
+<li>Tap any payment in the list to change its schedule.</li>
 </ul>`,
   },
   {
@@ -364,4 +366,4 @@ export const HELP = [
 ];
 
 // Which section the ? button opens from each screen.
-export const HELP_FOR = { '': 'accounts', acct: 'registers', bills: 'upcoming', search: 'search', reports: 'reports', more: 'about' };
+export const HELP_FOR = { '': 'accounts', acct: 'registers', bills: 'scheduled', search: 'search', reports: 'reports', more: 'about' };

@@ -13,8 +13,8 @@ export function expandSchedules(L, from, to) {
   const out = [];
   for (const s of L.schedules) {
     if (!s.next || s.done) continue;
-    let d = s.next, guard = 0;
-    while (d && d <= to && guard++ < 600) {
+    let d = s.next, guard = 0, left = s.remaining ?? Infinity;
+    while (d && d <= to && guard++ < 600 && left-- > 0) {
       if (!s.end || d <= s.end) { if (d >= from) out.push({ date: d, schedule: s, txn: scheduleTxn(s, d) }); }
       else break;
       d = addFrequency(d, s.freq, s.anchor);

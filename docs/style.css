@@ -480,3 +480,8 @@ i.chip { font-style: normal; margin-left: 4px; }
   .print-doc { color: #000; }
   .tbl td, .tbl th { border-color: #ccc; }
 }
+
+.chev { color: var(--muted); font-size: 20px; margin-left: -4px; align-self: center; }
+.sched .row .p small + small { margin-top: 1px; }
+.list-hint { margin: 0 4px 8px; }
+.end-count[hidden], .end-date[hidden] { display: none !important; }

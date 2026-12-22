@@ -387,7 +387,7 @@ function txnForm(t, opts = {}) {
       ${opts.isNew ? `<label class="check"><input type="checkbox" name="repeat"> Repeat this</label>
         <div class="repeat-fields">${scheduleFields({ freq: 'monthly', auto: false })}</div>` : ''}`}
     <div class="buttons">
-      ${opts.onDelete ? '<button type="button" class="danger" data-del>Delete</button>' : ''}
+      ${opts.onDelete ? `<button type="button" class="danger" data-del>${opts.deleteLabel || 'Delete'}</button>` : ''}
       <button class="primary" type="submit">Save</button>
     </div>
   </form>`;
@@ -395,7 +395,12 @@ function txnForm(t, opts = {}) {
 function scheduleFields(s) {
   return `<label><span>How often</span><select name="freq">${Object.entries(FREQUENCIES).map(([k, v]) => `<option value="${k}" ${k === s.freq ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     ${s.next !== undefined ? `<label><span>Next due</span><input type="date" name="next" value="${esc(s.next || todayISO())}" required></label>` : ''}
-    <label><span>End date</span><input type="date" name="end" value="${esc(s.end || '')}"></label>
+    <label><span>Ends</span><select name="endMode">
+      <option value="never" ${!s.end && s.remaining == null ? 'selected' : ''}>Never</option>
+      <option value="count" ${s.remaining != null ? 'selected' : ''}>After a number of payments</option>
+      <option value="date" ${s.end && s.remaining == null ? 'selected' : ''}>On a date</option></select></label>
+    <label class="end-count"><span>Number of payments${s.next !== undefined ? ' left, including the next one' : ', including the first'}</span><input name="count" inputmode="numeric" value="${s.remaining ?? ''}" placeholder="e.g. 12"></label>
+    <label class="end-date"><span>Last payment on or before</span><input type="date" name="end" value="${esc(s.end || '')}"></label>
     <label class="check"><input type="checkbox" name="auto" ${s.auto ? 'checked' : ''}> Enter automatically when due (e.g. direct debits)</label>`;
 }
 
@@ -502,6 +507,10 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
     form.amount.addEventListener('input', splitLeft);
     if (t.splits?.length) showSplits(true);
   }
+  if (form.endMode) {
+    const syncEnd = () => { $('.end-count', form).hidden = form.endMode.value !== 'count'; $('.end-date', form).hidden = form.endMode.value !== 'date'; };
+    form.endMode.addEventListener('change', syncEnd); syncEnd();
+  }
   if (form.repeat) {
     const rf = $('.repeat-fields', form);
     const sync = () => rf.classList.toggle('show', form.repeat.checked);
@@ -543,10 +552,18 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
       rec.fxMode = fxMode;
     } else { delete rec.toAmount; delete rec.fxRate; delete rec.fxMode; }
     if (form.cleared) rec.cleared = form.cleared.checked;
-    const sched = form.freq ? {
-      freq: form.freq.value, next: form.next?.value, end: form.end.value || null, auto: form.auto.checked,
-      repeat: form.repeat ? form.repeat.checked : true,
-    } : null;
+    let sched = null;
+    if (form.freq) {
+      const mode = form.endMode.value;
+      const count = parseInt(form.count.value, 10);
+      if (mode === 'count' && !(count > 0) && (!form.repeat || form.repeat.checked)) { alert('Enter how many payments there are'); return; }
+      if (mode === 'date' && !form.end.value && (!form.repeat || form.repeat.checked)) { alert('Enter the end date'); return; }
+      sched = {
+        freq: form.freq.value, next: form.next?.value, auto: form.auto.checked,
+        end: mode === 'date' ? form.end.value : null, remaining: mode === 'count' ? count : null,
+        repeat: form.repeat ? form.repeat.checked : true,
+      };
+    }
     onSave(rec, sched);
     closeModal();
   });
@@ -569,11 +586,12 @@ function openTxn(id, accountId) {
     isNew: !existing,
     onSave: (rec, sched) => {
       const ops = [{ type: 'upsertTxn', txn: rec }];
-      if (!existing && sched?.repeat) {
+      if (!existing && sched?.repeat && sched.remaining !== 1) {
         const day = +rec.date.slice(8, 10);
         const s = {
           id: uid('s'), template: { account: rec.account, amount: rec.amount, payee: rec.payee, category: rec.category, memo: rec.memo, to: rec.to },
           freq: sched.freq, anchor: day, next: addFrequency(rec.date, sched.freq, day), end: sched.end, auto: sched.auto,
+          remaining: sched.remaining != null ? sched.remaining - 1 : null,
         };
         ops.push({ type: 'upsertSchedule', schedule: s });
       }
@@ -646,20 +664,22 @@ function billsView() {
     const t = s.template;
     const due = s.next && s.next <= today;
     const where = t.to ? `${esc(accountById(L, t.account)?.name)} → ${esc(accountById(L, t.to)?.name)}` : esc(accountById(L, t.account)?.name);
+    const ends = s.remaining != null ? `${s.remaining} left` : s.end ? `until ${fmtDate(s.end)}` : 'no end date';
     return `<li class="sched ${due ? 'due' : ''}">
-      <a href="#" class="row" data-act="editSchedule" data-id="${s.id}">
-        <span class="p"><b>${esc(t.payee || (t.to ? 'Transfer' : '—'))}</b><small>${where} · ${FREQUENCIES[s.freq]}${s.auto ? ' · auto' : ''}</small></span>
-        <span class="a"><b class="${t.amount < 0 && !t.to ? 'neg' : 'pos'}">${fmt(t.to ? -t.amount : t.amount, currencyOf(L, t.account))}</b><small>${s.next ? (due ? 'Due ' : '') + fmtDate(s.next) : 'Ended'}</small></span>
+      <a href="#" class="row" data-act="editSchedule" data-id="${s.id}" aria-label="Change or delete ${esc(t.payee || 'transfer')}">
+        <span class="p"><b>${esc(t.payee || (t.to ? 'Transfer' : '—'))}</b><small>${where}</small><small>${FREQUENCIES[s.freq]} · ${s.next ? ends : 'ended'}${s.auto ? ' · entered automatically' : ''}</small></span>
+        <span class="a"><b class="${t.amount < 0 && !t.to ? 'neg' : 'pos'}">${fmt(t.to ? -t.amount : t.amount, currencyOf(L, t.account))}</b><small>${s.next ? (due ? 'Due ' : 'Next ') + fmtDate(s.next) : 'Ended'}</small></span>
+        <span class="chev" aria-hidden="true">›</span>
       </a>
       ${due ? `<div class="sched-btns"><button data-act="skipSchedule" data-id="${s.id}">Skip</button><button class="primary" data-act="enterSchedule" data-id="${s.id}">Enter</button></div>` : ''}
     </li>`;
   };
-  const mode = sessionStorage.getItem('billsMode') || 'upcoming';
-  const seg = `<div class="rtabs two-tabs"><button class="${mode === 'upcoming' ? 'on' : ''}" data-act="billsMode" data-v="upcoming">Upcoming</button><button class="${mode === 'list' ? 'on' : ''}" data-act="billsMode" data-v="list">All schedules</button></div>`;
+  const mode = sessionStorage.getItem('billsMode') || 'list';
+  const seg = `<div class="rtabs two-tabs"><button class="${mode === 'list' ? 'on' : ''}" data-act="billsMode" data-v="list">Scheduled payments</button><button class="${mode === 'upcoming' ? 'on' : ''}" data-act="billsMode" data-v="upcoming">Coming up</button></div>`;
   if (mode === 'upcoming' && api.upcomingView) return `<header class="top"><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>${seg}${api.upcomingView()}`;
   return `<header class="top"><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>
     ${seg}
-    ${active.length ? `<ul class="list">${active.map(item).join('')}</ul>` : `<div class="empty"><p>No scheduled payments. Add standing orders, direct debits and regular transfers here.</p><button class="primary" data-act="newSchedule">Add one</button></div>`}
+    ${active.length ? `<p class="pad small list-hint">Each payment is listed once. Tap one to change it, or to delete it.</p><ul class="list">${active.map(item).join('')}</ul>` : `<div class="empty"><p>No scheduled payments. Add standing orders, direct debits and regular transfers here.</p><button class="primary" data-act="newSchedule">Add one</button></div>`}
     ${ended.length ? `<details><summary>Ended (${ended.length})</summary><ul class="list">${ended.map(item).join('')}</ul></details>` : ''}`;
 }
 actions.billsMode = (el) => { sessionStorage.setItem('billsMode', el.dataset.v); render(); };
@@ -685,12 +705,12 @@ function openSchedule(id) {
   const s = id ? JSON.parse(JSON.stringify(L.schedules.find((x) => x.id === id)))
     : { id: uid('s'), template: { account: first.id, amount: null, payee: '', category: null, memo: '', to: null }, freq: 'monthly', next: todayISO(), end: null, auto: false };
   const t = { id: 'tmp', ...s.template };
-  const wrap = modal(id ? 'Edit scheduled payment' : 'New scheduled payment', txnForm(t, { schedule: s, isNew: !id, onDelete: !!id }));
+  const wrap = modal(id ? 'Edit scheduled payment' : 'New scheduled payment', txnForm(t, { schedule: s, isNew: !id, onDelete: !!id, deleteLabel: 'Delete schedule' }));
   wireTxnForm(wrap, t, {
     isNew: !id,
     onSave: (rec, sched) => {
       const { id: _x, date: _d, cleared: _c, ...template } = rec;
-      store.apply({ type: 'upsertSchedule', schedule: { ...s, template, freq: sched.freq, next: sched.next, anchor: +sched.next.slice(8, 10), end: sched.end, auto: sched.auto, done: false } });
+      store.apply({ type: 'upsertSchedule', schedule: { ...s, template, freq: sched.freq, next: sched.next, anchor: +sched.next.slice(8, 10), end: sched.end, remaining: sched.remaining, auto: sched.auto, done: false } });
       setTimeout(runAutoEntries, 0);
     },
     onDelete: () => { if (confirm('Delete this scheduled payment? Transactions already entered stay.')) { store.apply({ type: 'deleteSchedule', id: s.id }); closeModal(); } },
