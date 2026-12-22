@@ -20,6 +20,7 @@ import { installArchive } from './ui-archive.js';
 import { installReports } from './ui-reports.js';
 import { installTidy } from './ui-tidy.js';
 import { installLoans } from './ui-loans.js';
+import { installHealth } from './ui-health.js';
 
 // Extension points used by the feature modules (ui-*.js).
 const views = {};           // route -> (arg) => html
@@ -46,12 +47,13 @@ const api = {
   period: (...a) => period(...a), openTxn: (...a) => openTxn(...a), categoryOptions: (sel) => categoryOptions(sel), accountOptions: (a, b) => accountOptions(a, b),
   onNewCategory: (sel) => onNewCategory(sel), loadExcelJS: () => loadExcelJS(), decodeFile: (f) => decodeFile(f),
   taxCard: (...a) => taxCard(...a), meter: (...a) => meter(...a), openAccount: (id) => openAccount(id),
+  openSchedule: (id, preset) => openSchedule(id, preset), saveSearch: (st) => saveSearch(st),
   views, notices, accountPanels, accountActions, reportTabs, moreItems, settingsSections, bootHooks,
 };
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -870,11 +872,12 @@ actions.skipSchedule = (el) => {
 };
 actions.newSchedule = () => openSchedule(null);
 actions.editSchedule = (el) => openSchedule(el.dataset.id);
-function openSchedule(id) {
+function openSchedule(id, preset) {
   const L = store.ledger;
   const first = L.accounts.find((a) => !a.closed);
   if (!first) { actions.newAccount(); return; }
   const s = id ? JSON.parse(JSON.stringify(L.schedules.find((x) => x.id === id)))
+    : preset ? { id: uid('s'), end: null, auto: false, ...JSON.parse(JSON.stringify(preset)) }
     : { id: uid('s'), template: { account: first.id, amount: null, payee: '', category: null, memo: '', to: null }, freq: 'monthly', next: todayISO(), end: null, auto: false };
   const t = { id: 'tmp', ...s.template };
   const wrap = modal(id ? 'Edit scheduled payment' : 'New scheduled payment', txnForm(t, { schedule: s, isNew: !id, onDelete: !!id, deleteLabel: 'Delete schedule' }));

@@ -369,6 +369,19 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'checkup', title: 'Check-up', html: `
+<p><b>More › Check-up</b> looks through all your accounts for things worth a look. A gold notice on the Accounts screen tells you when there's something new.</p>
+<ul>
+<li><b>Transfers entered twice:</b> money out of one account and the same amount into another within 4 days, entered as two payments (common after importing one spreadsheet tab per account). <b>Link as one transfer</b> keeps the outgoing one, makes it a transfer, and deletes the other, so the money isn't counted as spending and income.</li>
+<li><b>Entered twice:</b> the same payee and amount in the same account, a day apart at most. <b>Delete one</b> removes the second; <b>Both are real</b> hides the pair. Lines your bank gave different references, or that are both ticked off on a statement, aren't flagged.</li>
+<li><b>No category:</b> grouped by payee, so you can set a category for all of a payee's transactions at once, and for that payee in future. <b>See them</b> opens them in Search.</li>
+<li><b>Regular payments without a schedule:</b> payments to the same payee from the same account that come round weekly, monthly, quarterly or yearly, with a similar amount (within a quarter) and still happening. <b>Set up schedule</b> opens a new schedule already filled in, with the next date, for you to check and save. Amounts that vary are marked.</li>
+<li><b>Categories to remember:</b> when you've changed a payee to the same category twice, or a payee's history is mostly one category, the app offers a rule. Rules are used first when you import a bank statement. You can also change the odd ones out at the same time.</li>
+<li><b>Not checked against a statement lately:</b> accounts in use that haven't been reconciled for two months.</li>
+<li>Anything you mark as fine stays hidden. The link at the bottom of the Check-up shows it all again. Undo works for every change made here.</li>
+</ul>`,
+  },
+  {
     id: 'categories', title: 'Categories', html: `
 <ul>
 <li><b>More › Categories</b> lists every category with the number of transactions using it.</li>

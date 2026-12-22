@@ -44,6 +44,10 @@ export function demoLedger() {
   }
   t(plus(-40), 'cur', -100000, 'To Wise', null, 'eur'); L.transactions[L.transactions.length - 1].toAmount = 118500;
   t(plus(-20), 'eur', -4520, 'Café de Flore', 'c4');
+  // a few things for the Check-up to find
+  t(plus(-12), 'cur', -25000, 'Transfer to savings'); t(plus(-11), 'sav', 25000, 'From current account');
+  t(plus(-9), 'cc', -4210, 'Tesco', 'c0'); t(plus(-9), 'cc', -4210, 'Tesco', 'c0');
+  t(plus(-6), 'cur', -1899, 'Amazon'); t(plus(-30), 'cur', -2450, 'Amazon');
   // card payments clear the previous month's spending
   let cc = -42000;
   for (const tx of [...L.transactions].sort((a, b) => a.date.localeCompare(b.date))) {

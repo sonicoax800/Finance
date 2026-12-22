@@ -40,6 +40,8 @@ export function emptyLedger() {
     goals: [],
     rules: [],
     reports: [],
+    learn: {},      // category corrections per payee, for rule suggestions
+    dismissed: [],  // check-up items the user said are fine
   };
 }
 
@@ -61,6 +63,17 @@ export function parts(t) {
   }
   if (t.splits && t.splits.length) return t.splits;
   return [{ category: t.category, amount: t.amount }];
+}
+
+// Payee names compared loosely: case, punctuation and trailing reference numbers ignored
+export const payeeKey = (s) => String(s || '').toLowerCase().replace(/\b(ltd|limited|plc|uk|dd|so|direct debit|standing order|card payment)\b/g, ' ')
+  .replace(/\d{3,}/g, ' ').replace(/[^a-z0-9&]+/g, ' ').trim();
+// Each time the user changes a payee's category to the same one, the count goes up
+function learnCategory(L, payee, category) {
+  const k = payeeKey(payee); if (!k) return;
+  L.learn ||= {};
+  const cur = L.learn[k];
+  L.learn[k] = cur && cur.category === category ? { ...cur, n: cur.n + 1, name: payee } : { category, n: 1, name: payee };
 }
 
 export function uid(prefix = '') {
@@ -225,9 +238,19 @@ export function applyOp(L, op) {
       }
       break;
     case 'deletePrice': L.prices = L.prices.filter((x) => !(x.security === op.security && x.date === op.date)); break;
-    case 'bulkPatch':
-      for (const p of op.patches) { const t = L.transactions.find((x) => x.id === p.id); if (t) Object.assign(t, p); }
+    case 'bulkPatch': {
+      const seen = new Set();
+      for (const p of op.patches) {
+        const t = L.transactions.find((x) => x.id === p.id); if (!t) continue;
+        if ('category' in p && p.category && p.category !== t.category && !t.to && !seen.has(payeeKey(t.payee))) { seen.add(payeeKey(t.payee)); learnCategory(L, t.payee, p.category); }
+        Object.assign(t, p);
+        for (const k of Object.keys(p)) if (p[k] === undefined) delete t[k];
+      }
       break;
+    }
+    case 'dismiss': if (!L.dismissed.includes(op.key)) L.dismissed.push(op.key); break;
+    case 'undismiss': L.dismissed = L.dismissed.filter((k) => k !== op.key); break;
+    case 'forgetLearn': delete L.learn[op.key]; break;
     case 'bulkDelete': { const ids = new Set(op.ids); L.transactions = L.transactions.filter((t) => !ids.has(t.id)); break; }
     case 'renamePayee': {
       for (const t of L.transactions) if ((t.payee || '') === op.from) t.payee = op.to;
@@ -289,6 +312,7 @@ export function applyOp(L, op) {
       const t = { ...op.txn };
       const existing = L.transactions.find((x) => x.id === t.id);
       if (!existing) t.seq = ++L.seq; else t.seq = existing.seq;
+      if (existing && t.category && existing.category !== t.category && !t.to && !t.splits?.length) learnCategory(L, t.payee, t.category);
       upsert(L.transactions, t);
       rememberPayee(L, t);
       break;
