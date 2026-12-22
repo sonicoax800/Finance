@@ -39,6 +39,7 @@ export function emptyLedger() {
     budgets: [],
     goals: [],
     rules: [],
+    reports: [],
   };
 }
 
@@ -224,6 +225,32 @@ export function applyOp(L, op) {
       }
       break;
     case 'deletePrice': L.prices = L.prices.filter((x) => !(x.security === op.security && x.date === op.date)); break;
+    case 'bulkPatch':
+      for (const p of op.patches) { const t = L.transactions.find((x) => x.id === p.id); if (t) Object.assign(t, p); }
+      break;
+    case 'bulkDelete': { const ids = new Set(op.ids); L.transactions = L.transactions.filter((t) => !ids.has(t.id)); break; }
+    case 'renamePayee': {
+      for (const t of L.transactions) if ((t.payee || '') === op.from) t.payee = op.to;
+      const p = L.payees.find((x) => x.name === op.from);
+      if (p) { L.payees = L.payees.filter((x) => x !== p && x.name.toLowerCase() !== op.to.toLowerCase()); L.payees.push({ ...p, name: op.to }); }
+      break;
+    }
+    case 'payeeCategory': for (const p of L.payees) if (op.names.includes(p.name) && p.kind !== 'transfer') p.category = op.category; break;
+    case 'forgetPayee': L.payees = L.payees.filter((x) => x.name !== op.name); break;
+    case 'mergeCategory': {
+      for (const t of L.transactions) {
+        if (t.category === op.from) t.category = op.into;
+        if (t.splits) for (const sp of t.splits) if (sp.category === op.from) sp.category = op.into;
+      }
+      for (const s of L.schedules) if (s.template.category === op.from) s.template.category = op.into;
+      for (const r of L.rules) if (r.category === op.from) r.category = op.into;
+      for (const p of L.payees) if (p.category === op.from) p.category = op.into;
+      for (const b of L.budgets) if (b.target === op.from) b.target = op.into;
+      L.categories = L.categories.filter((c) => c.id !== op.from);
+      break;
+    }
+    case 'upsertReport': upsert(L.reports, op.report); break;
+    case 'deleteReport': L.reports = L.reports.filter((r) => r.id !== op.id); break;
     case 'upsertBudget': upsert(L.budgets, op.budget); break;
     case 'deleteBudget': L.budgets = L.budgets.filter((b) => b.id !== op.id); break;
     case 'upsertGoal': upsert(L.goals, op.goal); break;
@@ -316,12 +343,19 @@ export function advanceSchedule(s) {
   if (s.end && n > s.end) { s.next = null; s.done = true; } else s.next = n;
 }
 
-export function scheduleTxn(s, dueDate) {
+export function scheduleTxn(s, dueDate, L = null) {
+  let amount = s.template.amount;
+  // Loan interest: worked out from the balance owed the day before, at the loan's rate
+  if (s.template.calc === 'loanInterest' && L) {
+    const a = accountById(L, s.template.account);
+    const owed = -balanceOf(L, s.template.account, new Date(Date.parse(dueDate) - 86400000).toISOString().slice(0, 10));
+    amount = owed > 0 && a?.loan?.rate ? -Math.round((owed * a.loan.rate) / 1200) : 0;
+  }
   return {
     id: `s-${s.id}-${dueDate}`,
     date: dueDate,
     account: s.template.account,
-    amount: s.template.amount,
+    amount,
     payee: s.template.payee || '',
     category: s.template.to ? null : s.template.category || null,
     memo: s.template.memo || '',
@@ -344,7 +378,7 @@ export function autoEnterOps(L, today) {
   for (;;) {
     const s = copy.schedules.find((x) => x.auto && x.next && !x.done && x.next <= today);
     if (!s || guard++ > 1000) break;
-    const op = { type: 'enterSchedule', scheduleId: s.id, dueDate: s.next, txn: scheduleTxn(s, s.next) };
+    const op = { type: 'enterSchedule', scheduleId: s.id, dueDate: s.next, txn: scheduleTxn(s, s.next, copy) };
     applyOp(copy, op);
     ops.push(op);
   }

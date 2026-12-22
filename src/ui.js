@@ -17,6 +17,9 @@ import { installPlan } from './ui-plan.js';
 import { installTax } from './ui-tax.js';
 import { installSafety } from './ui-safety.js';
 import { installArchive } from './ui-archive.js';
+import { installReports } from './ui-reports.js';
+import { installTidy } from './ui-tidy.js';
+import { installLoans } from './ui-loans.js';
 
 // Extension points used by the feature modules (ui-*.js).
 const views = {};           // route -> (arg) => html
@@ -48,7 +51,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans]) install(api);
   store.on(() => render());
   window.addEventListener('hashchange', () => { closeModal(); render(); if (!location.hash.startsWith('#/help/')) window.scrollTo(0, 0); });
   let rw = window.innerWidth;
@@ -64,7 +67,7 @@ export function startUI(_store, _ctx) {
 }
 
 function runAutoEntries() {
-  const ops = autoEnterOps(store.ledger, todayISO());
+  const ops = autoEnterOps(store.ledger, todayISO()).map((o) => ({ ...o, noUndo: true }));
   if (ops.length) { store.apply(...ops); toast(`Entered ${ops.length} scheduled transaction${ops.length > 1 ? 's' : ''}`); }
 }
 
@@ -90,6 +93,8 @@ function render() {
   else if (view === 'help') body = helpView(arg);
   else if (view === 'categories') body = categoriesView();
   else body = accountsView();
+  const qa = document.activeElement?.closest?.('form.quick') ? document.activeElement.name : null;
+  const qf = $('form.quick'), qv = qf && !focusQuick ? Object.fromEntries([...qf.elements].filter((x) => x.name).map((x) => [x.name, x.value])) : null;
   const scroll = window.scrollY;
   const keepScroll = app.dataset.view === location.hash;
   app.dataset.view = location.hash;
@@ -108,6 +113,14 @@ function render() {
   if (keepScroll) window.scrollTo(0, scroll);
   bind(app);
   mountCharts();
+  const nq = $('form.quick');
+  if (qv && nq && keepScroll) for (const [k, v] of Object.entries(qv)) if (nq.elements[k]) nq.elements[k].value = v;
+  const qName = focusQuick ? 'payee' : qa;
+  focusQuick = false;
+  if (qName) $(`form.quick [name=${qName}]`)?.focus();
+  $('.sel-bar')?.remove();
+  if (view !== 'search') selected = null;
+  else if (selected) { document.body.insertAdjacentHTML('beforeend', selBar()); bind($('.sel-bar')); }
 }
 
 const ICONS = {
@@ -128,9 +141,13 @@ function mountCharts() {
 }
 
 function statusPill() {
-  if (store.status === 'saving') return '<div class="pill">Saving…</div>';
+  const undo = store.canUndo() && Date.now() - store.lastChange < 8000;
+  if (undo) { clearTimeout(statusPill._t); statusPill._t = setTimeout(() => { const u = document.querySelector('.undo-chip'); if (u) u.remove(); }, 8000 - (Date.now() - store.lastChange)); }
+  const undoChip = undo ? '<button class="undo-chip" data-act="undo">Undo</button>' : '';
+  if (store.status === 'offline' || store.offline) return `${undoChip}<div class="pill offline">Offline${store.pending.length ? ` · ${store.pending.length} change${store.pending.length === 1 ? '' : 's'} kept on this device` : ''}</div>`;
+  if (store.status === 'saving') return `${undoChip}<div class="pill">Saving…</div>`;
   if (store.status === 'error') return `<div class="pill err">Not saved: ${esc(store.error)} <button data-act="retry">Retry</button></div>`;
-  return '';
+  return undoChip;
 }
 
 // Simple delegated actions: data-act="name" data-id="..."
@@ -145,6 +162,7 @@ function bind(root) {
   });
 }
 actions.retry = () => store.save();
+actions.undo = () => { store.undo(); toast('Undone'); };
 
 // ---------------------------------------------------------------- accounts
 function initials(a) {
@@ -243,6 +261,7 @@ function registerView(id) {
       ${detailsList(a)}
     </section>
     ${accountPanels.map((fn) => fn(a) || '').join('')}
+    ${quickEntry(a)}
     <div class="search-row"><input class="search" type="search" placeholder="Filter this account" value="${esc(q)}" data-act="search" data-id="${id}">
       <a class="btn" href="#/search" data-act="searchAccount" data-id="${id}">Advanced</a></div>
     ${registerGroups(id, rows, today, !!q)}
@@ -284,6 +303,53 @@ actions.toggleYear = (el) => {
   if (again) window.scrollBy(0, again.getBoundingClientRect().top - top);
 };
 
+// Fast entry for keyboards: a row at the top of the register (wide screens only).
+function quickEntry(a) {
+  if (window.innerWidth < 900 || isValued(store.ledger, a) || hasHoldings(store.ledger, a.id)) return '';
+  const L = store.ledger;
+  return `<form class="card quick" data-act="quickAdd" data-id="${a.id}" autocomplete="off">
+    <input type="date" name="date" value="${sessionStorage.getItem('quickDate') || todayISO()}" aria-label="Date">
+    <input name="payee" list="payees-q" placeholder="Payee" aria-label="Payee"><datalist id="payees-q">${L.payees.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>
+    <select name="category" aria-label="Category or transfer">${categoryOptions(null).replace('<option value="__new">＋ New category…</option>', '')}<optgroup label="Transfer">${L.accounts.filter((x) => !x.closed && x.id !== a.id).map((x) => `<option value="x:${x.id}">⇄ ${esc(x.name)}</option>`).join('')}</optgroup></select>
+    <input name="out" inputmode="decimal" placeholder="Paid out" aria-label="Paid out">
+    <input name="in" inputmode="decimal" placeholder="Paid in" aria-label="Paid in">
+    <input name="memo" placeholder="Memo" aria-label="Memo">
+    <button class="primary">Add</button>
+    <p class="quick-hint">Tab between boxes, Enter to add. Shortcuts: N new transaction, / search, Esc close.</p>
+  </form>`;
+}
+actions.quickAdd = (el) => {
+  const f = el, id = el.dataset.id;
+  const out = parseMoney(f.out.value), inn = parseMoney(f.in.value);
+  if (!out && !inn) { f.out.focus(); return; }
+  const amount = (inn ? Math.abs(inn) : 0) - (out ? Math.abs(out) : 0);
+  const c = f.category.value;
+  const t = { id: uid('t'), date: f.date.value || todayISO(), account: id, amount, payee: f.payee.value.trim(), category: null, memo: f.memo.value.trim(), to: null, cleared: false };
+  if (c.startsWith('x:')) { const other = c.slice(2); if (amount < 0) t.to = other; else { t.account = other; t.to = id; t.amount = -amount; } }
+  else t.category = c || null;
+  sessionStorage.setItem('quickDate', t.date);
+  focusQuick = true;
+  store.apply({ type: 'upsertTxn', txn: t });
+};
+let focusQuick = false;
+document.addEventListener('change', (e) => {
+  const f = e.target.closest?.('form.quick');
+  if (!f || e.target.name !== 'payee') return;
+  const p = findPayee(store.ledger, e.target.value);
+  if (!p) return;
+  if (p.kind === 'transfer' && p.to) f.category.value = 'x:' + p.to; else if (p.category) f.category.value = p.category;
+  if (!f.out.value && !f.in.value) (p.kind === 'in' ? f.in : f.out).value = (p.amount / 100).toFixed(2);
+});
+document.addEventListener('keydown', (e) => {
+  const tag = e.target.tagName, typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+  if (e.key === 'Escape') { if ($('.modal')) closeModal(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { const f = $('.modal form'); if (f) { e.preventDefault(); f.requestSubmit(); } return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || $('.modal')) return;
+  const [view, arg] = route();
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openTxn(null, view === 'acct' ? arg : undefined); }
+  else if (e.key === '/') { e.preventDefault(); const s2 = $('.search'); if (s2) s2.focus(); else location.hash = '#/search'; }
+});
+
 function detailsList(a) {
   const items = [
     a.accountNumber && ['Account no.', `<button class="reveal" data-act="reveal" data-full="${esc(a.accountNumber)}">${esc(masked(a.accountNumber))}</button>`],
@@ -304,7 +370,7 @@ function regRow(r, today) {
     : t.inv ? esc(api.invLabel ? api.invLabel(t) : '') : t.splits?.length ? `Split: ${t.splits.map((p) => esc(categoryName(L, p.category) || 'Uncategorised')).join(', ')}` : esc(categoryName(L, t.category));
   return `<li><a href="#" class="row txn ${t.date > today ? 'future' : ''}" data-act="editTxn" data-id="${t.id}">
     <span class="d">${fmtDate(t.date)}${t.rec?.[r.acct] ? '<i class="recd" title="Reconciled">✓</i>' : ''}</span>
-    <span class="p"><b>${esc(t.payee || (r.other ? 'Transfer' : '—'))}</b><small>${label}${t.memo ? ' · ' + esc(t.memo) : ''}</small></span>
+    <span class="p"><b>${esc(t.payee || (r.other ? 'Transfer' : '—'))}${t.attachments?.length ? ' <svg class="clip" viewBox="0 0 24 24" width="13" height="13" aria-label="Has attachments"><path d="M8 12.5 13.6 7a3 3 0 0 1 4.3 4.2l-7 7a5 5 0 0 1-7-7l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' : ''}</b><small>${label}${t.memo ? ' · ' + esc(t.memo) : ''}</small></span>
     <span class="a"><b class="${r.amount < 0 ? 'neg' : 'pos'}">${fmt(r.amount, r.cur)}</b><small>${fmt(r.balance, r.cur)}</small></span></a></li>`;
 }
 actions.search = (el) => {
@@ -384,6 +450,8 @@ function txnForm(t, opts = {}) {
     ${opts.schedule ? '' : `<label><span>Date</span><input type="date" name="date" value="${esc(t.date)}" required></label>`}
     <label><span>Memo</span><input name="memo" value="${esc(t.memo)}" autocomplete="off"></label>
     ${opts.schedule ? scheduleFields(opts.schedule) : `
+      <div class="attach"><span class="attach-lab">Receipts and statements</span><ul class="attach-list"></ul>
+        <label class="btn attach-add">Attach a photo or file<input type="file" accept="image/*,application/pdf" hidden></label></div>
       <label class="check"><input type="checkbox" name="cleared" ${t.cleared ? 'checked' : ''}> Cleared (on statement)</label>
       ${opts.isNew ? `<label class="check"><input type="checkbox" name="repeat"> Repeat this</label>
         <div class="repeat-fields">${scheduleFields({ freq: 'monthly', auto: false })}</div>` : ''}`}
@@ -471,6 +539,33 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
     if (k !== 'transfer' && !touched.has('category')) form.category.value = p.category || '';
   });
   onNewCategory(form.category);
+  // ---- attachments (kept in OneDrive › Apps › Finance › Attachments)
+  let atts = [...(t.attachments || [])];
+  const attBox = $('.attach', form);
+  const drawAtts = () => {
+    if (!attBox) return;
+    $('.attach-list', attBox).innerHTML = atts.map((x, i) => `<li><button type="button" class="link" data-view="${i}">${esc(x.name)}</button><button type="button" class="sp-del" data-rm="${i}" aria-label="Remove ${esc(x.name)}">×</button></li>`).join('');
+    $$('[data-view]', attBox).forEach((b) => b.addEventListener('click', () => viewAttachment(atts[+b.dataset.view])));
+    $$('[data-rm]', attBox).forEach((b) => b.addEventListener('click', async () => {
+      const x = atts[+b.dataset.rm];
+      if (!confirm(`Remove ${x.name}? It's deleted from OneDrive.`)) return;
+      atts.splice(+b.dataset.rm, 1); drawAtts();
+      try { await store.storage.remove(x.path); } catch { /* already gone */ }
+    }));
+  };
+  if (attBox) {
+    drawAtts();
+    $('input[type=file]', attBox).addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      if (f.size > 25 * 1024 * 1024) { alert('That file is over 25 MB.'); return; }
+      const safe = f.name.replace(/[\\/:*?"<>|#%]/g, '_');
+      const path = `Attachments/${t.id}/${Date.now()}-${safe}`;
+      const lab = $('.attach-lab', attBox); lab.textContent = 'Uploading…';
+      try { await store.storage.upload(path, f); atts.push({ name: f.name, path, type: f.type, size: f.size }); drawAtts(); }
+      catch (err) { alert("Couldn't upload it: " + err.message); }
+      lab.textContent = 'Receipts and statements'; e.target.value = '';
+    });
+  }
   // ---- splits
   const splitBox = $('.splits', form);
   const splitRow = (sp = {}) => {
@@ -535,6 +630,7 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
       memo: form.memo.value.trim(),
     };
     if (form.date) rec.date = form.date.value;
+    if (attBox) { if (atts.length) rec.attachments = atts; else delete rec.attachments; }
     delete rec.splits;
     if (splitBox && !splitBox.hidden && kind !== 'transfer') {
       const sign = kind === 'in' ? 1 : -1;
@@ -669,7 +765,7 @@ function billsView() {
     return `<li class="sched ${due ? 'due' : ''}">
       <a href="#" class="row" data-act="editSchedule" data-id="${s.id}" aria-label="Change or delete ${esc(t.payee || 'transfer')}">
         <span class="p"><b>${esc(t.payee || (t.to ? 'Transfer' : '—'))}</b><small>${where}</small><small>${FREQUENCIES[s.freq]} · ${s.next ? ends : 'ended'}${s.auto ? ' · entered automatically' : ''}</small></span>
-        <span class="a"><b class="${t.amount < 0 && !t.to ? 'neg' : 'pos'}">${fmt(t.to ? -t.amount : t.amount, currencyOf(L, t.account))}</b><small>${s.next ? (due ? 'Due ' : 'Next ') + fmtDate(s.next) : 'Ended'}</small></span>
+        <span class="a"><b class="${t.amount < 0 && !t.to || t.calc ? 'neg' : 'pos'}">${t.calc ? 'Interest' : fmt(t.to ? -t.amount : t.amount, currencyOf(L, t.account))}</b><small>${s.next ? (due ? 'Due ' : 'Next ') + fmtDate(s.next) : 'Ended'}</small></span>
         <span class="chev" aria-hidden="true">›</span>
       </a>
       ${due ? `<div class="sched-btns"><button data-act="skipSchedule" data-id="${s.id}">Skip</button><button class="primary" data-act="enterSchedule" data-id="${s.id}">Enter</button></div>` : ''}
@@ -680,14 +776,14 @@ function billsView() {
   if (mode === 'upcoming' && api.upcomingView) return `<header class="top"><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>${seg}${api.upcomingView()}`;
   return `<header class="top"><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>
     ${seg}
-    ${active.length ? `<p class="pad small list-hint">Each payment is listed once. Tap one to change it, or to delete it.</p><ul class="list">${active.map(item).join('')}</ul>` : `<div class="empty"><p>No scheduled payments. Add standing orders, direct debits and regular transfers here.</p><button class="primary" data-act="newSchedule">Add one</button></div>`}
+    ${active.length ? `<div class="list-hint pad-row2"><span class="small">Each payment is listed once. Tap one to change it, or to delete it.</span><button class="link" data-act="calendarExport">Add to calendar</button></div><ul class="list">${active.map(item).join('')}</ul>` : `<div class="empty"><p>No scheduled payments. Add standing orders, direct debits and regular transfers here.</p><button class="primary" data-act="newSchedule">Add one</button></div>`}
     ${ended.length ? `<details><summary>Ended (${ended.length})</summary><ul class="list">${ended.map(item).join('')}</ul></details>` : ''}`;
 }
 actions.billsMode = (el) => { sessionStorage.setItem('billsMode', el.dataset.v); render(); };
 actions.enterSchedule = (el) => {
   const s = store.ledger.schedules.find((x) => x.id === el.dataset.id);
   // Let the user check/adjust the amount before entering (bills vary).
-  const t = scheduleTxn(s, s.next);
+  const t = scheduleTxn(s, s.next, store.ledger);
   const wrap = modal('Enter scheduled payment', txnForm(t, {}));
   wireTxnForm(wrap, t, {
     onSave: (rec) => store.apply({ type: 'enterSchedule', scheduleId: s.id, dueDate: s.next, txn: rec }),
@@ -872,13 +968,13 @@ function moreView() {
       <li><a class="row" href="#" data-act="reload"><span>Reload from OneDrive</span><span>↻</span></a></li>
     </ul>
     <section class="card about">
-      <p><b>Where your data lives</b><br>Your ledger is the file <i>ledger.json</i> in OneDrive, in <i>Apps › ${esc(ctx.appFolderName)}</i>. Exports go in the same folder. The app can't see any of your other OneDrive files, and it keeps nothing on this device apart from your sign-in.</p>
+      <p><b>Where your data lives</b><br>Your ledger is the file <i>ledger.json</i> in OneDrive, in <i>Apps › ${esc(ctx.appFolderName)}</i>. Exports go in the same folder. Attachments go in its Attachments folder. The app can't see any of your other OneDrive files. To work offline, this device keeps an encrypted copy that only this app can read; signing out deletes it.</p>
       <p>OneDrive keeps version history for the file, so an earlier copy can be restored from OneDrive.com if needed.</p>
     </section>
     <ul class="list danger-zone"><li><a class="row" href="#" data-act="wipe"><span class="neg">Delete all data and start again</span><span>›</span></a></li></ul>
     ${acct ? `<p class="center small">Signed in as ${esc(acct.username || acct.name)}</p><button class="wide" data-act="signOut">Sign out</button>` : ''}`;
 }
-actions.signOut = () => ctx.auth.signOut();
+actions.signOut = () => (ctx.signOut ? ctx.signOut() : ctx.auth.signOut());
 actions.wipe = () => {
   const L = store.ledger;
   const wrap = modal('Delete all data', `<form class="form">
@@ -947,8 +1043,9 @@ actions.editCat = (el) => {
   const wrap = modal('Category', `<form class="form"><label><span>Name</span><input name="name" value="${esc(c.name)}"></label>
     <label><span>Counts in tax report as</span><select name="tax"><option value="">Nothing</option>${Object.entries(TAX_TAGS).map(([k, v]) => `<option value="${k}" ${k === tag ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <p class="hint">Interest or dividends received in accounts that aren't tax-free are totalled per tax year in Reports.</p>
-    <div class="buttons"><button type="button" class="danger" data-del>Delete</button><button class="primary">Save</button></div></form>`);
+    <div class="buttons"><button type="button" class="danger" data-del>Delete</button><button type="button" data-merge>Merge into…</button><button class="primary">Save</button></div></form>`);
   const form = $('form', wrap);
+  $('[data-merge]', form).addEventListener('click', () => { closeModal(); api.mergeCategory(c); });
   form.addEventListener('submit', (e) => { e.preventDefault(); store.apply({ type: 'upsertCategory', category: { ...c, name: form.name.value.trim() || c.name, tax: form.tax.value || null } }); closeModal(); });
   $('[data-del]', form).addEventListener('click', () => { if (confirm(`Delete “${c.name}”? Transactions using it become uncategorised.`)) { store.apply({ type: 'deleteCategory', id: c.id }); closeModal(); } });
 };
@@ -1413,12 +1510,101 @@ function searchResults() {
   let inn = 0, out = 0;
   for (const r of res) { if (r.txn.to && !q.account) continue; const v = toBase(L, r.amount, currencyOf(L, r.account)); if (v > 0) inn += v; else out -= v; }
   const limit = +sessionStorage.getItem('searchLimit') || 200;
+  lastResults = res;
+  const selecting = !!selected;
   return `<div class="res-head"><b>${res.length.toLocaleString('en-GB')} transaction${res.length === 1 ? '' : 's'}</b>
-      ${res.length ? `<span>In ${fmt(inn)} · Out ${fmt(out)}</span>` : ''}</div>
-    ${res.length ? `<ul class="list reg">${res.slice(0, limit).map((r) => resultRow(r)).join('')}</ul>
+      ${res.length ? `<span>In ${fmt(inn)} · Out ${fmt(out)}</span>` : ''}
+      ${res.length ? `<span class="res-tools">${selecting ? `<button class="link" data-act="selAll">Select all ${res.length > limit ? limit : res.length}</button> <button class="link" data-act="selDone">Done</button>` : '<button class="link" data-act="selStart">Select to change</button>'}</span>` : ''}</div>
+    ${res.length ? `<ul class="list reg">${res.slice(0, limit).map((r) => (selecting ? selectRow(r) : resultRow(r))).join('')}</ul>
       ${res.length > limit ? `<button class="wide" data-act="sMore">Show more (${res.length - limit} left)</button>` : ''}` : '<div class="empty"><p>No transactions match. Try widening the dates or clearing a filter.</p></div>'}
     ${res.length && !q.account ? '<p class="foot pad">Transfers between your own accounts are left out of the in and out totals.</p>' : ''}`;
 }
+async function viewAttachment(x) {
+  try {
+    toast('Opening…');
+    const blob = await store.storage.downloadBlob(x.path);
+    const url = URL.createObjectURL(blob);
+    if ((x.type || blob.type || '').startsWith('image/')) {
+      const w = document.createElement('div'); w.className = 'modal viewer';
+      w.innerHTML = `<div class="viewer-inner"><button class="link viewer-x">Close</button><img src="${url}" alt="${esc(x.name)}"></div>`;
+      document.body.appendChild(w);
+      w.addEventListener('click', (e) => { if (e.target === w || e.target.classList.contains('viewer-x')) { w.remove(); URL.revokeObjectURL(url); } });
+    } else { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.download = x.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  } catch (e) { alert("Couldn't open it: " + e.message); }
+}
+
+// ---- bulk changes to search results
+let selected = null, lastResults = [];
+function selectRow(r) {
+  const t = r.txn, L = store.ledger;
+  return `<li><label class="row txn sel-row"><input type="checkbox" data-act="selOne" data-id="${t.id}" ${selected.has(t.id) ? 'checked' : ''}>
+    <span class="d">${fmtDate(t.date)}</span><span class="p"><b>${esc(t.payee || (t.to ? 'Transfer' : '—'))}</b><small>${esc(accountById(L, r.account)?.name || '')} · ${esc(t.to ? 'Transfer' : t.splits?.length ? 'Split' : categoryName(L, t.category) || 'Uncategorised')}</small></span>
+    <span class="a"><b class="${r.amount < 0 ? 'neg' : 'pos'}">${fmt(r.amount, currencyOf(L, r.account))}</b></span></label></li>`;
+}
+function selBar() {
+  if (!selected) return '';
+  const n = selected.size;
+  return `<div class="sel-bar"><b>${n} selected</b><div class="sel-acts">
+    <button data-act="bulkCat" ${n ? '' : 'disabled'}>Category</button><button data-act="bulkPayee" ${n ? '' : 'disabled'}>Payee</button>
+    <button data-act="bulkReplace" ${n ? '' : 'disabled'}>Find and replace</button><button data-act="bulkClear" ${n ? '' : 'disabled'}>Cleared</button>
+    <button class="danger" data-act="bulkDelete" ${n ? '' : 'disabled'}>Delete</button></div></div>`;
+}
+const refreshSel = () => { refreshResults(); const b = $('.sel-bar'); if (b) b.outerHTML = selBar(); else document.body.insertAdjacentHTML('beforeend', selBar()); bind($('.sel-bar') || document.body); };
+actions.selStart = () => { selected = new Set(); refreshSel(); };
+actions.selDone = () => { selected = null; $('.sel-bar')?.remove(); refreshResults(); };
+actions.selOne = (el) => { el.checked ? selected.add(el.dataset.id) : selected.delete(el.dataset.id); const b = $('.sel-bar b'); if (b) b.textContent = `${selected.size} selected`; $$('.sel-bar button').forEach((x) => { x.disabled = !selected.size; }); };
+actions.selAll = () => { const limit = +sessionStorage.getItem('searchLimit') || 200; lastResults.slice(0, limit).forEach((r) => selected.add(r.txn.id)); refreshSel(); };
+const selTxns = () => store.ledger.transactions.filter((t) => selected.has(t.id));
+const bulkDone = (msg) => { selected = new Set(); toast(msg + ' · Undo is at the top'); refreshSel(); };
+actions.bulkCat = () => {
+  const txns = selTxns().filter((t) => !t.to && !t.splits?.length && !t.inv);
+  const skipped = selected.size - txns.length;
+  const wrap = modal('Change category', `<form class="form"><p class="small">${txns.length} transaction${txns.length === 1 ? '' : 's'} will change.${skipped ? ` ${skipped} transfer${skipped === 1 ? '' : 's'}, split or investment transaction${skipped === 1 ? '' : 's'} will be left as they are.` : ''}</p>
+    <label><span>New category</span><select name="category">${categoryOptions(null)}</select></label>
+    <label class="check"><input type="checkbox" name="remember" checked> Also use this category for these payees in future</label>
+    <div class="buttons"><button class="primary">Change ${txns.length}</button></div></form>`);
+  const form = $('form', wrap); onNewCategory(form.category);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = form.category.value || null;
+    const ops = [{ type: 'bulkPatch', patches: txns.map((t) => ({ id: t.id, category: c })) }];
+    if (form.remember.checked) ops.push({ type: 'payeeCategory', names: [...new Set(txns.map((t) => t.payee).filter(Boolean))], category: c });
+    store.apply(...ops);
+    closeModal(); bulkDone(`Changed ${txns.length}`);
+  });
+};
+actions.bulkPayee = () => {
+  const n = prompt(`New payee name for ${selected.size} transaction${selected.size === 1 ? '' : 's'}`);
+  if (n === null) return;
+  store.apply({ type: 'bulkPatch', patches: selTxns().map((t) => ({ id: t.id, payee: n.trim() })) });
+  bulkDone(`Renamed ${selected.size}`);
+};
+actions.bulkReplace = () => {
+  const wrap = modal('Find and replace', `<form class="form"><p class="small">In the payee and memo of the ${selected.size} selected transactions. Upper and lower case are ignored when finding.</p>
+    <label><span>Find</span><input name="find" required></label><label><span>Replace with</span><input name="rep"></label>
+    <p class="small" id="frCount"></p><div class="buttons"><button class="primary">Replace</button></div></form>`);
+  const form = $('form', wrap);
+  const re = () => new RegExp(form.find.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  form.find.addEventListener('input', () => { if (!form.find.value) return; const r = re(); $('#frCount').textContent = `${selTxns().filter((t) => r.test(t.payee || '') || (r.lastIndex = 0, r.test(t.memo || ''))).length} contain it`; });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const patches = [];
+    for (const t of selTxns()) {
+      const p = (t.payee || '').replace(re(), form.rep.value), m = (t.memo || '').replace(re(), form.rep.value);
+      if (p !== (t.payee || '') || m !== (t.memo || '')) patches.push({ id: t.id, payee: p.trim(), memo: m.trim() });
+    }
+    if (patches.length) store.apply({ type: 'bulkPatch', patches });
+    closeModal(); bulkDone(`Changed ${patches.length}`);
+  });
+};
+actions.bulkClear = () => { store.apply({ type: 'bulkPatch', patches: selTxns().map((t) => ({ id: t.id, cleared: true })) }); bulkDone(`Marked ${selected.size} cleared`); };
+actions.bulkDelete = () => {
+  const n = selected.size;
+  if (!confirm(`Delete ${n} transaction${n === 1 ? '' : 's'}? Transfers are removed from both accounts. You can undo this straight afterwards.`)) return;
+  store.apply({ type: 'bulkDelete', ids: [...selected] });
+  bulkDone(`Deleted ${n}`);
+};
+
 function resultRow(r) {
   const L = store.ledger, t = r.txn, cur = currencyOf(L, r.account);
   const other = t.to ? (r.account === t.account ? t.to : t.account) : null;

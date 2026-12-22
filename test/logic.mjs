@@ -96,3 +96,33 @@ const copy = JSON.parse(JSON.stringify(l));
 op({ type: 'wipe' }); op({ type: 'replaceAll', ledger: copy });
 assert.equal(l.transactions.length, copy.transactions.length);
 console.log('LOGIC OK');
+{
+const P2 = await import('../src/plan.js');
+const pay = P2.loanPayment(20000000, 4.5, 300);
+console.log('payment', pay);
+const am = P2.amortise(20000000, 4.5, pay, '2027-01-01');
+assert.ok(am.months === 300 || am.months === 299, am.months);
+const am2 = P2.amortise(20000000, 4.5, pay, '2027-01-01', 20000);
+assert.ok(am2.months < am.months && am2.totalInterest < am.totalInterest);
+const R = await import('../src/reports.js');
+const m = R.monthlyReport(l, { from: '2026-12-01', to: '2026-12-31', group: true });
+console.log(m.spending.map((r) => [r.name, r.total]));
+const ics = (await import('../src/ics.js')).buildICS(l);
+assert.ok(ics.text.includes('RRULE:FREQ=MONTHLY') && ics.count >= 1);
+console.log(ics.text.split('\r\n').slice(0, 14).join('\n'));
+// ops
+L.applyOp(l, { type: 'renamePayee', from: 'Shop', to: 'Tesco' });
+assert.ok(l.transactions.some((t) => t.payee === 'Tesco'));
+L.applyOp(l, { type: 'upsertCategory', category: { id: 'g2', name: 'Food: Supermarket' } });
+L.applyOp(l, { type: 'mergeCategory', from: 'g', into: 'g2' });
+assert.equal(l.transactions.find((t) => t.id === 'f1').splits[0].category, 'g2');
+L.applyOp(l, { type: 'bulkPatch', patches: [{ id: 'f1', cleared: true }] });
+L.applyOp(l, { type: 'bulkDelete', ids: ['f1'] });
+assert.ok(!l.transactions.some((t) => t.id === 'f1'));
+// loan interest schedule
+L.applyOp(l, { type: 'upsertAccount', account: { id: 'mort', name: 'Mortgage', type: 'loan', opening: -20000000, loan: { rate: 6 } } });
+L.applyOp(l, { type: 'upsertSchedule', schedule: { id: 'li', template: { account: 'mort', calc: 'loanInterest', amount: 0, payee: 'Interest' }, freq: 'monthly', anchor: 1, next: '2026-12-01', auto: true } });
+const ops2 = L.autoEnterOps(l, '2026-12-02');
+assert.equal(ops2[0].txn.amount, -100000);
+console.log('LOANS REPORTS ICS OK');
+}

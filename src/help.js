@@ -8,7 +8,7 @@ export const HELP = [
 <li><b>Accounts:</b> your net worth, every account grouped by type, and anything that needs attention, such as payments due or an account about to mature.</li>
 <li><b>Scheduled:</b> what's coming up in the next 30 to 90 days with projected balances, and all your standing orders, direct debits and regular transfers.</li>
 <li><b>Search:</b> find any transaction by words, date, category, amount or account.</li>
-<li><b>Reports:</b> five tabs. Overview (net worth, money in and out, spending by category), Investments (holdings, capital gains, pension allowance), Budgets, Planning (cash forecast, savings goals, retirement) and Tax (allowances, estimated tax and a summary for your tax return).</li>
+<li><b>Reports:</b> Overview (net worth, money in and out, spending by category), Custom (your own tables, saved, printed or sent to Excel), Investments (holdings, capital gains, pension allowance), Budgets, Planning (cash forecast, savings goals, retirement) and Tax (allowances, estimated tax and a summary for your tax return).</li>
 <li><b>More:</b> settings, categories, rules, investments and prices, importing and exporting, backups, help and starting again.</li>
 </ul>
 <p>The <b>?</b> button at the top of the main screens opens the part of this help that goes with that screen.</p>`,
@@ -18,7 +18,9 @@ export const HELP = [
 <ul>
 <li>Everything is kept in one file, <i>ledger.json</i>, in your own OneDrive, in <b>Apps › Finance</b>. Exports to Excel and Quicken are saved in the same folder.</li>
 <li>The app signs in with your Microsoft account and has permission for that one folder only. It can't see any other files in your OneDrive.</li>
-<li>Nothing is stored on GitHub, which only hosts the app's code, or on your device. The only thing your browser keeps is your Microsoft sign-in.</li>
+<li>Nothing is stored on GitHub, which only hosts the app's code.</li>
+<li><b>The copy on your device:</b> so the app opens and works without a signal, each device keeps a copy of your ledger, <b>encrypted</b>. The key that unlocks it is made on that device, can't be read out or copied, and the browser only lets this app use it. Another app, website or person with the file can't read it. Signing out deletes the copy and the key. You can turn the copy off in <b>More › This device</b>; the app then needs a connection to open.</li>
+<li>Receipts and statements you attach to transactions are saved in OneDrive, in <b>Apps › Finance › Attachments</b>, and nowhere else.</li>
 <li>Screenshots and scans of statements are read on your device too; the images are never uploaded or kept.</li>
 <li>Files you import from Excel or Quicken are read on your device. Only the transactions you choose to import are saved, into the same OneDrive file.</li>
 <li>If you use “Fill in today's rates” in Settings, the app asks a public exchange-rate service for the currencies you use. Only the currency codes are sent, never your figures.</li>
@@ -305,6 +307,64 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'custom-reports', title: 'Custom reports', html: `
+<p>Reports › <b>Custom</b> builds tables you can save, print or open in Excel.</p>
+<ul>
+<li><b>Month by month:</b> each category down the side, each month across, with totals. Turn on <b>Group</b> to roll sub-categories up into their parent.</li>
+<li><b>Compare two periods:</b> this tax year against last, or any two periods, with the difference in pounds and percent.</li>
+<li><b>By payee:</b> how much you paid to, or received from, each payee, and how many times.</li>
+<li>Choose the period (this or last tax year, this or last calendar year, the last 12 months or your own dates) and, if you like, just some accounts.</li>
+<li><b>Save</b> keeps the settings under a name; they appear as buttons at the top of the tab. To delete a saved report, tap its button twice.</li>
+<li><b>Excel (CSV)</b> downloads the table. <b>Print</b> prints it or saves it as a PDF.</li>
+</ul>`,
+  },
+  {
+    id: 'tidy', title: 'Tidying up: payees, categories and bulk changes', html: `
+<ul>
+<li><b>Change many transactions at once:</b> search for them, tap <b>Select</b>, tick the ones you want (or <b>All</b>), then choose <b>Category</b>, <b>Payee</b>, <b>Find and replace</b> in the payee and memo, <b>Mark cleared</b>, or <b>Delete</b>.</li>
+<li><b>Payees</b> (More › Payees): every payee name with how often it's used. Rename one and every transaction with that name changes. Rename it to a name that already exists and the two are merged. <b>Forget</b> removes a name from the suggestions without changing any transactions.</li>
+<li><b>Merging categories:</b> in More › Categories, tap a category and choose <b>Merge into…</b>. Its transactions, budgets and rules move to the other category and it is removed.</li>
+<li><b>Undo:</b> after any change a dark <b>Undo</b> button appears for a few seconds. The app remembers your last 10 changes made on this device in this session. Undo also works after a bulk change or a merge. It doesn't reach back into changes made on another device.</li>
+</ul>`,
+  },
+  {
+    id: 'calendar', title: 'Reminders in your calendar', html: `
+<ul>
+<li>In <b>Scheduled</b>, tap <b>Add to calendar</b>. The app makes a calendar file of all your scheduled payments, with how often each repeats, and a reminder at 9am the day before.</li>
+<li>On iPhone or iPad, open the file and choose <b>Add All</b>. On Windows it opens in Outlook or the Calendar app. A copy is also saved in OneDrive, in Apps › Finance, as <i>Scheduled payments.ics</i>.</li>
+<li>The calendar gets a copy, so it doesn't change when you change a schedule here. If you change your schedules, delete the old events and add the file again.</li>
+<li>Events show the payee and amount. Your calendar is stored by Apple, Microsoft or Google, so leave this out if you don't want amounts there.</li>
+</ul>`,
+  },
+  {
+    id: 'loans', title: 'Loans and mortgages', html: `
+<ul>
+<li>Set the account's type to <b>Loan</b> and enter what you owe as a negative opening balance.</li>
+<li>Open the account and tap <b>Add loan details</b>: the interest rate, and either the monthly payment or how many months are left (the app works out the payment).</li>
+<li>The account then shows when the loan will be paid off, how much interest is still to come, and how the next payment splits between interest and the balance. <b>Year by year</b> shows the full table.</li>
+<li><b>Overpay each month</b> shows how much sooner you'd finish and the interest you'd save.</li>
+<li><b>Set up monthly interest and payments</b> adds two scheduled items: the month's interest, worked out from the balance on the day, and your payment as a transfer from your current account. Interest goes to the category Mortgage interest or Loan interest.</li>
+<li>The figures assume a fixed rate and monthly interest. Your lender's statement may differ by a few pence; reconcile against it and adjust if needed. Check for early repayment charges before you overpay.</li>
+</ul>`,
+  },
+  {
+    id: 'attachments', title: 'Receipts and statements', html: `
+<ul>
+<li>In any transaction, tap <b>Attach a photo or file</b>. On iPhone or iPad you can take a photo of a receipt there and then. PDFs work too, up to 25 MB.</li>
+<li>Files are saved in your OneDrive, in Apps › Finance › Attachments, in a folder for that transaction. Remember to tap <b>Save</b> on the transaction.</li>
+<li>Transactions with attachments show a paperclip in the register. Tap the file's name to view it; × deletes it from OneDrive.</li>
+</ul>`,
+  },
+  {
+    id: 'keyboard', title: 'Fast entry on Windows', html: `
+<ul>
+<li>On a wide screen, every register has an entry row at the top: date, payee, category, paid out, paid in and memo. Press <b>Tab</b> to move along and <b>Enter</b> to add it. The cursor goes back to the payee, ready for the next one, and the date is kept.</li>
+<li>Type a payee you've used before and the category and last amount fill in.</li>
+<li>To enter a transfer, pick the other account under <b>Transfer</b> in the category list.</li>
+<li>Shortcuts: <b>N</b> new transaction, <b>/</b> search, <b>Esc</b> close a window, <b>Ctrl+Enter</b> save the open form.</li>
+</ul>`,
+  },
+  {
     id: 'categories', title: 'Categories', html: `
 <ul>
 <li><b>More › Categories</b> lists every category with the number of transactions using it.</li>
@@ -358,7 +418,8 @@ export const HELP = [
 <li>Every change is saved straight to OneDrive. A small “Saving…” label appears at the top while it saves.</li>
 <li>When you return to the app on another device, it fetches the latest copy. <b>More › Reload from OneDrive</b> does the same on demand.</li>
 <li>If two devices save at the same moment, the app takes the other device's copy and re-applies your change on top, so neither is lost.</li>
-<li>If a save fails, for example with no signal, a red label says so with a <b>Retry</b> button. Your change is kept until it saves.</li>
+<li><b>No signal?</b> Keep going. The label at the top says <b>Offline</b> and how many changes are waiting. They're kept in the encrypted copy on the device and saved to OneDrive as soon as you're back online, even if you close the app in between. If you changed something on another device in the meantime, both sets of changes are kept.</li>
+<li>Without a signal the app opens from the copy on the device. Bank prices, exchange rates and attachments need a connection.</li>
 </ul>`,
   },
   {

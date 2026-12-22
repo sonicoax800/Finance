@@ -95,6 +95,13 @@ GraphStorage.prototype.download = async function (path) {
   return c.text();
 };
 
+GraphStorage.prototype.downloadBlob = async function (path) {
+  const r = await this.req(`${GRAPH}:/${path.split('/').map(encodeURIComponent).join('/')}`);
+  if (!r.ok) throw new Error(`Couldn't open ${path} (${r.status})`);
+  const meta = await r.json();
+  const c = await fetch(meta['@microsoft.graph.downloadUrl']);
+  return c.blob();
+};
 GraphStorage.prototype.remove = async function (path) {
   const r = await this.req(`${GRAPH}:/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
   if (!r.ok && r.status !== 404) throw new Error(`Couldn't delete ${path} (${r.status})`);
@@ -114,34 +121,76 @@ export class MemoryStorage {
   }
   async download(path) { return this.files[path] ? this.files[path].text() : ''; }
   async remove(path) { delete this.files[path]; }
+  async downloadBlob(path) { return this.files[path]; }
 }
 
 // Holds the current ledger plus local edits not yet saved. On a conflict it reloads
 // the OneDrive copy, replays the pending edits on top, and tries again.
+const isNetworkError = (e) => e instanceof TypeError || /network|failed to fetch|load failed|offline/i.test(e?.message || '') || (typeof navigator !== 'undefined' && navigator.onLine === false);
+
 export class Store {
-  constructor(storage) {
-    this.storage = storage; this.ledger = null; this.etag = null;
+  constructor(storage, cache = null) {
+    this.storage = storage; this.cache = cache; this.ledger = null; this.etag = null;
     this.pending = []; this.saving = null; this.listeners = new Set(); this.status = 'idle'; this.error = null;
+    this.undoStack = []; this.lastChange = 0; this.offline = false;
+    if (typeof window !== 'undefined') window.addEventListener('online', () => { if (this.pending.length) this.save(); });
   }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit() { for (const fn of this.listeners) fn(this); }
+  persist() { this.cache?.save({ ledger: this.ledger, etag: this.etag, pending: this.pending }); }
 
+  // Load from OneDrive. Edits made offline on this device last time are replayed on top.
   async load() {
     const { ledger, etag } = await this.storage.load();
     this.ledger = normalize(ledger || emptyLedger());
     this.etag = etag;
     this.isNew = !ledger;
+    this.offline = false;
+    const local = await this.cache?.load();
+    if (local?.pending?.length) {
+      for (const op of local.pending) applyOp(this.ledger, op);
+      this.pending = local.pending;
+      this.save();
+    }
+    this.persist();
     this.emit();
   }
 
-  apply(...ops) {
-    for (const op of ops) { applyOp(this.ledger, op); this.pending.push(op); }
+  // Open the encrypted copy on this device (no connection).
+  async loadOffline() {
+    const local = await this.cache?.load();
+    if (!local?.ledger) return false;
+    this.ledger = normalize(local.ledger); this.etag = local.etag; this.pending = local.pending || [];
+    this.offline = true; this.status = this.pending.length ? 'offline' : 'idle'; this.savedAt = local.savedAt;
     this.emit();
+    return true;
+  }
+
+  apply(...ops) {
+    const undoable = !ops.every((o) => o.noUndo);
+    if (undoable) {
+      this.undoStack.push(JSON.stringify(this.ledger));
+      if (this.undoStack.length > 10) this.undoStack.shift();
+      this.lastChange = Date.now();
+    }
+    for (const op of ops) { const { noUndo, ...o } = op; applyOp(this.ledger, o); this.pending.push(o); }
+    this.persist();
+    this.emit();
+    return this.save();
+  }
+  canUndo() { return this.undoStack.length > 0; }
+  undo() {
+    const prev = this.undoStack.pop();
+    if (!prev) return;
+    this.lastChange = 0;
+    const op = { type: 'replaceAll', ledger: JSON.parse(prev) };
+    applyOp(this.ledger, op); this.pending.push(op);
+    this.persist(); this.emit();
     return this.save();
   }
 
   save() {
-    if (this.saving) return this.saving.then(() => (this.pending.length ? this.save() : undefined));
+    if (this.saving) return this.saving.then(() => (this.pending.length && this.status !== 'offline' ? this.save() : undefined));
     this.saving = (async () => {
       try {
         while (this.pending.length) {
@@ -157,7 +206,7 @@ export class Store {
               if (!(e instanceof ConflictError)) throw e;
               // Someone else saved first: take their copy and replay our edits on it.
               const { ledger, etag } = await this.storage.load();
-              const merged = ledger || emptyLedger();
+              const merged = normalize(ledger || emptyLedger());
               for (const op of this.pending) applyOp(merged, op);
               this.ledger = merged; this.etag = etag;
               this.emit();
@@ -165,11 +214,13 @@ export class Store {
           }
           if (!ok) throw new Error('Kept clashing with another device. Reload and try again.');
         }
-        this.status = 'saved'; this.error = null;
+        this.status = 'saved'; this.error = null; this.offline = false;
       } catch (e) {
-        this.status = 'error'; this.error = e.message || String(e);
+        if (isNetworkError(e)) { this.status = 'offline'; this.error = null; this.offline = true; }
+        else { this.status = 'error'; this.error = e.message || String(e); }
       } finally {
         this.saving = null;
+        this.persist();
         this.emit();
       }
     })();
@@ -177,8 +228,9 @@ export class Store {
   }
 
   async refresh() {
-    if (this.pending.length || this.saving) return;
+    if (this.pending.length || this.saving) { if (this.pending.length && this.status === 'offline') this.save(); return; }
     const { ledger, etag } = await this.storage.load();
-    if (etag !== this.etag) { this.ledger = normalize(ledger || emptyLedger()); this.etag = etag; this.emit(); }
+    this.offline = false;
+    if (etag !== this.etag) { this.ledger = normalize(ledger || emptyLedger()); this.etag = etag; this.persist(); this.emit(); }
   }
 }

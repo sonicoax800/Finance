@@ -4,6 +4,10 @@ import { startUI } from './ui.js';
 import { demoLedger } from './demo.js';
 import { BRAND, seal } from './brand.js';
 import { lockGate } from './ui-safety.js';
+import { createLocalCache, clearLocalCache } from './localcache.js';
+
+// Keeps the app itself (not your data) available offline.
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 const cfg = window.FINANCE_CONFIG || {};
 const app = document.getElementById('app');
@@ -49,25 +53,41 @@ async function main() {
     return;
   }
   welcome('<p class="msg loading">Opening your accounts…</p>');
-  const auth = await createAuth(cfg);
-  if (!auth.account()) {
+  let auth;
+  try { auth = await createAuth(cfg); } catch (e) { auth = null; }
+  const account = auth?.account();
+  const owner = account?.homeAccountId || localStorage.getItem('mfs-owner');
+  const keepCopy = localStorage.getItem('mfs-offline') !== 'off';
+  const cache = keepCopy && owner ? createLocalCache(owner) : null;
+  if (account) localStorage.setItem('mfs-owner', account.homeAccountId);
+  const signOut = async () => { await clearLocalCache(); localStorage.removeItem('mfs-owner'); auth?.signOut(); };
+  if (!account && cache && !navigator.onLine) {
+    // Offline and the sign-in can't be checked: open the copy on this device
+    const store = new Store(new GraphStorage(() => auth.getToken()), cache);
+    if (await store.loadOffline()) { done(); await lockGate({ onForgot: signOut }); startUI(store, { auth, appFolderName: cfg.appName || 'Finance', signOut }); return; }
+  }
+  if (!auth) { welcome(`<p class="msg">Couldn't reach Microsoft to sign in. Check your connection.</p>${retry()}`); bindRetry(); return; }
+  if (!account) {
     welcome(`<button class="primary big-btn" id="signin">Sign in with Microsoft</button>
       <p class="fine">You'll sign in on Microsoft's own page. The app can only reach its own folder in your OneDrive.</p>
       <a class="demo-link" href="?demo">Look around with sample data</a>`, { full: true });
     document.getElementById('signin').addEventListener('click', () => auth.signIn());
     return;
   }
-  const store = new Store(new GraphStorage(() => auth.getToken()));
+  const store = new Store(new GraphStorage(() => auth.getToken()), cache);
   try {
     await store.load();
   } catch (e) {
-    welcome(`<p class="msg">Couldn't open your ledger: ${esc(e.message)}</p>${retry()}`);
-    bindRetry();
-    return;
+    // No connection (or OneDrive unreachable): use the encrypted copy on this device if there is one
+    if (!(await store.loadOffline())) {
+      welcome(`<p class="msg">Couldn't open your ledger: ${esc(e.message)}</p>${retry()}`);
+      bindRetry();
+      return;
+    }
   }
   done();
-  await lockGate({ onForgot: () => auth.signOut() });
-  startUI(store, { auth, appFolderName: cfg.appName || 'Finance' });
+  await lockGate({ onForgot: signOut });
+  startUI(store, { auth, appFolderName: cfg.appName || 'Finance', signOut });
 }
 
 main().catch((e) => { welcome(`<p class="msg">Something went wrong: ${esc(e.message || e)}</p>${retry('Reload')}`); bindRetry(); });

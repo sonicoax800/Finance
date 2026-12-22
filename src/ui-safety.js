@@ -57,18 +57,19 @@ export function installSafety(api) {
     if (document.visibilityState === 'hidden') hiddenAt = Date.now();
     else if (hiddenAt && lockEnabled()) {
       const mins = +(lockSettings().after ?? 5);
-      if (Date.now() - hiddenAt >= mins * 60000) lockGate({ onForgot: () => api.ctx.auth?.signOut() });
+      if (Date.now() - hiddenAt >= mins * 60000) lockGate({ onForgot: () => (api.ctx.signOut ? api.ctx.signOut() : api.ctx.auth?.signOut()) });
     }
   });
 
   // ---------------- security settings (this device)
   api.settingsSections.push(() => {
     const s = lockSettings();
-    return `<section class="card"><h2>Lock (this device)</h2>
-      <p class="foot">Ask for Face ID, Touch ID or Windows Hello, or a PIN, when the app opens and after it's been in the background. This is set separately on each device and stored only on it.</p>
+    return `<section class="card"><h2>This device</h2>
+      <p class="foot">The lock asks for Face ID, Touch ID or Windows Hello, or a PIN, when the app opens and after it's been in the background. These settings are separate on each device.</p>
       <div class="lock-opts">
         <div class="lo-row"><span><b>Face ID / Touch ID / Windows Hello</b><small>${s.credId ? 'On' : 'Off'}</small></span>${s.credId ? '<button data-act="bioOff">Turn off</button>' : '<button data-act="bioOn">Turn on</button>'}</div>
         <div class="lo-row"><span><b>PIN</b><small>${s.pinHash ? 'Set' : 'Not set'}</small></span><span>${s.pinHash ? '<button data-act="pinOff">Remove</button> ' : ''}<button data-act="pinSet">${s.pinHash ? 'Change' : 'Set a PIN'}</button></span></div>
+        <div class="lo-row"><span><b>Copy for working offline</b><small>${localStorage.getItem('mfs-offline') === 'off' ? 'Off' : 'On: encrypted, readable only by this app on this device'}</small></span>${localStorage.getItem('mfs-offline') === 'off' ? '<button data-act="offlineOn">Turn on</button>' : '<button data-act="offlineOff">Turn off</button>'}</div>
         ${lockEnabled() ? `<label class="lo-row"><span><b>Lock after</b></span><select data-act="lockAfter">${[[0, 'Immediately'], [1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour']].map(([v, t]) => `<option value="${v}" ${+(s.after ?? 5) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
       </div></section>`;
   });
@@ -76,6 +77,13 @@ export function installSafety(api) {
     if (!(await biometricAvailable())) { alert('This device or browser doesn\'t offer Face ID, Touch ID or Windows Hello to web apps. Set a PIN instead.'); return; }
     try { await enrolBiometric(BRAND.name); api.toast('Lock turned on'); api.render(); } catch (e) { alert('That didn\'t work: ' + (e.message || e)); }
   };
+  actions.offlineOff = async () => {
+    if (!confirm('Turn off the offline copy? The encrypted copy is deleted from this device, and the app will need a connection to open.')) return;
+    localStorage.setItem('mfs-offline', 'off');
+    const { clearLocalCache } = await import('./localcache.js');
+    await clearLocalCache(); api.store.cache = null; api.render();
+  };
+  actions.offlineOn = () => { localStorage.removeItem('mfs-offline'); api.toast('Turned on. It takes effect the next time the app opens.'); api.render(); };
   actions.bioOff = () => { const s = lockSettings(); delete s.credId; saveLock(s); api.render(); };
   actions.pinOff = () => { const s = lockSettings(); delete s.pinHash; delete s.pinSalt; delete s.pinLen; saveLock(s); api.render(); };
   actions.pinSet = async () => {
@@ -97,7 +105,7 @@ export function installSafety(api) {
     const l = L();
     if (l.settings?.lastBackup === monthKey() || !l.accounts.length) return;
     await api.store.storage.upload(`Backups/ledger-${monthKey()}.json`, new Blob([JSON.stringify(l)], { type: 'application/json' }));
-    api.store.apply({ type: 'setSettings', settings: { lastBackup: monthKey() } });
+    api.store.apply({ type: 'setSettings', settings: { lastBackup: monthKey() }, noUndo: true });
   });
   let backupList = null;
   views.backups = () => {

@@ -15,7 +15,7 @@ export function expandSchedules(L, from, to) {
     if (!s.next || s.done) continue;
     let d = s.next, guard = 0, left = s.remaining ?? Infinity;
     while (d && d <= to && guard++ < 600 && left-- > 0) {
-      if (!s.end || d <= s.end) { if (d >= from) out.push({ date: d, schedule: s, txn: scheduleTxn(s, d) }); }
+      if (!s.end || d <= s.end) { if (d >= from) out.push({ date: d, schedule: s, txn: scheduleTxn(s, d, L) }); }
       else break;
       d = addFrequency(d, s.freq, s.anchor);
     }
@@ -163,4 +163,31 @@ export function retirementPlan(L, cfg, today) {
     age, potNow: pot0, atRetire: Math.round(atRetire), lump, income, statePension: sp,
     totalFrom: (cfg.spa <= cfg.retireAge) ? income + sp : income, totalAfterSpa: income + sp, runOut, series,
   };
+}
+
+// ---------- loans and mortgages ----------
+// Monthly repayment that clears `principal` (pence) over `months` at `ratePct` a year.
+export function loanPayment(principal, ratePct, months) {
+  const r = ratePct / 1200;
+  if (!months) return 0;
+  return r ? Math.ceil((principal * r) / (1 - Math.pow(1 + r, -months))) : Math.ceil(principal / months);
+}
+// Month-by-month schedule from today's balance owed (positive pence).
+export function amortise(owed, ratePct, payment, startISO, extra = 0) {
+  const r = ratePct / 1200;
+  const rows = [];
+  let bal = owed, totalInterest = 0, d = startISO;
+  for (let i = 0; i < 600 && bal > 0; i++) {
+    const interest = Math.round(bal * r);
+    let pay = payment + extra;
+    if (pay <= interest) return { rows, never: true, totalInterest: null, payoff: null, months: null };
+    if (pay > bal + interest) pay = bal + interest;
+    bal = bal + interest - pay;
+    totalInterest += interest;
+    rows.push({ date: d, payment: pay, interest, principal: pay - interest, balance: bal });
+    const [y, m, dd] = d.split('-').map(Number);
+    const nd = new Date(Date.UTC(y, m, Math.min(dd, new Date(Date.UTC(y, m + 1, 0)).getUTCDate())));
+    d = nd.toISOString().slice(0, 10);
+  }
+  return { rows, totalInterest, payoff: rows.length ? rows[rows.length - 1].date : startISO, months: rows.length, never: false };
 }

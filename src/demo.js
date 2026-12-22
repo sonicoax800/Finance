@@ -12,6 +12,7 @@ export function demoLedger() {
   acct({ id: 'gia', name: 'General investment', type: 'investment', opening: 800000, institution: 'Hargreaves Lansdown', reference: 'HL-448812' });
   acct({ id: 'eur', name: 'Euro account', type: 'current', opening: 250000, institution: 'Wise', currency: 'EUR' });
   acct({ id: 'cc', name: 'Credit card', type: 'credit', opening: -42000, institution: 'American Express', accountNumber: '3782822463100051' });
+  acct({ id: 'mtg', name: 'Mortgage', type: 'loan', opening: -18500000, institution: 'Nationwide', loan: { rate: 4.29, payment: 105000, day: 1 } });
   applyOp(L, { type: 'setSettings', settings: { rates: { EUR: 0.84 }, ratesDate: todayISO() } });
   const cats = ['Groceries', 'Bills: Energy', 'Bills: Council tax', 'Bills: Broadband', 'Eating out', 'Fuel', 'Holidays', 'Home', 'Salary', 'Interest', 'Dividends'];
   cats.forEach((name, i) => applyOp(L, { type: 'upsertCategory', category: { id: 'c' + i, name } }));
