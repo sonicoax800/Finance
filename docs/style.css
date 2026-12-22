@@ -550,3 +550,7 @@ body:has(.sel-bar) .undo-chip { bottom: calc(190px + var(--safe-b)); }
 .dup-list li { padding: 10px 0; border-top: 1px solid var(--line-2); }
 .dup-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .dup-btns button { font-size: 13px; padding: 7px 10px; }
+.nav-back-row { position: relative; z-index: 1; padding: 10px 2px 0; }
+.nav-back-row .back, .brandbar + .nav-back-row .back { color: #f6f1e4; display: inline-block; padding: 4px 8px 4px 0; }
+.nav-back-row + header.top { padding-top: 0; }
+.back { display: inline-block; min-height: 32px; line-height: 32px; padding-right: 8px; }

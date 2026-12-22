@@ -53,7 +53,14 @@ export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
   for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans]) install(api);
   store.on(() => render());
-  window.addEventListener('hashchange', () => { closeModal(); render(); if (!location.hash.startsWith('#/help/')) window.scrollTo(0, 0); });
+  navStart();
+  window.addEventListener('hashchange', () => {
+    const back = navTrack();
+    closeModal(); render();
+    const y = back ? navScroll.get(location.hash) : null;
+    if (y != null) window.scrollTo(0, y); else if (!location.hash.startsWith('#/help/')) window.scrollTo(0, 0);
+  });
+  document.addEventListener('click', (e) => { if (e.target.closest?.('nav.tabs a')) navFromTab = true; }, true);
   let rw = window.innerWidth;
   window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - rw) > 20) { rw = window.innerWidth; mountCharts(); } });
   document.addEventListener('visibilitychange', async () => {
@@ -111,6 +118,7 @@ function render() {
     </nav>
     ${statusPill()}`;
   if (keepScroll) window.scrollTo(0, scroll);
+  navDecorate(app);
   bind(app);
   mountCharts();
   const nq = $('form.quick');
@@ -131,6 +139,54 @@ const ICONS = {
   more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+// ---- Back: every screen you drill into gets a back button to where you came from.
+// The trail is kept for this session; the tab bar starts a fresh one.
+const NAV_KEY = 'mfs-nav';
+const navScroll = new Map();
+let navFromTab = false;
+const navGet = () => { try { return JSON.parse(sessionStorage.getItem(NAV_KEY)) || []; } catch { return []; } };
+const navSet = (n) => sessionStorage.setItem(NAV_KEY, JSON.stringify(n.slice(-30)));
+const norm = (h) => (h && h !== '#' ? h : '#/');
+const viewOf = (h) => norm(h).replace(/^#\/?/, '').split('/')[0];
+// Switching tabs inside a screen (Reports tabs) replaces the step rather than adding one
+const sameScreen = (a, b) => viewOf(a) === viewOf(b) && ['reports', 'bills'].includes(viewOf(a));
+function navStart() { const n = navGet(); const h = norm(location.hash); if (n[n.length - 1] !== h) navSet([h]); }
+function navTrack() {
+  const h = norm(location.hash); let n = navGet(); let back = false;
+  navScroll.set(n[n.length - 1], window.scrollY);
+  if (navFromTab) n = [h];
+  else if (n.length >= 2 && n[n.length - 2] === h) { n.pop(); back = true; }
+  else if (n[n.length - 1] === h) { /* same place */ }
+  else if (n.length && sameScreen(n[n.length - 1], h)) n[n.length - 1] = h;
+  else n.push(h);
+  navFromTab = false; navSet(n);
+  return back;
+}
+function navLabel(h) {
+  const L = store.ledger;
+  const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
+  const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
+    import: 'Import', qif: 'Quicken import', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile' };
+  if (v === 'acct') return accountById(L, a)?.name || 'Account';
+  if (v === 'cat') return a || 'Category';
+  if (v === 'security') return L.securities.find((x) => x.id === a)?.name || 'Investment';
+  if (v === 'archive') return 'Archive';
+  if (v === 'help' && a) return 'Help';
+  return names[v] ?? (v ? v[0].toUpperCase() + v.slice(1) : 'Accounts');
+}
+// Point the screen's back button at the previous screen, or add one if the screen has none.
+function navDecorate(app) {
+  const n = navGet(); if (n.length < 2) return;
+  const prev = n[n.length - 2], label = esc(navLabel(prev));
+  const main = $('main', app); if (!main) return;
+  const backLink = $('a.back', main);
+  if (backLink) { backLink.href = prev; backLink.textContent = '‹ ' + navLabel(prev); return; }
+  const head = $('header', main);
+  const html = `<a href="${esc(prev)}" class="back nav-back">‹ ${label}</a>`;
+  if (head) head.insertAdjacentHTML('beforebegin', `<div class="nav-back-row">${html}</div>`);
+  else main.insertAdjacentHTML('afterbegin', `<div class="nav-back-row">${html}</div>`);
+}
+
 function tab(r, label, ic, on) { return `<a href="#/${r}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`; }
 
 // Charts are drawn after the HTML is in place, from data stashed by the view.
