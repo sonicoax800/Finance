@@ -16,49 +16,72 @@ export function installRetire(api) {
   const whole = (p, cur) => fmt(Math.round((p || 0) / 100) * 100, cur).replace(/\.00$/, '');
   const dobOf = () => L().settings?.dob || null;
   const R = {};
+  const openSrc = () => { try { return new Set(JSON.parse(sessionStorage.getItem('srcOpen') || '[]')); } catch { return new Set(); } };
+  document.addEventListener('toggle', (e) => {
+    const d = e.target; if (!d.matches?.('details.src[data-src]')) return;
+    const set = openSrc(); if (d.open) set.add(d.dataset.src); else set.delete(d.dataset.src);
+    sessionStorage.setItem('srcOpen', JSON.stringify([...set]));
+  }, true);
 
   // ---------------- overview cards
   R.stateCta = (s) => (s.states.length ? '' : `<section class="card slim cta"><p><b>Add your State Pension</b> so it's part of your retirement income. Get your forecast from gov.uk/check-state-pension.</p><button data-act="stateNew">Add State Pension</button></section>`);
 
   R.incomeCard = (s) => {
     const l = L(), today = todayISO(), dob = dobOf();
-    if (!dob) return `<section class="card"><h2>Retirement income</h2><p class="small">Enter your date of birth in the box above to see what your pensions could pay each year.</p></section>`;
+    if (!dob) return '';
     const P = incomePlan(l, today, dob);
     const p = P.plan;
-    const opts = `<div class="plan-opts">
-      <label><span>Retire at age</span><input inputmode="numeric" data-on="change" data-act="planSet" data-f="retireAge" value="${p.retireAge}"></label>
-      <label><span>Growth %</span><input inputmode="decimal" data-on="change" data-act="planSet" data-f="growth" value="${p.growth}"></label>
-      <label><span>Inflation %</span><input inputmode="decimal" data-on="change" data-act="planSet" data-f="inflation" value="${p.inflation}"></label>
-      <label><span>Until age</span><input inputmode="numeric" data-on="change" data-act="planSet" data-f="untilAge" value="${p.untilAge}"></label></div>
-      <div class="seg small center-seg"><button class="${p.tfc === 'upfront' ? 'on' : ''}" data-act="planTfc" data-v="upfront">Tax-free cash at the start</button><button class="${p.tfc === 'each' ? 'on' : ''}" data-act="planTfc" data-v="each">A quarter tax-free each time</button></div>`;
-    if (!P.rows.length) return `<section class="card"><h2>Retirement income</h2>${opts}<p class="small">Add pensions to see your income.</p></section>`;
-    const series = [{ name: 'State Pension', color: INCOME_COLORS[0] }, { name: 'Final salary', color: INCOME_COLORS[1] }, { name: 'From pots (taxed)', color: INCOME_COLORS[2] }, { name: 'From pots (tax-free)', color: INCOME_COLORS[3] }];
-    const rows = P.rows.map((r) => ({ label: String(r.age), tip: `Age ${r.age} (from ${fmtDate(r.from)})`, parts: [r.state, r.db, r.pots, r.taxFree] }));
+    const assumptions = `<button class="assume" data-act="planEdit"><span>Retire at ${p.retireAge} · ${p.growth}% growth · ${p.inflation}% inflation · to age ${p.untilAge} · tax-free cash ${p.tfc === 'upfront' ? 'at the start' : 'with each payment'}</span><b>Change</b></button>`;
+    if (!P.rows.length) return `<section class="card"><div class="report-head"><h2>Retirement income</h2></div>${assumptions}<p class="small">Add pensions to see your income.</p></section>`;
+    const series = [{ name: 'State Pension', color: INCOME_COLORS[0] }, { name: 'Final salary', color: INCOME_COLORS[1] }, { name: 'Pots, taxed', color: INCOME_COLORS[2] }, { name: 'Pots, tax-free', color: INCOME_COLORS[3] }];
+    const rows = P.rows.map((r) => ({ label: String(r.age), tip: `Age ${r.age}`, parts: [r.state, r.db, r.pots, r.taxFree] }));
     const used = series.filter((_, k) => P.rows.some((r) => [r.state, r.db, r.pots, r.taxFree][k] > 0));
     const f = P.rows[0];
-    const peak = P.rows.reduce((m, r) => (r.gross > m.gross ? r : m), f);
-    const stateStart = P.rows.find((r) => r.state > 0);
-    return `<section class="card"><h2>Retirement income</h2>
-      <p class="small">What your pensions could pay each year, in today's money. Pots without their own date are taken at ${p.retireAge}.</p>
-      ${opts}
-      <div class="income-sum">
-        <div><span>From age ${f.age}</span><b>${whole(f.gross)}</b><small>a year before tax · ${whole(f.net)} after</small></div>
-        ${stateStart && stateStart !== f ? `<div><span>From age ${stateStart.age}, with State Pension</span><b>${whole(stateStart.gross)}</b><small>a year · ${whole(stateStart.net)} after tax</small></div>` : peak !== f ? `<div><span>Most, at ${peak.age}</span><b>${whole(peak.gross)}</b><small>a year before tax</small></div>` : ''}
-      </div>
-      ${api.chart((h) => stackedBars(h, rows, series, { line: { name: 'After tax', color: 'var(--ink)', values: P.rows.map((r) => r.net) } }))}
-      <ul class="pot-key">${used.map((x) => `<li><i style="background:${x.color}"></i><span>${x.name}</span></li>`).join('')}<li><i class="dash"></i><span>After tax</span></li></ul>
-      <h3 class="sub-h">Where the money comes from</h3>
-      <ul class="sources">
-        ${P.pots.map((x) => `<li><div class="src-head"><b>${esc(x.a.name)}</b><label class="src-date"><span>Take from</span><input type="date" data-on="change" data-act="potTake" data-id="${x.a.id}" value="${x.from}"></label></div>
-          <p>Worth ${whole(x.p.now)} now${x.p.monthly ? `, with ${whole(x.p.monthly)} a month going in` : ', with nothing more going in'}. Growing at ${(x.r * 100).toFixed(1)}% a year after charges and inflation, it could be about <b>${whole(x.atStart)}</b> by ${fmtDate(x.from)} (age ${ageOn(dob, x.from)}).</p>
-          <p>${x.lump ? `Take ${whole(x.lump)} tax-free, then the other ${whole(x.rest)} ` : `The ${whole(x.atStart)} `}pays <b>${whole(x.perYear)} a year</b> for ${x.years} years to age ${p.untilAge}, using up the pot. That's ${whole(x.total)} in all: the pot plus the growth it keeps earning while it's being spent.</p></li>`).join('')}
-        ${P.finals.filter((x) => x.amount).map((x) => `<li><div class="src-head"><b>${esc(x.a.name)}</b><span class="src-tag">Final salary</span></div><p><b>${whole(x.amount)} a year</b> for life from ${x.from ? fmtDate(x.from) : 'its normal date'}${x.factor && Math.abs(x.factor - 1) > 0.001 ? ` (${x.factor < 1 ? 'cut' : 'increased'} for taking it ${x.factor < 1 ? 'early' : 'late'})` : ''}${x.lump ? `, plus a ${whole(x.lump)} lump sum` : ''}. Paid by the scheme, so it doesn't run out. Change the age in its Edit.</p></li>`).join('')}
-        ${P.states.map((x) => `<li><div class="src-head"><b>State Pension</b></div><p><b>${whole(x.amount)} a year</b> for life from ${x.from ? fmtDate(x.from) : 'State Pension age'}${!x.amount ? ' (add your forecast)' : ''}.</p></li>`).join('')}
-      </ul>
-      <details><summary>Year by year</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>State</th><th>Final salary</th><th>Pots</th><th>Tax</th><th>After tax</th></tr></thead><tbody>
+    const steps = [f];
+    for (const r of P.rows) if (Math.abs(r.gross - steps[steps.length - 1].gross) > 5000) steps.push(r);
+    const sources = [
+      ...P.pots.map((x) => ({ from: x.from, html: `<details class="src" data-src="${x.a.id}" ${openSrc().has(x.a.id) ? 'open' : ''}><summary><span class="src-name"><b>${esc(x.a.name)}</b><small>from ${fmtDate(x.from)} (age ${ageOn(dob, x.from)})</small></span><span class="src-amt">${whole(x.perYear)}<small>a year to ${p.untilAge}</small></span></summary>
+        <div class="src-body">
+          <p>Worth ${whole(x.p.now)} now${x.p.monthly ? `, ${whole(x.p.monthly)} a month going in` : ', nothing more going in'}. At ${(x.r * 100).toFixed(1)}% a year after charges and inflation, about <b>${whole(x.atStart)}</b> by then.</p>
+          <p>${x.lump ? `${whole(x.lump)} tax-free at the start; the other ${whole(x.rest)}` : `The ${whole(x.atStart)}`} pays ${whole(x.perYear)} a year for ${x.years} years, using up the pot (${whole(x.total)} in all, as the rest keeps growing).</p>
+          <div class="src-ctl"><label><span>Take from</span><input type="date" data-on="change" data-act="potTake" data-id="${x.a.id}" value="${x.from}"></label>
+          <label class="check"><input type="checkbox" data-on="change" data-act="potTfc" data-id="${x.a.id}" ${x.tfcOn ? 'checked' : ''}> Take tax-free cash</label></div></div></details>` })),
+      ...P.finals.filter((x) => x.amount).map((x) => ({ from: x.from || '9999', html: `<details class="src" data-src="${x.a.id}" ${openSrc().has(x.a.id) ? 'open' : ''}><summary><span class="src-name"><b>${esc(x.a.name)}</b><small>from ${x.from ? fmtDate(x.from) : 'normal date'}</small></span><span class="src-amt">${whole(x.amount)}<small>a year for life</small></span></summary>
+        <div class="src-body"><p>Paid by the scheme for life${x.factor && Math.abs(x.factor - 1) > 0.001 ? `, ${x.factor < 1 ? 'cut' : 'increased'} for taking it ${x.factor < 1 ? 'early' : 'late'}` : ''}${x.lump ? `, with a ${whole(x.lump)} lump sum` : ''}. To take it at another age, change it in the scheme's Edit.</p></div></details>` })),
+      ...P.states.map((x) => ({ from: x.from || '9999', html: `<details class="src" data-src="${x.a.id}" ${openSrc().has(x.a.id) ? 'open' : ''}><summary><span class="src-name"><b>State Pension</b><small>from ${x.from ? fmtDate(x.from) : 'State Pension age'}</small></span><span class="src-amt">${whole(x.amount)}<small>a year for life</small></span></summary>
+        <div class="src-body"><p>${x.amount ? 'From your latest forecast.' : 'Add your forecast from gov.uk/check-state-pension.'} Rises each April.</p></div></details>` })),
+    ].sort((a, b) => a.from.localeCompare(b.from));
+    return `<section class="card"><div class="report-head"><h2>Retirement income</h2></div>
+      ${assumptions}
+      <ul class="income-steps">${steps.slice(0, 3).map((r) => `<li><span>From age ${r.age}</span><b>${whole(r.gross)}</b><small>a year, ${whole(r.net)} after tax</small></li>`).join('')}</ul>
+      ${api.chart((h) => stackedBars(h, rows, series, { line: { name: 'After tax', color: 'var(--ink)', values: P.rows.map((r) => r.net) }, height: 190 }))}
+      <ul class="pot-key inline">${used.map((x) => `<li><i style="background:${x.color}"></i><span>${x.name}</span></li>`).join('')}<li><i class="dash"></i><span>After tax</span></li></ul>
+      <p class="foot">In today's money. A guide only: investments can fall as well as rise.</p></section>
+    <section class="card"><div class="report-head"><h2>Where it comes from</h2></div><p class="small">Tap one to see how it's worked out, or to change when you take it.</p>
+      <div class="srcs">${sources.map((x) => x.html).join('')}</div>
+      <details class="yby"><summary>Year by year</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>State</th><th>Final sal.</th><th>Pots</th><th>Tax</th><th>After tax</th></tr></thead><tbody>
         ${P.rows.map((r) => `<tr><td>${r.age}</td><td>${whole(r.state)}</td><td>${whole(r.db)}</td><td>${whole(r.pots + r.taxFree)}</td><td>${whole(r.tax)}</td><td>${whole(r.net)}</td></tr>`).join('')}</tbody></table></div></details>
-      <p class="foot">A guide only. Growth is after each pot's charges and inflation; final salary and State Pension are assumed to keep up with prices; tax uses this year's rates for England, Wales and Northern Ireland. Investments can fall as well as rise.</p></section>`;
+      <p class="foot">Growth is after each pot's charges and inflation. Final salary and State Pension are assumed to keep up with prices. Tax uses this year's rates for England, Wales and Northern Ireland.</p></section>`;
   };
+  actions.planEdit = () => {
+    const p = planSettings(L());
+    const w = api.modal('Retirement income assumptions', `<form class="form">
+      <div class="two"><label><span>Retire at age</span><input name="retireAge" inputmode="numeric" value="${p.retireAge}"></label><label><span>Money to last until age</span><input name="untilAge" inputmode="numeric" value="${p.untilAge}"></label></div>
+      <p class="hint">Pots with their own “take from” date use that instead of the retirement age.</p>
+      <div class="two"><label><span>Growth a year %</span><input name="growth" inputmode="decimal" value="${p.growth}"></label><label><span>Inflation a year %</span><input name="inflation" inputmode="decimal" value="${p.inflation}"></label></div>
+      <p class="hint">Growth is before each pot's charges, which are taken off separately.</p>
+      <fieldset class="basis"><legend>Tax-free cash from pots</legend><div class="seg"><label><input type="radio" name="tfc" value="upfront" ${p.tfc === 'upfront' ? 'checked' : ''}><span>At the start</span></label><label><input type="radio" name="tfc" value="each" ${p.tfc === 'each' ? 'checked' : ''}><span>A quarter of each payment</span></label></div></fieldset>
+      <p class="hint">You can turn tax-free cash off for a single pot under Where it comes from, or in the pot's Edit.</p>
+      <div class="buttons"><button class="primary">Save</button></div></form>`);
+    const form = $('form', w);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const n = (k, lo, hi, d) => { const v = parseFloat(form[k].value); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+      api.store.apply({ type: 'setSettings', settings: { penPlan: { ...p, retireAge: n('retireAge', 40, 85, p.retireAge), untilAge: n('untilAge', 60, 110, p.untilAge), growth: n('growth', -5, 15, p.growth), inflation: n('inflation', 0, 15, p.inflation), tfc: form.tfc.value } } });
+      api.closeModal();
+    });
+  };
+  actions.potTfc = (el) => { const a = accountById(L(), el.dataset.id); if (a) api.store.apply({ type: 'upsertAccount', account: { ...a, pension: { ...a.pension, tfc: el.checked } } }); };
   actions.planSet = (el) => {
     const v = parseFloat(el.value); if (!isFinite(v)) return;
     const cur = planSettings(L());
@@ -74,7 +97,7 @@ export function installRetire(api) {
       <p class="small">You can usually take a quarter of each pot tax-free, up to a lifetime limit of ${whole(LSA)} across all your pensions (the lump sum allowance).</p>
       <div class="meter"><div class="meter-track"><span class="meter-fill ok" style="width:${Math.min(100, (t.used / LSA) * 100)}%"></span></div>
         <div class="meter-labels"><span>${whole(t.used)} used</span><span>${whole(t.left)} left</span></div></div>
-      <ul class="kv">${t.pots.map((x) => `<li><span>${esc(x.a.name)}</span><b>${whole(x.quarter)}</b></li>`).join('')}${t.finals.filter((x) => x.lump).map((x) => `<li><span>${esc(x.a.name)} lump sum</span><b>${whole(x.lump)}</b></li>`).join('')}</ul>
+      <ul class="kv">${t.pots.map((x) => `<li><span>${esc(x.a.name)}</span><b>${x.off ? '<small>not taking</small>' : whole(x.quarter)}</b></li>`).join('')}${t.finals.filter((x) => x.lump).map((x) => `<li><span>${esc(x.a.name)} lump sum</span><b>${whole(x.lump)}</b></li>`).join('')}</ul>
       ${t.capped ? `<p class="notice-inline">Together these are more than the ${whole(t.left)} you have left; the rest would be taxed as income.</p>` : `<p class="foot">Final salary lump sums use part of the same allowance.</p>`}</section>`;
   };
   actions.tfcEdit = () => {
@@ -109,7 +132,7 @@ export function installRetire(api) {
   R.estateCard = (s) => {
     const e = estate(L(), todayISO());
     if (!e.pots && !e.other) return '';
-    return `<section class="card"><h2>Inheritance tax and pensions</h2>
+    return `<section class="card"><div class="report-head"><h2>Inheritance tax and pensions</h2></div>
       <p class="small">From ${fmtDate(e.from)}, most unused pension pots count as part of your estate for inheritance tax.</p>
       <ul class="kv"><li><span>Everything else you own, less what you owe</span><b>${whole(e.other)}</b></li><li><span>Pension pots</span><b>${whole(e.pots)}</b></li><li class="tot"><span>Estate from April 2027</span><b>${whole(e.after)}</b></li>
         <li><span>Tax-free bands${e.rnrb ? ' (including the home allowance)' : ''}</span><b>${whole(e.bands)}</b></li></ul>
@@ -170,12 +193,12 @@ export function installRetire(api) {
     const rows = contributionsByYear(l, a.id, 4, today);
     const dd = drawdown(l, a.id, today, dob, plan);
     const drawing = a.pension?.status === 'paying' || dd.lastYear > 0;
-    return `${pr ? `<section class="card"><h2>Looking ahead</h2>
+    return `${pr ? `<section class="card"><div class="report-head"><h2>Looking ahead</h2></div>
         <div class="stat-row"><div><span>At ${fmtDate(target)}</span><b>${whole(pr.real, cur)}</b><small class="small">in today's money · ${whole(pr.nominal, cur)} with inflation</small></div>
         <div><span>Paying in</span><b>${pr.monthly ? whole(pr.monthly, cur) : '£0'}<small> a month</small></b><small class="small">${a.pension?.contrib != null && a.pension.contrib !== '' ? 'as set in Edit' : 'average of the last year'}</small></div></div>
         <p class="foot">Assumes ${plan.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Retirement income on the Pensions tab.</p></section>` : ''}
       ${cc != null ? `<section class="card slim"><p><b>Charges:</b> about ${whole(cc, cur)} a year at today's value (${esc(a.pension.charge)}%).${parseFloat(a.pension.charge) > 0.75 ? ' That is on the high side; many workplace and platform pensions charge under 0.5%.' : ''}</p></section>` : ''}
-      ${drawing ? `<section class="card"><h2>Taking money out</h2>
+      ${drawing ? `<section class="card"><div class="report-head"><h2>Taking money out</h2></div>
         <div class="stat-row"><div><span>This tax year</span><b>${whole(dd.thisYear.gross, cur)}</b><small class="small">before tax · ${whole(dd.thisYear.tax, cur)} tax · ${whole(dd.thisYear.free, cur)} tax-free</small></div>
         <div><span>Last 12 months</span><b>${whole(dd.lastYear, cur)}</b><small class="small">${dd.rate != null ? `${(dd.rate * 100).toFixed(1)}% of the pot` : ''}</small></div></div>
         ${dd.years ? `<p>At that rate the pot could last about <b>${dd.years} years</b>${dd.untilAge ? `, to age ${dd.untilAge}` : ''}, in today's money.</p>` : dd.lastYear ? '<p>At that rate the pot should last well beyond 60 years on these assumptions.</p>' : ''}
@@ -249,7 +272,7 @@ export function installRetire(api) {
     const opts = ages.map((age) => { const d = new Date(Date.UTC(+dob.slice(0, 4) + age, +dob.slice(5, 7) - 1, +dob.slice(8, 10))).toISOString().slice(0, 10); return { age, ...dbAt(a, latest, dob, d) }; });
     const spouse = parseFloat(a.pension?.spouse);
     const early = a.pension?.earlyFactor || '4', late = a.pension?.lateFactor || '5';
-    return `<section class="card"><h2>Taking it earlier or later</h2>
+    return `<section class="card"><div class="report-head"><h2>Taking it earlier or later</h2></div>
       <div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>A year</th><th>Lump sum</th></tr></thead><tbody>
         ${opts.map((o) => `<tr class="${a.pension?.takeAge == o.age ? 'sel' : ''}"><td>${o.age}${o.factor && Math.abs(o.factor - 1) < 0.001 ? ' <small>normal</small>' : ''}</td><td>${whole(o.amount, cur)}</td><td>${o.lump ? whole(o.lump, cur) : '—'}</td></tr>`).join('')}</tbody></table></div>
       <p class="foot">Uses a ${early}% cut for each year early and a ${late}% increase for each year late, which you can change in Edit to match your scheme's figures. ${a.pension?.takeAge ? `Your retirement income assumes you take it at ${a.pension.takeAge}.` : 'Set an age in Edit to use it in your retirement income.'}</p>

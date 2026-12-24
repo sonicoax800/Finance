@@ -372,7 +372,7 @@ export const HELP = [
   },
   {
     id: 'pensions', title: 'Pensions', html: `
-<p><b>Pensions</b> has its own tab at the bottom. It keeps all your pensions together, whoever runs them. On the Accounts screen they appear as one line, with pots counting towards net worth at their value and final salary schemes at their transfer value.</p>
+<p><b>Pensions</b> has its own tab at the bottom, split into three: <b>Pensions</b> (each pension, and the pot growth chart), <b>Income</b> (what they could pay in retirement and where it comes from) and <b>Tax</b> (tax-free cash, payments in against your allowance, and inheritance tax). It keeps all your pensions together, whoever runs them. On the Accounts screen they appear as one line, with pots counting towards net worth at their value and final salary schemes at their transfer value.</p>
 <ul>
 <li><b>Adding a pension:</b> tap ＋ and choose <b>Pension pot</b> (personal pension, SIPP or most workplace pensions) or <b>Final salary</b> (defined benefit or career average). Each has its own form. If you set one up as the wrong kind, open it, tap Edit and use the link at the bottom to change it.</li>
 <li><b>Pots:</b> tap <b>Update value</b> on a pot, or <b>Update pot values</b> on the Pensions tab to enter several at once for the same date. Add values as often as you like, for example after a big market move.</li>
@@ -389,7 +389,7 @@ export const HELP = [
 <ul>
 <li>Choose a retirement age, growth, inflation and how long the money should last. The chart shows each year's income from the State Pension, final salary pensions and your pots, with the amount after income tax as a dashed line. <b>Year by year</b> lists the figures.</li>
 <li>Everything is in today's money. Each pot is taken from its own <b>Take from</b> date (set it under <b>Where the money comes from</b>, or in the pot's Edit); pots without one are taken at the retirement age. Until then a pot grows at your growth rate less its charges and inflation, with its typical monthly payment in (the middle month of the last year, so a one-off transfer in isn't counted as regular). From that date it pays a level income until the age you chose, using up the pot. <b>Where the money comes from</b> shows these steps for every pension. Final salary and State Pension are paid for life and assumed to keep up with prices.</li>
-<li><b>Tax-free cash:</b> take a quarter of your pots at the start, or a quarter of each payment tax-free, up to the lump sum allowance (£268,275 across all pensions). The Tax-free cash card shows how much of the allowance is left; tap <b>Already taken</b> to record any you've had.</li>
+<li><b>Tax-free cash:</b> choose for each pot whether to take it (under Where it comes from, or in the pot's Edit). Take a quarter of a pot at the start, or a quarter of each payment tax-free, up to the lump sum allowance (£268,275 across all pensions). The Tax-free cash card shows how much of the allowance is left; tap <b>Already taken</b> to record any you've had.</li>
 <li>Income tax uses this year's rates for England, Wales and Northern Ireland. It's a guide, not advice.</li>
 </ul>
 <h3>Each pot</h3>

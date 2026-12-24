@@ -78,7 +78,7 @@ export function taxFreeCash(L, today) {
   const finals = pensionAccounts(L).filter((a) => kindOf(a) === 'db');
   const used = takenPots + (Number(plan.otherTfcTaken) || 0);
   const left = Math.max(0, LSA - used);
-  const potQuarter = pots.map((a) => ({ a, value: valueOf(L, a.id, today), quarter: Math.round(valueOf(L, a.id, today) / 4), taken: Number(a.pension?.tfcTaken) || 0 }));
+  const potQuarter = pots.map((a) => ({ a, value: valueOf(L, a.id, today), quarter: a.pension?.tfc === false ? 0 : Math.round(valueOf(L, a.id, today) / 4), off: a.pension?.tfc === false, taken: Number(a.pension?.tfcTaken) || 0 }));
   const dbLumps = finals.map((a) => ({ a, lump: dbGrowth(L, a.id).latest?.lump || 0 }));
   const wanted = potQuarter.reduce((s, x) => s + x.quarter, 0) + dbLumps.reduce((s, x) => s + x.lump, 0);
   return { allowance: LSA, used, left, pots: potQuarter, finals: dbLumps, wanted, capped: wanted > left };
@@ -104,12 +104,13 @@ export function incomePlan(L, today, dob, override = {}) {
       const p = projectPot(L, a.id, today, from, plan);
       const atStart = toBase(L, p.real, currencyOf(L, a.id));
       let lump = 0;
-      if (plan.tfc === 'upfront') { lump = Math.min(Math.round(atStart / 4), tfcLeft0); tfcLeft0 -= lump; }
+      const tfcOn = a.pension?.tfc !== false;
+      if (plan.tfc === 'upfront' && tfcOn) { lump = Math.min(Math.round(atStart / 4), tfcLeft0); tfcLeft0 -= lump; }
       const rest = atStart - lump;
       const years = Math.max(1, Math.round((Date.parse(end) - Date.parse(from)) / YEAR));
       const r = realRate(plan.growth, plan.inflation, p.charge);
       const perYear = Math.round(r === 0 ? rest / years : (rest * r) / (1 - Math.pow(1 + r, -years)) / (1 + r)); // taken at the start of each year
-      return { a, from, p, atStart, lump, rest, years, r, perYear, total: perYear * years };
+      return { a, from, p, atStart, lump, rest, years, r, perYear, total: perYear * years, tfcOn };
     });
   const potAtRetire = pots.reduce((s, x) => s + x.atStart, 0);
   const lump = pots.reduce((s, x) => s + x.lump, 0);
@@ -140,7 +141,10 @@ export function incomePlan(L, today, dob, override = {}) {
     const db = finals.reduce((s, x) => s + Math.round(x.amount * share(x.from)), 0);
     const dbLump = finals.reduce((s, x) => s + (x.from && x.from >= d0 && x.from < d1 ? x.lump : 0), 0);
     let fromPots = pots.reduce((s, x) => s + Math.round(x.perYear * share(x.from)), 0), taxFree = 0;
-    if (plan.tfc === 'each' && tfcLeft > 0) { taxFree = Math.min(Math.round(fromPots / 4), tfcLeft); tfcLeft -= taxFree; }
+    if (plan.tfc === 'each' && tfcLeft > 0) {
+      const eligible = pots.filter((x) => x.tfcOn).reduce((s, x) => s + Math.round(x.perYear * share(x.from)), 0);
+      taxFree = Math.min(Math.round(eligible / 4), tfcLeft); tfcLeft -= taxFree;
+    }
     const taxable = state + db + fromPots - taxFree;
     const tax = Math.round(estimateTax(taxYearOf(today), { other: taxable }).other.tax || 0);
     const potLump = pots.reduce((s, x) => s + (x.from >= d0 && x.from < d1 ? x.lump : 0), 0) + (i === 0 ? pots.filter((x) => x.from < d0).reduce((s, x) => s + x.lump, 0) : 0);

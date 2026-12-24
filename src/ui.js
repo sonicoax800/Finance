@@ -156,7 +156,7 @@ const navSet = (n) => sessionStorage.setItem(NAV_KEY, JSON.stringify(n.slice(-30
 const norm = (h) => (h && h !== '#' ? h : '#/');
 const viewOf = (h) => norm(h).replace(/^#\/?/, '').split('/')[0];
 // Switching tabs inside a screen (Reports tabs) replaces the step rather than adding one
-const sameScreen = (a, b) => viewOf(a) === viewOf(b) && ['reports', 'bills'].includes(viewOf(a));
+const sameScreen = (a, b) => viewOf(a) === viewOf(b) && ['reports', 'bills', 'pensions'].includes(viewOf(a));
 function navStart() { const n = navGet(); const h = norm(location.hash); if (n[n.length - 1] !== h) navSet([h]); }
 function navTrack() {
   const h = norm(location.hash); let n = navGet(); let back = false;
