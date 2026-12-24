@@ -11,6 +11,9 @@ import { BUILD, VERSION } from './build.js';
 
 // Updates: the service worker always asks the server first, and the app compares its build
 // stamp with version.json so a phone that kept an old copy picks up the new one.
+// Chrome and Edge offer to install the app; keep the offer for the Install button in More.
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installEvt = e; window.dispatchEvent(new Event('mfs-installable')); });
+window.addEventListener('appinstalled', () => { window.__installEvt = null; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); });

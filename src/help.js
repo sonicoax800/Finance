@@ -431,6 +431,15 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'devices', title: 'Installing, bigger screens, accessibility and set-up', html: `
+<ul>
+<li><b>Install:</b> More › Install the app. On Windows in Edge or Chrome it installs in one tap, with its own window, Start menu entry and taskbar icon. On iPhone and iPad, open it in Safari, tap Share, then Add to Home Screen. The row disappears once you're using the installed app.</li>
+<li><b>iPad and computer:</b> on screens at least 1,024 pixels wide (an iPad held sideways, or a computer), the sections sit in a sidebar and overview screens such as More, Monthly review, What if, Property and Inheritance tax show cards in two columns.</li>
+<li><b>Keyboard and screen readers:</b> Tab moves between rows and buttons, Enter or Space opens them, and Escape closes a pop-up. Pop-ups keep the keyboard inside them and return you to where you were. Charts are described by their titles, and the figures are always in the text beside them. If your device is set to reduce motion, animations are turned off.</li>
+<li><b>Guided set-up</b> (More, or on a new file) walks through your date of birth and income, your accounts and today's balances, bringing in history, pensions, and backups and the lock. You can skip any step and come back.</li>
+</ul>`,
+  },
+  {
     id: 'records', title: 'Activity log, closed tax years and file check', html: `
 <ul>
 <li><b>Activity log</b> (More › Activity log) lists each change: what it was, when, and on which device. It keeps the last 1,000, inside your file in OneDrive. Give each device a name in Settings › This device (it starts as iPhone, iPad, Windows PC and so on). Tap a device to see only its changes.</li>

@@ -782,3 +782,45 @@ h3.sub { font-size: 14px; margin: 14px 0 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .chips .chip { text-decoration: none; padding: 5px 12px; font-size: 13px; }
 .chips .chip.on { background: var(--brand); color: #fff; }
+
+/* accessibility */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+[role="button"]:focus-visible, li[tabindex]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.sheet-head h3:focus { outline: none; }
+@media (forced-colors: active) { .al-bar, .dm-bar, .meter-fill, .hb-bar { forced-color-adjust: none; } .notice, .chip, .sa-box { border: 1px solid CanvasText; } }
+
+/* iPad and computer: sections down the side, two columns of cards on overview screens */
+@media (min-width: 1024px) {
+  .tabs { top: 0; bottom: 0; right: auto; width: 200px; flex-direction: column; justify-content: flex-start; gap: 2px; padding: calc(var(--safe-t) + 72px) 10px 20px; border-top: 0; border-right: 1px solid var(--line); }
+  .tabs a { flex: 0 0 auto; max-width: none; flex-direction: row; gap: 12px; padding: 11px 14px; font-size: 15px; border-radius: 10px; }
+  .tabs a.on { background: var(--brand-soft); }
+  .tabs a svg { width: 22px; height: 22px; }
+  main { margin-left: 200px; max-width: none; padding-left: 32px; padding-right: 32px; padding-bottom: calc(40px + var(--safe-b)); }
+  main > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
+  main.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; align-items: start; max-width: calc(1080px + 64px); margin-left: max(200px, calc(50% - 440px)); }
+  main.cols > * { grid-column: 1 / -1; max-width: none; margin-left: 0; margin-right: 0; width: 100%; }
+  main.cols > section.card, main.cols > .group { grid-column: auto; }
+  main.cols > section.card.wide, main.cols > section.hero { grid-column: 1 / -1; }
+  .fab { right: 32px; }
+  .band { left: 200px; }
+  .undo-chip, .pill, .toast { margin-left: 100px; }
+}
+.install-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); margin-top: 14px; text-decoration: none; color: var(--ink); }
+.install-row .p { flex: 1; display: flex; flex-direction: column; }
+.install-row small { color: var(--muted); font-size: 12px; }
+.install-row .chev { color: var(--muted); }
+/* guided set-up */
+.steps { list-style: none; display: flex; gap: 4px; margin: 0 16px 12px; padding: 0; overflow-x: auto; }
+.steps li { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; padding: 4px 8px 4px 4px; border-radius: 99px; }
+.steps li span { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--line-2); font-weight: 600; font-size: 11px; }
+.steps li.on { color: var(--ink); font-weight: 600; background: var(--card); }
+.steps li.on span { background: var(--brand); color: #fff; }
+.steps li.done span { background: var(--brand-soft); color: var(--brand-ink); }
+.steps li:not(.on):not(:first-child) { font-size: 0; gap: 0; padding: 4px; }
+.steps li:not(.on):not(:first-child) span { font-size: 11px; }
+.steps li:first-child:not(.on) { font-size: 0; gap: 0; padding: 4px; }
+.setup-acct { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.setup-acct select, .setup-acct input { font: inherit; font-size: 16px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); min-width: 0; }
+@media (min-width: 600px) { .setup-acct { grid-template-columns: 160px 1fr 130px; } }
+.setup-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
+@media (min-width: 1024px) { main.cols > .stiles, main.cols > .install-g, main.cols > section.card.me { grid-column: 1 / -1; } }

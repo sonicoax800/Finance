@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.33', date: '2026-12-24', items: [
+    'Install the app from More: a one-tap install on Windows in Edge or Chrome, and step-by-step help for adding it to an iPhone or iPad Home Screen.',
+    'On an iPad held sideways and on a computer, the sections move to a sidebar and overview screens use two columns.',
+    'Accessibility: every row works from the keyboard and with VoiceOver and Narrator, pop-ups keep focus inside and close with Escape, charts are described, and motion is reduced if you ask your device to.',
+    'Guided set-up for a new file: about you, your accounts and balances, bringing in your history, pensions, and keeping it safe.',
+  ] },
   { v: '1.32', date: '2026-12-24', items: [
     'Activity log: every change, with the time and the device it was made on (More › Activity log). Name each device in Settings.',
     'Close a tax year once your return is filed: the app asks before anything dated in it is changed.',

@@ -28,6 +28,7 @@ import { installInsights } from './ui-insights.js';
 import { installTaxPlan } from './ui-taxplan.js';
 import { installPortfolio } from './ui-portfolio.js';
 import { installRecords } from './ui-records.js';
+import { installSetup } from './ui-setup.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
 // Extension points used by the feature modules (ui-*.js).
@@ -61,7 +62,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -118,7 +119,7 @@ function render() {
   app.innerHTML = `
     ${ctx.demo ? '<div class="demo">Demo mode: sample data, nothing is saved</div>' : ''}
     <div class="band" aria-hidden="true"></div>
-    <main>${['', 'bills', 'reports', 'more', 'search', 'pensions'].includes(view) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span><a class="help-btn" href="#/help/${HELP_FOR[view] || ''}" aria-label="Help">?</a></div>` : ''}${body}</main>
+    <main class="${COLS.has(view) ? 'cols' : ''}">${['', 'bills', 'reports', 'more', 'search', 'pensions'].includes(view) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span><a class="help-btn" href="#/help/${HELP_FOR[view] || ''}" aria-label="Help">?</a></div>` : ''}${body}</main>
     <nav class="tabs" aria-label="Sections">
       ${tab('', 'Accounts', 'accounts', view === '' || (view === 'acct' && accountById(L, arg)?.type !== 'pension'))}
       ${tab('pensions', 'Pensions', 'pension', view === 'pensions' || view === 'pension' || (view === 'acct' && accountById(L, arg)?.type === 'pension'))}
@@ -147,13 +148,6 @@ const ICONS = {
   calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4m8-4v4"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/>',
   chart: '<path d="M4 20V4m0 16h16"/><path d="m7 15 4-5 3 3 5-6"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
-  review: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3v4m7-4v4M8 14l2.5 2.5L16 12"/>',
-  repeat: '<path d="M17 3.5 20 6.5l-3 3"/><path d="M4 11.5V10a3.5 3.5 0 0 1 3.5-3.5H20M7 20.5 4 17.5l3-3"/><path d="M20 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4"/>',
-  whatif: '<path d="M4 18c3-8 6-8 8-4s5 4 8-4"/><circle cx="12" cy="14" r="1.2" fill="currentColor"/><path d="M4 4v16h16"/>',
-  house: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5M10 20v-5h4v5"/>',
-  will: '<path d="M7 3.5h8l3 3V20.5H7z"/><path d="M10 10h5M10 13.5h5M10 17h3"/>',
-  gift: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3.5 9h17M12 9v11M12 9c-1.5-3-5-3.5-5-1s3 1 5 1c2 0 5 1.5 5-1s-3.5-2-5 1"/>',
-  receipt: '<path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 8h6M9 11.5h6M9 15h4"/>',
   pension: '<path d="M12 3a6 6 0 0 1 6 6c0 4-6 8-6 8s-6-4-6-8a6 6 0 0 1 6-6Z"/><path d="M12 6.5v5m-2.5-2.5h5"/><path d="M5 21h14"/>',
   more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>',
 };
@@ -186,7 +180,7 @@ function navLabel(h) {
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
     import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
-    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', activity: 'Activity', filecheck: 'File check', whatsnew: "What's new" };
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', activity: 'Activity', filecheck: 'File check', setup: 'Set up', whatsnew: "What's new" };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -214,7 +208,16 @@ function tab(r, label, ic, on) { return `<a href="#/${r}" class="${on ? 'on' : '
 let chartJobs = [];
 function chart(fn) { const id = 'ch' + chartJobs.length; chartJobs.push([id, fn]); return `<div class="chart-host" id="${id}"></div>`; }
 function mountCharts() {
-  for (const [id, fn] of chartJobs) { const host = document.getElementById(id); if (host) fn(host); }
+  for (const [id, fn] of chartJobs) {
+    const host = document.getElementById(id); if (!host) continue;
+    fn(host);
+    // describe the chart for screen readers from its legend and axis labels; the figures are also in the text around it
+    const card = host.closest('section'); const title = card?.querySelector('h2')?.textContent || 'Chart';
+    const legend = [...host.querySelectorAll('.legend span, .lg span, .legend i + span')].map((x) => x.textContent.trim()).filter(Boolean);
+    host.setAttribute('role', 'img');
+    host.setAttribute('aria-label', `${title} chart${legend.length ? ': ' + legend.join(', ') : ''}`);
+    host.querySelectorAll('svg').forEach((svg) => svg.setAttribute('aria-hidden', 'true'));
+  }
 }
 
 function statusPill() {
@@ -222,13 +225,31 @@ function statusPill() {
   if (undo) { clearTimeout(statusPill._t); statusPill._t = setTimeout(() => { const u = document.querySelector('.undo-chip'); if (u) u.remove(); }, 8000 - (Date.now() - store.lastChange)); }
   const undoChip = undo ? '<button class="undo-chip" data-act="undo">Undo</button>' : '';
   if (store.status === 'offline' || store.offline) return `${undoChip}<div class="pill offline">Offline${store.pending.length ? ` · ${store.pending.length} change${store.pending.length === 1 ? '' : 's'} kept on this device` : ''}</div>`;
-  if (store.status === 'saving') return `${undoChip}<div class="pill">Saving…</div>`;
-  if (store.status === 'error') return `<div class="pill err">Not saved: ${esc(store.error)} <button data-act="retry">Retry</button></div>`;
+  if (store.status === 'saving') return `${undoChip}<div class="pill" role="status">Saving…</div>`;
+  if (store.status === 'error') return `<div class="pill err" role="alert">Not saved: ${esc(store.error)} <button data-act="retry">Retry</button></div>`;
   return undoChip;
 }
 
 // Simple delegated actions: data-act="name" data-id="..."
 const actions = {};
+const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+function installRow() {
+  if (standalone()) return '';
+  const label = window.__installEvt ? (/(Windows|Macintosh|Linux)/.test(navigator.userAgent) && !isIOS() ? 'Install on this computer' : 'Install the app') : isIOS() ? 'Add to your Home Screen' : 'Install the app';
+  return `<div class="group install-g"><a class="row install-row" href="#" data-act="installApp">${mi('down', 'g')}<span class="p"><b>${label}</b><small>Opens in its own window, without the browser around it</small></span><span class="chev">›</span></a></div>`;
+}
+actions.installApp = async () => {
+  const e = window.__installEvt;
+  if (e) { e.prompt(); const r = await e.userChoice.catch(() => null); if (r?.outcome === 'accepted') { window.__installEvt = null; toast('Installed'); render(); } return; }
+  const steps = isIOS()
+    ? '<ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (the square with an arrow).</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol><p class="small">It then opens full screen from its own icon, and you stay signed in.</p>'
+    : '<ol><li>Open this page in <b>Microsoft Edge</b> or <b>Google Chrome</b>.</li><li>In Edge: the <b>⋯</b> menu › <b>Apps</b> › <b>Install this site as an app</b>. In Chrome: the install icon at the right of the address bar, or <b>⋮</b> › <b>Cast, save and share</b> › <b>Install page as app</b>.</li></ol><p class="small">It then has its own window, a Start menu entry and a taskbar icon.</p>';
+  modal(isIOS() ? 'Add to Home Screen' : 'Install the app', `<div class="form">${steps}</div>`);
+};
+window.addEventListener('mfs-installable', () => { if (location.hash.startsWith('#/more')) render(); });
+const COLS = new Set(['review', 'whatif', 'gifts', 'property', 'more']);
+const NATIVE = new Set(['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'FORM', 'LABEL']);
 function bind(root) {
   $$('[data-act]', root).forEach((el) => {
     const ev = el.dataset.on || (el.tagName === 'FORM' ? 'submit' : el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'file' ? 'change' : el.tagName === 'INPUT' ? 'input' : 'click');
@@ -236,7 +257,15 @@ function bind(root) {
       if (ev === 'submit' || el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
       actions[el.dataset.act]?.(el, e);
     });
+    // rows and other tappable elements: reachable and usable from the keyboard and screen readers
+    if (ev === 'click' && !NATIVE.has(el.tagName)) {
+      if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
+      if (!el.hasAttribute('role')) el.setAttribute('role', 'button');
+      el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === el) { e.preventDefault(); el.click(); } });
+    }
   });
+  // links written as href="#" with an action are buttons to assistive technology
+  $$('a[href="#"][data-act]', root).forEach((a) => a.setAttribute('role', 'button'));
 }
 actions.retry = () => store.save();
 actions.undo = () => { store.undo(); toast('Undone'); };
@@ -264,7 +293,8 @@ function accountsView() {
     return `<header class="top"><h1>Accounts</h1></header>
       <div class="empty">
         <p>Add your first account, or bring in your existing workbook with one tab per account.</p>
-        <a class="btn primary" href="#/import">Import from Excel</a>
+        <a class="btn primary" href="#/setup">Guided set-up</a>
+        <a class="btn" href="#/import">Import from Excel</a>
         <button data-act="newAccount">Add an account</button>
       </div>`;
   }
@@ -501,16 +531,34 @@ function modal(title, inner, onMount) {
   closeModal();
   const wrap = document.createElement('div');
   wrap.className = 'modal';
-  wrap.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(title)}">
+  const opener = document.activeElement;
+  wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <div class="sheet-head"><button class="link" data-close>Cancel</button><h3>${esc(title)}</h3><span></span></div>
       ${inner}</div>`;
   document.body.appendChild(wrap);
   document.body.classList.add('locked');
   wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.hasAttribute('data-close')) closeModal(); });
+  wrap.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+    if (e.key !== 'Tab') return;
+    // keep keyboard focus inside the sheet
+    const f = $$('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', wrap).filter((x) => !x.disabled && x.offsetParent !== null);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  });
+  wrap._opener = opener;
   onMount?.(wrap);
+  setTimeout(() => {
+    if (wrap.contains(document.activeElement)) return;
+    // on a phone, don't pop the keyboard up: move focus to the sheet for screen readers instead
+    const fine = window.matchMedia?.('(pointer: fine)').matches;
+    const first = fine && $('input:not([type=hidden]):not([type=checkbox]), select, textarea', $('.sheet', wrap));
+    if (first) first.focus({ preventScroll: true }); else { const h = $('.sheet-head h3', wrap); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+  }, 30);
   return wrap;
 }
-function closeModal() { $('.modal')?.remove(); document.body.classList.remove('locked'); }
+function closeModal() { const m = $('.modal'); if (!m) return; const o = m._opener; m.remove(); document.body.classList.remove('locked'); if (o && document.contains(o)) o.focus?.({ preventScroll: true }); }
 
 function accountOptions(selected, exclude) {
   return store.ledger.accounts.filter((a) => (!a.closed || a.id === selected) && a.id !== exclude)
@@ -1155,6 +1203,13 @@ const MORE_ICONS = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4m0 13.6v2.4M2.8 12h2.4m13.6 0h2.4M5.5 5.5l1.7 1.7m9.6 9.6 1.7 1.7m0-13-1.7 1.7m-9.6 9.6-1.7 1.7"/>',
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.5"/><circle cx="12" cy="17" r=".9" fill="currentColor"/>',
   plus: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8m-4-4h8"/>',
+  review: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3v4m7-4v4M8 14l2.5 2.5L16 12"/>',
+  repeat: '<path d="M17 3.5 20 6.5l-3 3"/><path d="M4 11.5V10a3.5 3.5 0 0 1 3.5-3.5H20M7 20.5 4 17.5l3-3"/><path d="M20 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4"/>',
+  whatif: '<path d="M4 18c3-8 6-8 8-4s5 4 8-4"/><circle cx="12" cy="14" r="1.2" fill="currentColor"/><path d="M4 4v16h16"/>',
+  house: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5M10 20v-5h4v5"/>',
+  will: '<path d="M7 3.5h8l3 3V20.5H7z"/><path d="M10 10h5M10 13.5h5M10 17h3"/>',
+  gift: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3.5 9h17M12 9v11M12 9c-1.5-3-5-3.5-5-1s3 1 5 1c2 0 5 1.5 5-1s-3.5-2-5 1"/>',
+  receipt: '<path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 8h6M9 11.5h6M9 15h4"/>',
   pension: '<path d="M12 3a6 6 0 0 1 6 6c0 4-6 8-6 8s-6-4-6-8a6 6 0 0 1 6-6Z"/><path d="M12 6.5v5m-2.5-2.5h5"/><path d="M5 21h14"/>',
 };
 const mi = (n, tone) => `<span class="mi ${tone}" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${MORE_ICONS[n]}</svg></span>`;
@@ -1162,7 +1217,7 @@ function moreView() {
   const L = store.ledger;
   const acct = ctx.auth?.account();
   const row = (href, icon, tone, label, extra = '', act = '') => `<li><a class="row mrow" href="${href}" ${act ? `data-act="${act}"` : ''}>${mi(icon, tone)}<span class="ml">${label}</span><span class="mx">${extra}<span class="chev">›</span></span></a></li>`;
-  const group = (title, rows) => `<h2 class="more-h">${title}</h2><ul class="list mlist">${rows.join('')}</ul>`;
+  const group = (title, rows) => `<div class="group"><h2 class="more-h">${title}</h2><ul class="list mlist">${rows.join('')}</ul></div>`;
   const checks = api.healthCount ? api.healthCount() : 0;
   // lastBackupAt is the date of the newest backup; older ledgers only kept the month
   const lastBackup = L.settings?.lastBackupAt || null;
@@ -1186,6 +1241,7 @@ function moreView() {
           : { t: 'No backup yet', s: 'tap to make one', tone: 'w' }, '#/backups')}
       ${tile({ t: `Version ${esc(window.MFS_VERSION || '')}`, s: (window.MFS_BUILD || '').slice(0, 10) ? fmtDate((window.MFS_BUILD || '').slice(0, 10)) + ' · check' : 'check for update', tone: 'n' }, null, 'checkUpdate')}
     </div>
+    ${installRow()}
     ${group('Understand it', [
       row('#/review', 'review', 'g', 'Monthly review'),
       row('#/subscriptions', 'repeat', 'g', 'Regular payments'),
@@ -1226,6 +1282,7 @@ function moreView() {
     ${group('App', [
       row('#/settings', 'gear', 'n', 'Settings', '<small>tax, currencies, this device</small>'),
       row('#', 'plus', 'n', 'Add an account', '', 'newAccount'),
+      row('#/setup', 'plus', 'n', 'Guided set-up'),
       row('#/whatsnew', 'file', 'n', "What's new", `<small>${esc(window.MFS_VERSION || '')}</small>`),
       row('#/help', 'help', 'n', 'Help'),
     ])}
@@ -2002,7 +2059,7 @@ function helpView(section) {
 // ---------------------------------------------------------------- toast
 export function toast(msg) {
   let t = $('.toast');
-  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2500);
 }
