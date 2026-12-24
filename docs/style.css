@@ -676,3 +676,24 @@ details.src summary::-webkit-details-marker { display: none; }
 .src-ctl input[type=date] { font: inherit; font-size: 13px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
 details.yby { border-top: 1px solid var(--line-2); padding-top: 10px; margin-top: 4px; }
 p.dob-row { display: flex; gap: 8px; align-items: center; justify-content: center; }
+
+/* More screen */
+.me { display: flex; align-items: center; gap: 12px; position: relative; z-index: 1; }
+.me-av { width: 44px; height: 44px; border-radius: 50%; background: var(--brand); color: var(--brand-ink); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; flex: none; }
+.me-t b { display: block; font-size: 16px; } .me-t small { display: block; font-size: 13px; color: var(--muted); }
+.stiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.stile { display: block; text-align: left; border: 0; border-radius: 14px; padding: 11px 12px; text-decoration: none; font: inherit; color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.stile b { display: block; font-size: 15px; } .stile small { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+.stile.g { background: var(--brand-soft); box-shadow: none; } .stile.g b { color: var(--brand); }
+.stile.w { background: var(--brass-soft); box-shadow: none; } .stile.w b { color: var(--brass-ink); }
+.more-h { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 4px 6px; font-family: inherit; letter-spacing: 0; }
+.mlist .mrow { gap: 12px; align-items: center; }
+.mi { width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
+.mi.g { background: var(--brand-soft); color: var(--brand); }
+.mi.b { background: var(--brass-soft); color: var(--brass-ink); }
+.mi.n { background: var(--line-2); color: var(--muted); }
+.mrow .ml { flex: 1; min-width: 0; }
+.mrow .mx { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; flex: none; }
+.mrow .mx small { font-size: 13px; color: var(--muted); }
+.mrow .chev { font-size: 18px; color: var(--muted); }
+.signout { margin-top: 18px; }

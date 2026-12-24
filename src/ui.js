@@ -1076,29 +1076,88 @@ function taxCard(L, periodYear, today) {
 }
 
 // ---------------------------------------------------------------- more
+// More: status at a glance, then tools in short groups, each with an icon
+const MORE_ICONS = {
+  checkup: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+  payees: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 19a5 5 0 0 0-2.5-4.3"/>',
+  tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7L21 12.3 12.3 21z"/><circle cx="8" cy="8" r="1.4"/>',
+  rules: '<path d="M4 20 15 9m2-5 1 2 2 1-2 1-1 2-1-2-2-1 2-1zM9 3v3M7.5 4.5h3"/>',
+  invest: '<path d="M4 19V5m0 14h16"/><path d="m7 14 3-4 3 2 5-6"/>',
+  archive: '<rect x="3.5" y="4" width="17" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>',
+  bank: '<path d="M3 9.5 12 4l9 5.5M5 10v8m4.7-8v8m4.6-8v8M19 10v8M3 20h18"/>',
+  sheet: '<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 14.5h16M10 9v11.5"/>',
+  file: '<path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5"/>',
+  down: '<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',
+  pdf: '<path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5M9 13h6M9 16.5h4"/>',
+  shield: '<path d="M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  sync: '<path d="M19.5 12a7.5 7.5 0 0 1-13.3 4.7M4.5 12A7.5 7.5 0 0 1 17.8 7.3"/><path d="M18 3.5v4h-4M6 20.5v-4h4"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4m0 13.6v2.4M2.8 12h2.4m13.6 0h2.4M5.5 5.5l1.7 1.7m9.6 9.6 1.7 1.7m0-13-1.7 1.7m-9.6 9.6-1.7 1.7"/>',
+  help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.5"/><circle cx="12" cy="17" r=".9" fill="currentColor"/>',
+  plus: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8m-4-4h8"/>',
+  pension: '<path d="M12 3a6 6 0 0 1 6 6c0 4-6 8-6 8s-6-4-6-8a6 6 0 0 1 6-6Z"/><path d="M12 6.5v5m-2.5-2.5h5"/><path d="M5 21h14"/>',
+};
+const mi = (n, tone) => `<span class="mi ${tone}" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${MORE_ICONS[n]}</svg></span>`;
 function moreView() {
+  const L = store.ledger;
   const acct = ctx.auth?.account();
+  const row = (href, icon, tone, label, extra = '', act = '') => `<li><a class="row mrow" href="${href}" ${act ? `data-act="${act}"` : ''}>${mi(icon, tone)}<span class="ml">${label}</span><span class="mx">${extra}<span class="chev">›</span></span></a></li>`;
+  const group = (title, rows) => `<h2 class="more-h">${title}</h2><ul class="list mlist">${rows.join('')}</ul>`;
+  const checks = api.healthCount ? api.healthCount() : 0;
+  const lastBackup = L.settings?.lastBackup;
+  const pending = store.pending?.length || 0;
+  const sync = ctx.demo ? { t: 'Demo mode', s: 'nothing is saved', tone: 'n' }
+    : store.status === 'error' ? { t: 'Not saved', s: 'tap to try again', tone: 'w', act: 'retry' }
+    : store.offline || store.status === 'offline' ? { t: 'Offline', s: pending ? `${pending} change${pending === 1 ? '' : 's'} waiting` : 'on this device', tone: 'w' }
+    : store.status === 'saving' ? { t: 'Saving…', s: 'to OneDrive', tone: 'g' } : { t: 'Saved', s: 'in your OneDrive', tone: 'g' };
+  const tile = (x, href, act) => `<${href ? `a href="${href}"` : act ? `button type="button" data-act="${act}"` : 'div'} class="stile ${x.tone}"><b>${x.t}</b><small>${x.s}</small></${href ? 'a' : act ? 'button' : 'div'}>`;
+  const daysAgo = (iso) => { const d = Math.round((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 45 ? `${d} days ago` : fmtDate(iso); };
+  const name = acct?.name || acct?.username || (ctx.demo ? 'Demo' : 'You');
+  const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('') || 'MF';
   return `<header class="top"><h1>More</h1></header>
-    <ul class="list">
-      <li><a class="row" href="#/settings"><span>Settings</span><span>Tax, currencies, accounts ›</span></a></li>
-      <li><a class="row" href="#/help"><span>Help</span><span>›</span></a></li>
-      <li><a class="row" href="#" data-act="newAccount"><span>Add an account</span><span>›</span></a></li>
-      <li><a class="row" href="#/categories"><span>Categories</span><span>${store.ledger.categories.length} ›</span></a></li>
-      <li><a class="row" href="#/import"><span>Import from Excel</span><span>›</span></a></li>
-      <li><a class="row" href="#/qif"><span>Import Quicken history (QIF)</span><span>›</span></a></li>
-      <li><a class="row" href="#" data-act="export"><span>Export to Excel</span><span>›</span></a></li>
-      <li><a class="row" href="#" data-act="exportQif"><span>Export to Quicken (QIF)</span><span>›</span></a></li>
-      ${moreItems.map((m) => m.html()).join('')}
-      <li><a class="row" href="#" data-act="reload"><span>Reload from OneDrive</span><span>↻</span></a></li>
-    </ul>
-    <section class="card about">
-      <p><b>Where your data lives</b><br>Your ledger is the file <i>ledger.json</i> in OneDrive, in <i>Apps › ${esc(ctx.appFolderName)}</i>. Exports go in the same folder. Attachments go in its Attachments folder. The app can't see any of your other OneDrive files. To work offline, this device keeps an encrypted copy that only this app can read; signing out deletes it.</p>
-      <p>OneDrive keeps version history for the file, so an earlier copy can be restored from OneDrive.com if needed.</p>
-    </section>
-    <ul class="list danger-zone"><li><a class="row" href="#" data-act="wipe"><span class="neg">Delete all data and start again</span><span>›</span></a></li></ul>
-    ${acct ? `<p class="center small">Signed in as ${esc(acct.username || acct.name)}</p><button class="wide" data-act="signOut">Sign out</button>` : ''}
-    <p class="center small version">Version ${esc(window.MFS_BUILD || '')} · <button class="link" data-act="checkUpdate">Check for update</button></p>`;
+    <section class="card me"><span class="me-av">${esc(initials)}</span><span class="me-t"><b>${esc(name)}</b><small>${acct?.username ? esc(acct.username) : ctx.demo ? 'Sample data' : 'Signed in with Microsoft'}</small></span></section>
+    <div class="stiles">
+      ${tile(sync, null, sync.act)}
+      ${tile({ t: checks ? `${checks} to check` : 'All clear', s: 'Check-up', tone: checks ? 'w' : 'g' }, '#/health')}
+      ${tile({ t: lastBackup ? 'Backed up' : 'No backup yet', s: lastBackup ? daysAgo(lastBackup) : 'tap to make one', tone: lastBackup && Date.now() - Date.parse(lastBackup) < 45 * 86400000 ? 'g' : 'w' }, '#/backups')}
+      ${tile({ t: 'Version', s: (window.MFS_BUILD || '').slice(0, 10) ? fmtDate((window.MFS_BUILD || '').slice(0, 10)) + ' · check' : 'check for update', tone: 'n' }, null, 'checkUpdate')}
+    </div>
+    ${group('Your money', [
+      row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),
+      row('#/pensions', 'pension', 'g', 'Pensions'),
+      row('#/securities', 'invest', 'g', 'Investments and prices', L.securities.length ? `<small>${L.securities.length}</small>` : ''),
+      row('#/payees', 'payees', 'g', 'Payees'),
+      row('#/categories', 'tag', 'g', 'Categories', `<small>${L.categories.length}</small>`),
+      row('#/rules', 'rules', 'g', 'Rules for categorising', L.rules.length ? `<small>${L.rules.length}</small>` : ''),
+    ])}
+    ${group('Bring data in', [
+      row('#/bank', 'bank', 'b', 'Bank statement', '<small>file, screenshot, scan</small>'),
+      row('#/import', 'sheet', 'b', 'Excel workbook'),
+      row('#/qif', 'file', 'b', 'Quicken history'),
+    ])}
+    ${group('Send data out', [
+      row('#', 'down', 'b', 'Export to Excel', '', 'export'),
+      row('#', 'down', 'b', 'Export to Quicken', '', 'exportQif'),
+      row(`#/taxsummary/${api.chosenTaxYear ? api.chosenTaxYear() : ''}`, 'pdf', 'b', 'Tax-year summary'),
+    ])}
+    ${group('Safety', [
+      row('#/backups', 'shield', 'n', 'Backups', lastBackup ? `<small>${daysAgo(lastBackup)}</small>` : ''),
+      row('#/archives', 'archive', 'n', 'Archives'),
+      row('#', 'sync', 'n', 'Reload from OneDrive', '', 'reload'),
+      row('#', 'lock', 'n', 'Privacy and your data', '', 'privacy'),
+    ])}
+    ${group('App', [
+      row('#/settings', 'gear', 'n', 'Settings', '<small>tax, currencies, this device</small>'),
+      row('#', 'plus', 'n', 'Add an account', '', 'newAccount'),
+      row('#/help', 'help', 'n', 'Help'),
+    ])}
+    ${acct ? '<button class="wide signout" data-act="signOut">Sign out</button>' : ''}
+    <p class="center small version">Version ${esc(window.MFS_BUILD || '')}</p>`;
 }
+actions.privacy = () => modal('Privacy and your data', `<div class="form">
+  <p>Your ledger is the file <i>ledger.json</i> in your OneDrive, in <i>Apps › ${esc(ctx.appFolderName)}</i>. Exports, backups and attachments go in the same folder. The app can't see any of your other OneDrive files, and nothing is stored anywhere else.</p>
+  <p>To work offline, this device keeps an encrypted copy that only this app can read. Signing out deletes it. You can turn it off in Settings › This device.</p>
+  <p>OneDrive keeps version history for the file, so an earlier copy can be restored from OneDrive.com if needed.</p></div>`);
 actions.checkUpdate = async () => {
   toast('Checking…');
   sessionStorage.removeItem('mfs-reloaded');
@@ -1562,7 +1621,9 @@ function settingsView() {
         <p class="foot">${L.settings?.ratesDate ? `Rates last set ${fmtDate(L.settings.ratesDate)}. ` : ''}“Fill in today's rates” asks the European Central Bank's published reference rates (via frankfurter.app) for the currencies above. Only the currency codes are sent, never your figures.</p>`
         : '<p class="foot">All your accounts are in pounds. To use another currency, choose it for an account above.</p>'}
     </section>
-    ${settingsSections.map((fn) => fn()).join('')}`;
+    ${settingsSections.map((fn) => fn()).join('')}
+    <h2 class="more-h">Start again</h2>
+    <ul class="list danger-zone"><li><a class="row" href="#" data-act="wipe"><span class="neg">Delete all data and start again</span><span>›</span></a></li></ul>`;
 }
 const acctUpdate = (id, patch) => store.apply({ type: 'upsertAccount', account: { ...accountById(store.ledger, id), ...patch } });
 actions.setTax = (el) => acctUpdate(el.dataset.id, { taxFree: !el.checked });

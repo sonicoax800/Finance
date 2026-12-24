@@ -82,5 +82,5 @@ export function installTax(api) {
       </article>`;
   };
   actions.printDoc = () => window.print();
-  api.moreItems.push({ html: () => `<li><a class="row" href="#/taxsummary/${chosenYear()}"><span>Tax-year summary (PDF)</span><span>›</span></a></li>` });
+  api.chosenTaxYear = chosenYear;
 }

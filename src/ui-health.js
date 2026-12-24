@@ -24,7 +24,7 @@ export function installHealth(api) {
     const bits = [r.problems && `${r.problems} thing${r.problems === 1 ? '' : 's'} to look at`, r.suggestions && `${r.suggestions} suggestion${r.suggestions === 1 ? '' : 's'}`].filter(Boolean).join(', ');
     return `<a class="notice" href="#/health"><b>Check-up: ${bits}</b><span>Open</span></a>`;
   });
-  api.moreItems.push({ html: () => { const r = run(); const n = r.problems + r.suggestions; return `<li><a class="row" href="#/health"><span>Check-up</span><span>${n ? `<i class="count">${n}</i> ` : ''}›</span></a></li>`; } });
+  api.healthCount = () => { const r = run(); return r.problems + r.suggestions; };
 
   api.views.health = () => {
     const l = L(), r = run();
