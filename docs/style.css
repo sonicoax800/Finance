@@ -824,3 +824,4 @@ h3.sub { font-size: 14px; margin: 14px 0 4px; }
 @media (min-width: 600px) { .setup-acct { grid-template-columns: 160px 1fr 130px; } }
 .setup-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
 @media (min-width: 1024px) { main.cols > .stiles, main.cols > .install-g, main.cols > section.card.me { grid-column: 1 / -1; } }
+.user-btns { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 18px; } .user-btns .wide { width: 100%; } .who { display: grid; gap: 10px; width: 100%; max-width: 320px; margin: 10px auto; }

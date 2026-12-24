@@ -1286,7 +1286,7 @@ function moreView() {
       row('#/whatsnew', 'file', 'n', "What's new", `<small>${esc(window.MFS_VERSION || '')}</small>`),
       row('#/help', 'help', 'n', 'Help'),
     ])}
-    ${acct ? '<button class="wide signout" data-act="signOut">Sign out</button>' : ''}
+    ${acct || ctx.switchUser ? `<div class="btn-row user-btns">${ctx.switchUser && !ctx.demo ? '<button class="wide" data-act="switchUser">Switch user</button>' : ''}${acct ? '<button class="wide signout" data-act="signOut">Sign out</button>' : ''}</div>` : ''}
     <p class="center small version">Version ${esc(window.MFS_VERSION || '')} · ${esc(window.MFS_BUILD ? fmtDate(window.MFS_BUILD.slice(0, 10)) + ', ' + window.MFS_BUILD.slice(11) : '')}</p>`;
 }
 views.whatsnew = () => `<header><a href="#/more" class="back">‹ More</a></header>
@@ -1316,7 +1316,18 @@ actions.checkUpdate = async () => {
   if (!v) toast("Couldn't check. Are you online?");
   else if (v <= window.MFS_BUILD) toast(`You have the latest version, ${window.MFS_VERSION || ''}`);
 };
-actions.signOut = () => (ctx.signOut ? ctx.signOut() : ctx.auth.signOut());
+actions.signOut = () => { if (confirm('Sign out? Your copy on this device and your lock are removed. Anyone else who uses the app here keeps theirs.')) (ctx.signOut ? ctx.signOut() : ctx.auth.signOut()); };
+actions.switchUser = () => {
+  const me = ctx.owner, others = (ctx.auth?.accounts?.() || []).filter((a) => a.homeAccountId !== me);
+  const w = modal('Switch user', `<div class="form"><p class="small">Each person has their own accounts in their own OneDrive, and their own copy and lock on this device.</p>
+    <ul class="list mlist">${others.map((a) => `<li><a class="row" href="#" data-uid="${esc(a.homeAccountId)}"><span class="p"><b>${esc(a.name || a.username)}</b><small>${esc(a.username || '')}</small></span><span>›</span></a></li>`).join('')}
+    <li><a class="row" href="#" data-uid=""><span class="p"><b>Someone else</b><small>Sign in with another Microsoft account</small></span><span>›</span></a></li></ul></div>`);
+  $$('[data-uid]', w).forEach((el) => el.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (el.dataset.uid && ctx.auth.useAccount(el.dataset.uid)) { localStorage.setItem('mfs-owner', el.dataset.uid); location.hash = '#/'; location.reload(); }
+    else ctx.switchUser();
+  }));
+};
 actions.wipe = () => {
   const L = store.ledger;
   const wrap = modal('Delete all data', `<form class="form">

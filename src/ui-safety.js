@@ -69,7 +69,7 @@ export function installSafety(api) {
       <div class="lock-opts">
         <div class="lo-row"><span><b>Face ID / Touch ID / Windows Hello</b><small>${s.credId ? 'On' : 'Off'}</small></span>${s.credId ? '<button data-act="bioOff">Turn off</button>' : '<button data-act="bioOn">Turn on</button>'}</div>
         <div class="lo-row"><span><b>PIN</b><small>${s.pinHash ? 'Set' : 'Not set'}</small></span><span>${s.pinHash ? '<button data-act="pinOff">Remove</button> ' : ''}<button data-act="pinSet">${s.pinHash ? 'Change' : 'Set a PIN'}</button></span></div>
-        <div class="lo-row"><span><b>Copy for working offline</b><small>${localStorage.getItem('mfs-offline') === 'off' ? 'Off' : 'On: encrypted, readable only by this app on this device'}</small></span>${localStorage.getItem('mfs-offline') === 'off' ? '<button data-act="offlineOn">Turn on</button>' : '<button data-act="offlineOff">Turn off</button>'}</div>
+        ${(() => { const off = localStorage.getItem('mfs-offline') === 'off' || (api.ctx.owner && localStorage.getItem('mfs-offline:' + api.ctx.owner) === 'off'); return `<div class="lo-row"><span><b>Copy for working offline</b><small>${off ? 'Off' : 'On: encrypted with your own key, readable only by this app on this device. Other people who sign in here have separate copies.'}</small></span>${off ? '<button data-act="offlineOn">Turn on</button>' : '<button data-act="offlineOff">Turn off</button>'}</div>`; })()}
         ${lockEnabled() ? `<label class="lo-row"><span><b>Lock after</b></span><select data-act="lockAfter">${[[0, 'Immediately'], [1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour']].map(([v, t]) => `<option value="${v}" ${+(s.after ?? 5) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
       </div></section>`;
   });
@@ -78,12 +78,13 @@ export function installSafety(api) {
     try { await enrolBiometric(BRAND.name); api.toast('Lock turned on'); api.render(); } catch (e) { alert('That didn\'t work: ' + (e.message || e)); }
   };
   actions.offlineOff = async () => {
-    if (!confirm('Turn off the offline copy? The encrypted copy is deleted from this device, and the app will need a connection to open.')) return;
-    localStorage.setItem('mfs-offline', 'off');
-    const { clearLocalCache } = await import('./localcache.js');
-    await clearLocalCache(); api.store.cache = null; api.render();
+    if (!confirm('Turn off your offline copy? Your encrypted copy is deleted from this device, and the app will need a connection to open for you. Anyone else\'s copy on this device isn\'t affected.')) return;
+    const owner = api.ctx.owner;
+    const lc = await import('./localcache.js');
+    if (owner) { localStorage.setItem('mfs-offline:' + owner, 'off'); await lc.clearOwnerCache(owner); } else { localStorage.setItem('mfs-offline', 'off'); await lc.clearLocalCache(); }
+    api.store.cache = null; api.render();
   };
-  actions.offlineOn = () => { localStorage.removeItem('mfs-offline'); api.toast('Turned on. It takes effect the next time the app opens.'); api.render(); };
+  actions.offlineOn = () => { localStorage.removeItem('mfs-offline'); if (api.ctx.owner) localStorage.removeItem('mfs-offline:' + api.ctx.owner); api.toast('Turned on. It takes effect the next time the app opens.'); api.render(); };
   actions.bioOff = () => { const s = lockSettings(); delete s.credId; saveLock(s); api.render(); };
   actions.pinOff = () => { const s = lockSettings(); delete s.pinHash; delete s.pinSalt; delete s.pinLen; saveLock(s); api.render(); };
   actions.pinSet = async () => {

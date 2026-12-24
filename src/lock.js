@@ -1,6 +1,12 @@
 // App lock: Face ID / Touch ID / Windows Hello through the browser's passkey support,
 // or a PIN. Settings live on this device only (localStorage), never in OneDrive.
-const KEY = 'mfs-lock';
+// One lock per person on this device
+let KEY = 'mfs-lock';
+export function setLockUser(owner) {
+  const k = 'mfs-lock:' + owner;
+  try { const old = localStorage.getItem('mfs-lock'); if (old && !localStorage.getItem(k)) { localStorage.setItem(k, old); localStorage.removeItem('mfs-lock'); } } catch { /* */ }
+  KEY = k;
+}
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 

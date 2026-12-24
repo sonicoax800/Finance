@@ -4,7 +4,8 @@ import { startUI } from './ui.js';
 import { demoLedger } from './demo.js';
 import { BRAND, seal } from './brand.js';
 import { lockGate } from './ui-safety.js';
-import { createLocalCache, clearLocalCache } from './localcache.js';
+import { createLocalCache, clearOwnerCache, cachedOwners } from './localcache.js';
+import { setLockUser } from './lock.js';
 
 // Keeps the app itself (not your data) available offline.
 import { BUILD, VERSION } from './build.js';
@@ -64,6 +65,21 @@ function retry(label = 'Try again') {
   return `<button class="primary big-btn" id="again">${label}</button>`;
 }
 function bindRetry() { document.getElementById('again')?.addEventListener('click', () => location.reload()); }
+// People who have used the app on this device: their Microsoft account id and name, nothing else.
+function knownUsers() { try { return JSON.parse(localStorage.getItem('mfs-users')) || []; } catch { return []; } }
+function rememberUser(a) {
+  const list = knownUsers().filter((u) => u.id !== a.homeAccountId);
+  list.unshift({ id: a.homeAccountId, name: a.name || a.username || 'Me', at: Date.now() });
+  try { localStorage.setItem('mfs-users', JSON.stringify(list.slice(0, 8))); } catch { /* */ }
+}
+function chooseUser(people) {
+  return new Promise((res) => {
+    welcome(`<p class="msg">You're offline. Whose accounts?</p>
+      <div class="who">${people.map((u) => `<button class="big-btn" data-id="${esc(u.id)}">${esc(u.name)}</button>`).join('')}</div>
+      <p class="fine">Each person's copy on this device is separate and locked with their own lock.</p>`, { full: true });
+    document.querySelectorAll('.who button').forEach((b) => b.addEventListener('click', () => res(b.dataset.id)));
+  });
+}
 function done() { document.body.classList.remove('on-welcome'); }
 
 async function main() {
@@ -87,16 +103,33 @@ async function main() {
   let auth;
   try { auth = await createAuth(cfg); } catch (e) { auth = null; }
   const account = auth?.account();
-  const owner = account?.homeAccountId || localStorage.getItem('mfs-owner');
-  const keepCopy = localStorage.getItem('mfs-offline') !== 'off';
-  const cache = keepCopy && owner ? createLocalCache(owner) : null;
+  const users = knownUsers();
+  if (account) rememberUser(account);
+  let owner = account?.homeAccountId || localStorage.getItem('mfs-owner');
   if (account) localStorage.setItem('mfs-owner', account.homeAccountId);
-  const signOut = async () => { await clearLocalCache(); localStorage.removeItem('mfs-owner'); auth?.signOut(); };
-  if (!account && cache && !navigator.onLine) {
-    // Offline and the sign-in can't be checked: open the copy on this device
-    const store = new Store(new GraphStorage(() => auth.getToken()), cache);
-    if (await store.loadOffline()) { done(); await lockGate({ onForgot: signOut }); startUI(store, { auth, appFolderName: cfg.appName || 'Finance', signOut }); return; }
+  const offlineOn = (id) => localStorage.getItem('mfs-offline') !== 'off' && localStorage.getItem('mfs-offline:' + id) !== 'off';
+  // Signing out removes only this person's copy and lock; others on this device keep theirs.
+  const signOutFor = (id) => async () => {
+    await clearOwnerCache(id);
+    try { localStorage.removeItem('mfs-lock:' + id); localStorage.setItem('mfs-users', JSON.stringify(knownUsers().filter((u) => u.id !== id))); if (localStorage.getItem('mfs-owner') === id) localStorage.removeItem('mfs-owner'); } catch { /* */ }
+    if (auth && auth.account()?.homeAccountId === id) auth.signOut(); else location.reload();
+  };
+  const switchUser = () => auth?.signIn();
+  if (!account && !navigator.onLine) {
+    // Offline and the sign-in can't be checked: open a copy on this device, asking whose if there's more than one
+    const have = await cachedOwners();
+    const people = users.filter((u) => have.includes(u.id) && offlineOn(u.id));
+    if (people.length > 1) owner = await chooseUser(people);
+    else if (people.length === 1) owner = people[0].id;
+    if (owner && have.includes(owner)) {
+      setLockUser(owner);
+      const store = new Store(new GraphStorage(() => auth.getToken()), createLocalCache(owner));
+      if (await store.loadOffline()) { done(); await lockGate({ onForgot: signOutFor(owner) }); startUI(store, { auth, appFolderName: cfg.appName || 'Finance', signOut: signOutFor(owner), switchUser, owner, userName: users.find((u) => u.id === owner)?.name }); return; }
+    }
   }
+  const cache = owner && offlineOn(owner) ? createLocalCache(owner) : null;
+  if (owner) setLockUser(owner);
+  const signOut = signOutFor(owner);
   if (!auth) { welcome(`<p class="msg">Couldn't reach Microsoft to sign in. Check your connection.</p>${retry()}`); bindRetry(); return; }
   if (!account) {
     welcome(`<button class="primary big-btn" id="signin">Sign in with Microsoft</button>
@@ -118,7 +151,7 @@ async function main() {
   }
   done();
   await lockGate({ onForgot: signOut });
-  startUI(store, { auth, appFolderName: cfg.appName || 'Finance', signOut });
+  startUI(store, { auth, appFolderName: cfg.appName || 'Finance', signOut, switchUser, owner, userName: account.name || account.username });
 }
 
 main().catch((e) => { welcome(`<p class="msg">Something went wrong: ${esc(e.message || e)}</p>${retry('Reload')}`); bindRetry(); });

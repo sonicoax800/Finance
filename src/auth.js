@@ -24,6 +24,8 @@ export async function createAuth(cfg) {
   return {
     account: () => pca.getActiveAccount(),
     signIn: () => pca.loginRedirect({ scopes: SCOPES, prompt: 'select_account' }),
+    accounts: () => pca.getAllAccounts(),
+    useAccount: (homeAccountId) => { const a = pca.getAllAccounts().find((x) => x.homeAccountId === homeAccountId); if (a) pca.setActiveAccount(a); return !!a; },
     signOut: () => pca.logoutRedirect({ account: pca.getActiveAccount() }),
     async getToken() {
       const account = pca.getActiveAccount();

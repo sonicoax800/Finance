@@ -2,6 +2,11 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.34', date: '2026-12-24', items: [
+    'More than one person can use the app on the same device, each with their own accounts in their own OneDrive, their own encrypted offline copy and their own lock.',
+    'Switch user in More. Offline, the app asks whose accounts to open.',
+    'Signing out removes only your copy and lock from the device.',
+  ] },
   { v: '1.33', date: '2026-12-24', items: [
     'Install the app from More: a one-tap install on Windows in Edge or Chrome, and step-by-step help for adding it to an iPhone or iPad Home Screen.',
     'On an iPad held sideways and on a computer, the sections move to a sidebar and overview screens use two columns.',
