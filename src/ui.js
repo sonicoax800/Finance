@@ -27,6 +27,7 @@ import { installPension } from './ui-pension.js';
 import { installInsights } from './ui-insights.js';
 import { installTaxPlan } from './ui-taxplan.js';
 import { installPortfolio } from './ui-portfolio.js';
+import { installRecords } from './ui-records.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
 // Extension points used by the feature modules (ui-*.js).
@@ -60,7 +61,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -185,7 +186,7 @@ function navLabel(h) {
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
     import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
-    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', whatsnew: "What's new" };
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', activity: 'Activity', filecheck: 'File check', whatsnew: "What's new" };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -1217,6 +1218,8 @@ function moreView() {
     ${group('Safety', [
       row('#/backups', 'shield', 'n', 'Backups', lastBackup ? `<small>${fmtDate(lastBackup)}</small>` : backupMonth ? `<small>${fmtDate(backupMonth + '-01').replace(/^\d+ /, '')}</small>` : ''),
       row('#/archives', 'archive', 'n', 'Archives'),
+      row('#/activity', 'review', 'n', 'Activity log'),
+      row('#/filecheck', 'shield', 'n', 'File check'),
       row('#', 'sync', 'n', 'Reload from OneDrive', '', 'reload'),
       row('#', 'lock', 'n', 'Privacy and your data', '', 'privacy'),
     ])}

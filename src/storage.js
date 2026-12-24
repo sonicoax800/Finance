@@ -3,6 +3,7 @@
 // permission can reach. Nothing is stored anywhere else, including the browser.
 
 import { emptyLedger, applyOp, normalize } from './ledger.js';
+import { checkFile, describeOps } from './filecheck.js';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
 const LEDGER_FILE = 'ledger.json';
@@ -145,6 +146,7 @@ export class Store {
     this.ledger = normalize(ledger || emptyLedger());
     this.etag = etag;
     this.isNew = !ledger;
+    this.fileCheck = checkFile(this.ledger);
     this.offline = false;
     const local = await this.cache?.load();
     if (local?.pending?.length) {
@@ -167,6 +169,8 @@ export class Store {
   }
 
   apply(...ops) {
+    if (this.guard && !this.guard(ops)) return Promise.resolve(false);
+    if (!ops.every((o) => o.type === 'audit' || o.noAudit)) ops = [...ops, { type: 'audit', entry: { at: new Date().toISOString(), device: this.device || 'This device', what: describeOps(ops), n: ops.length }, noUndo: ops.every((o) => o.noUndo) }];
     const undoable = !ops.every((o) => o.noUndo);
     if (undoable) {
       this.undoStack.push(JSON.stringify(this.ledger));
@@ -184,7 +188,8 @@ export class Store {
     if (!prev) return;
     this.lastChange = 0;
     const op = { type: 'replaceAll', ledger: JSON.parse(prev) };
-    applyOp(this.ledger, op); this.pending.push(op);
+    const au = { type: 'audit', entry: { at: new Date().toISOString(), device: this.device || 'This device', what: 'undid the last change', n: 1 } };
+    applyOp(this.ledger, op); applyOp(this.ledger, au); this.pending.push(op, au);
     this.persist(); this.emit();
     return this.save();
   }
@@ -199,6 +204,9 @@ export class Store {
           let ok = false;
           for (let attempt = 0; attempt < 5 && !ok; attempt++) {
             try {
+              const chk = checkFile(this.ledger);
+              this.fileCheck = chk;
+              if (!chk.ok) throw new Error('Not saved, to protect your file: ' + chk.fatal[0] + ' Undo the last change or reload.');
               this.etag = await this.storage.saveLedger(this.ledger, this.etag);
               this.pending = this.pending.slice(sent);
               ok = true;

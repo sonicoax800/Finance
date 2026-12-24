@@ -431,6 +431,14 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'records', title: 'Activity log, closed tax years and file check', html: `
+<ul>
+<li><b>Activity log</b> (More › Activity log) lists each change: what it was, when, and on which device. It keeps the last 1,000, inside your file in OneDrive. Give each device a name in Settings › This device (it starts as iPhone, iPad, Windows PC and so on). Tap a device to see only its changes.</li>
+<li><b>Closed tax years</b> (Settings): once your return is filed, close the year. Anything dated in a closed year that would be added, changed or deleted asks first. Restoring a backup isn't affected. Reopen at any time.</li>
+<li><b>File check</b> (More › File check) runs when the file opens and before every save. If a change would leave the file damaged, such as an amount that isn't a whole number of pence or a missing date, the save is stopped and you're told why; undo the change or reload. Smaller problems, like transactions for an account that no longer exists or a deleted category, show as a notice and can be tidied in one tap.</li>
+</ul>`,
+  },
+  {
     id: 'portfolio', title: 'Performance, allocation and dividends', html: `
 <ul>
 <li>These are on <b>Reports › Investments</b>.</li>

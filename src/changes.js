@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.32', date: '2026-12-24', items: [
+    'Activity log: every change, with the time and the device it was made on (More › Activity log). Name each device in Settings.',
+    'Close a tax year once your return is filed: the app asks before anything dated in it is changed.',
+    'File check: your file is checked when it opens and before every save. A save that would damage it is stopped, and smaller problems can be tidied in one tap.',
+    "Tax sums are now tested against HMRC and GOV.UK worked examples, including HMRC's share-matching example and the taper on gifts.",
+  ] },
   { v: '1.31', date: '2026-12-24', items: [
     'UK fund prices: with a free EODHD key, Fetch prices gets the latest price for OEICs and unit trusts from their ISIN.',
     'Performance over 1, 3 and 5 years, for all investments or one account, allowing for money paid in and out, and compared with a benchmark of your choice.',
