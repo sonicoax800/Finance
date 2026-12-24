@@ -1121,7 +1121,7 @@ function moreView() {
     <div class="stiles">
       ${tile(sync, null, sync.act)}
       ${tile({ t: checks ? `${checks} to check` : 'All clear', s: 'Check-up', tone: checks ? 'w' : 'g' }, '#/health')}
-      ${tile(lastBackup ? { t: 'Backed up', s: daysAgo(lastBackup), tone: Date.now() - Date.parse(lastBackup) < 45 * 86400000 ? 'g' : 'w' }
+      ${tile(lastBackup ? { t: `Backed up ${fmtDate(lastBackup).replace(/ 20(\d\d)$/, ' ’$1')}`, s: daysAgo(lastBackup), tone: Date.parse(todayISO()) - Date.parse(lastBackup) < 8 * 86400000 ? 'g' : 'w' }
         : backupMonth ? { t: 'Backed up', s: backupMonth === todayISO().slice(0, 7) ? 'this month' : 'in ' + fmtDate(backupMonth + '-01').replace(/^\d+ /, ''), tone: backupMonth === todayISO().slice(0, 7) ? 'g' : 'w' }
           : { t: 'No backup yet', s: 'tap to make one', tone: 'w' }, '#/backups')}
       ${tile({ t: `Version ${esc(window.MFS_VERSION || '')}`, s: (window.MFS_BUILD || '').slice(0, 10) ? fmtDate((window.MFS_BUILD || '').slice(0, 10)) + ' · check' : 'check for update', tone: 'n' }, null, 'checkUpdate')}
@@ -1145,7 +1145,7 @@ function moreView() {
       row(`#/taxsummary/${api.chosenTaxYear ? api.chosenTaxYear() : ''}`, 'pdf', 'b', 'Tax-year summary'),
     ])}
     ${group('Safety', [
-      row('#/backups', 'shield', 'n', 'Backups', lastBackup ? `<small>${daysAgo(lastBackup)}</small>` : backupMonth ? `<small>${fmtDate(backupMonth + '-01').replace(/^\d+ /, '')}</small>` : ''),
+      row('#/backups', 'shield', 'n', 'Backups', lastBackup ? `<small>${fmtDate(lastBackup)}</small>` : backupMonth ? `<small>${fmtDate(backupMonth + '-01').replace(/^\d+ /, '')}</small>` : ''),
       row('#/archives', 'archive', 'n', 'Archives'),
       row('#', 'sync', 'n', 'Reload from OneDrive', '', 'reload'),
       row('#', 'lock', 'n', 'Privacy and your data', '', 'privacy'),

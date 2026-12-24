@@ -99,15 +99,40 @@ export function installSafety(api) {
   actions.lockAfter = (el) => { const s = lockSettings(); s.after = +el.value; saveLock(s); };
 
   // ---------------- backups
-  const monthKey = () => todayISO().slice(0, 7);
+  // Automatic backups: once a week (the first time the app opens 7 days or more after the last
+  // backup), or only when asked. Older copies are thinned out: everything from the last 3 months,
+  // then the first backup of each month.
+  const freq = () => L().settings?.backupFreq || 'weekly';
+  const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  async function prune() {
+    try {
+      const files = await api.store.storage.list('Backups');
+      const dated = files.map((f) => ({ f, d: (f.name.match(/ledger-(\d{4}-\d\d-\d\d)/) || [])[1] })).filter((x) => x.d).sort((a, b) => a.f.name.localeCompare(b.f.name));
+      const keepMonth = new Set();
+      for (const x of dated) {
+        if (days(x.d, todayISO()) <= 92) continue;
+        const m = x.d.slice(0, 7);
+        if (!keepMonth.has(m)) { keepMonth.add(m); continue; }
+        await api.store.storage.remove(`Backups/${x.f.name}`);
+      }
+    } catch { /* tidying is best effort */ }
+  }
+  async function backup(auto) {
+    const stamp = auto ? todayISO() : `${todayISO()}-${new Date().toTimeString().slice(0, 5).replace(':', '')}`;
+    await api.store.storage.upload(`Backups/ledger-${stamp}.json`, new Blob([JSON.stringify(L())], { type: 'application/json' }));
+    api.store.apply({ type: 'setSettings', settings: { lastBackup: todayISO().slice(0, 7), lastBackupAt: todayISO() }, noUndo: true });
+    prune();
+  }
   api.bootHooks.push(async () => {
-    if (api.ctx.demo) return;
+    if (api.ctx.demo || freq() !== 'weekly') return;
     const l = L();
-    if (l.settings?.lastBackup === monthKey() || !l.accounts.length) return;
-    await api.store.storage.upload(`Backups/ledger-${monthKey()}.json`, new Blob([JSON.stringify(l)], { type: 'application/json' }));
-    api.store.apply({ type: 'setSettings', settings: { lastBackup: monthKey(), lastBackupAt: todayISO() }, noUndo: true });
+    if (!l.accounts.length) return;
+    const last = l.settings?.lastBackupAt;
+    if (last && days(last, todayISO()) < 7) return;
+    await backup(true);
   });
   let backupList = null;
+  const backupLabel = (n) => { const m = n.match(/ledger-(\d{4}-\d\d-\d\d)(?:-(\d\d)(\d\d))?/); if (m) return fmtDate(m[1]) + (m[2] ? `, ${m[2]}:${m[3]}` : ', weekly'); const mm = n.match(/ledger-(\d{4}-\d\d)\.json/); return mm ? fmtDate(mm[1] + '-01').replace(/^\d+ /, '') + ', monthly' : n; };
   views.backups = () => {
     if (!backupList) {
       backupList = 'loading';
@@ -120,20 +145,21 @@ export function installSafety(api) {
     }
     const body = backupList === 'loading' ? '<p class="pad small">Loading…</p>'
       : backupList.error ? `<p class="pad warn">${esc(backupList.error)}</p>`
-        : `<ul class="list">${backupList.map((b) => `<li><div class="row"><span class="p"><b>${esc(b.name.replace(/^ledger-|\.json$/g, ''))}</b><small>${fmtDate(b.modified.slice(0, 10))} · ${Math.round(b.size / 1024)} KB</small></span><button data-act="restore" data-n="${esc(b.name)}">Restore</button></div></li>`).join('') || '<li class="empty">No backups yet</li>'}</ul>`;
+        : `<ul class="list">${backupList.map((b) => `<li><div class="row"><span class="p"><b>${esc(backupLabel(b.name))}</b><small>${fmtDate(b.modified.slice(0, 10))} · ${Math.round(b.size / 1024)} KB</small></span><button data-act="restore" data-n="${esc(b.name)}">Restore</button></div></li>`).join('') || '<li class="empty">No backups yet</li>'}</ul>`;
     return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/backups">Help</a></header>
       <h1 class="pad">Backups</h1>
-      <section class="card"><p class="small">At the start of each month the app saves a copy of your ledger in OneDrive, in Apps › ${esc(api.ctx.appFolderName)} › Backups. OneDrive's own version history is there too.</p>
-        <button class="primary" data-act="backupNow">Back up now</button></section>${body}`;
+      <section class="card">
+        <div class="stat-row"><div><span>Last backup</span><b>${L().settings?.lastBackupAt ? fmtDate(L().settings.lastBackupAt) : 'None yet'}</b></div>
+        <div><span>Next automatic one</span><b>${freq() === 'weekly' ? (L().settings?.lastBackupAt ? fmtDate(new Date(Date.parse(L().settings.lastBackupAt) + 7 * 86400000).toISOString().slice(0, 10)) : 'next time you open the app') : 'Off'}</b></div></div>
+        <div class="seg small center-seg"><button class="${freq() === 'weekly' ? 'on' : ''}" data-act="backupFreq" data-v="weekly">Every week</button><button class="${freq() === 'manual' ? 'on' : ''}" data-act="backupFreq" data-v="manual">Only when I ask</button></div>
+        <p class="small">Copies of your ledger are saved in OneDrive, in Apps › ${esc(api.ctx.appFolderName)} › Backups. Every copy from the last 3 months is kept, then one a month. OneDrive's own version history is there too.</p>
+        <button class="primary wide" data-act="backupNow">Back up now</button></section>${body}`;
   };
   actions.backupNow = async () => {
-    const name = `ledger-${todayISO()}-${new Date().toTimeString().slice(0, 5).replace(':', '')}.json`;
-    try {
-      await api.store.storage.upload(`Backups/${name}`, new Blob([JSON.stringify(L())], { type: 'application/json' }));
-      backupList = null; api.store.apply({ type: 'setSettings', settings: { lastBackupAt: todayISO() }, noUndo: true }); api.toast('Backed up'); api.render();
-    }
+    try { await backup(false); backupList = null; api.toast('Backed up'); api.render(); }
     catch (e) { alert('Backup failed: ' + e.message); }
   };
+  actions.backupFreq = (el) => api.store.apply({ type: 'setSettings', settings: { backupFreq: el.dataset.v }, noUndo: true });
   actions.restore = async (el) => {
     const name = el.dataset.n;
     const typed = prompt(`Restore ${name}? Everything in the app will be replaced with that copy, on every device. Your current data stays in OneDrive's version history.\n\nType RESTORE to confirm.`);

@@ -288,7 +288,9 @@ export const HELP = [
   {
     id: 'backups', title: 'Backups', html: `
 <ul>
-<li>At the start of each month, the first time you open the app, a copy of your ledger is saved in OneDrive, in Apps › Finance › Backups, named by month.</li>
+<li>Once a week, the first time you open the app 7 days or more after the last backup, a copy of your ledger is saved in OneDrive, in Apps › Finance › Backups, named by date. Choose <b>Only when I ask</b> on the Backups screen to turn this off.</li>
+<li>Every copy from the last 3 months is kept; older ones are thinned to the first of each month, so the folder doesn't keep growing.</li>
+<li>The More screen shows the date of the last backup. It turns gold if it's more than a week old.</li>
 <li>More › <b>Backups</b> lists them. Tap <b>Back up now</b> for an extra copy, for example before a big import.</li>
 <li><b>Restore</b> replaces everything in the app with that copy, on every device, after you type RESTORE. What you had before is still in OneDrive's version history for ledger.json.</li>
 </ul>`,
