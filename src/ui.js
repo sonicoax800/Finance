@@ -26,6 +26,7 @@ import { installHealth } from './ui-health.js';
 import { installPension } from './ui-pension.js';
 import { installInsights } from './ui-insights.js';
 import { installTaxPlan } from './ui-taxplan.js';
+import { installPortfolio } from './ui-portfolio.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
 // Extension points used by the feature modules (ui-*.js).
@@ -59,7 +60,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {

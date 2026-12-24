@@ -431,6 +431,16 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'portfolio', title: 'Performance, allocation and dividends', html: `
+<ul>
+<li>These are on <b>Reports › Investments</b>.</li>
+<li><b>Performance</b> shows the gain over 1, 3 and 5 years (the change in value less money paid in), the return on the money at work, and the yearly rate allowing for when money went in or out. Choose all investment accounts and pension pots, or one. An account that started during the period counts its first value as money paid in. Pick an investment to compare with, such as a global tracker; its yearly price change is shown alongside, from the prices you've recorded.</li>
+<li><b>Asset allocation</b> splits your holdings into shares, bonds, property, cash and other. Set what each investment is mostly in with Edit on the investment; money not invested is cash. Set targets to see the drift and how much to move to get back in line. You can choose how pension pots with only a total value are counted.</li>
+<li><b>Dividends to come</b> repeats last year's dividends a year on, scaled to the units you hold now, as a 12-month calendar.</li>
+<li><b>UK fund prices:</b> Alpha Vantage covers shares and ETFs by ticker but not most OEICs and unit trusts. Add a free key from eodhd.com in Settings › Share and fund prices, and give each fund its ISIN; Fetch prices then gets its latest price. Only the ISIN is sent. Tick "prices are in pence" on a fund if its price comes back 100 times too big.</li>
+</ul>`,
+  },
+  {
     id: 'sa', title: 'Self Assessment and ways to save tax', html: `
 <ul>
 <li><b>Self Assessment</b> (More › Self Assessment, or Reports › Tax) shows the figure from your records for each box on the return, grouped by page: interest and dividends (SA100 page TR 3), pension payments and Gift Aid (TR 4), capital gains on shares and funds (SA108) and UK property (SA105). Tap a figure to copy it, then paste it into HMRC's online return. Choose the tax year at the top.</li>

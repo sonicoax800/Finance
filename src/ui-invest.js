@@ -8,6 +8,7 @@ import {
   pensionAllowance, pensionContributions, annualAllowance,
 } from './invest.js';
 import { multiLine, monthLabel, symbol } from './charts.js';
+import { ASSET_CLASSES, assetOf } from './portfolio.js';
 
 export function installInvest(api) {
   const { esc, $, $$, actions, views } = api;
@@ -172,6 +173,7 @@ export function installInvest(api) {
         <label><span>Name</span><input name="name" required value="${esc(s.name)}" placeholder="e.g. Vanguard FTSE Global All Cap"></label>
         <div class="two"><label><span>Ticker</span><input name="ticker" value="${esc(s.ticker)}" placeholder="e.g. VWRL.LON"></label><label><span>ISIN</span><input name="isin" value="${esc(s.isin)}" placeholder="e.g. GB00BD3RZ582"></label></div>
         <label><span>Type</span><select name="kind">${Object.entries(SEC_KINDS).map(([k, v]) => `<option value="${k}" ${k === s.kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label><span>Mostly invested in</span><select name="asset">${Object.entries(ASSET_CLASSES).map(([k, v]) => `<option value="${k}" ${k === assetOf(s) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label class="check"><input type="checkbox" name="pence" ${s.pence ? 'checked' : ''}> Fetched prices are in pence (GBX), as many London-listed shares are</label>
         <div class="buttons"><button class="primary">Save</button></div></form></div>`;
     document.body.appendChild(wrap);
@@ -180,7 +182,7 @@ export function installInvest(api) {
     $('[data-x]', wrap).addEventListener('click', () => { close(); done(null); });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const rec = { ...s, name: form.name.value.trim(), ticker: form.ticker.value.trim().toUpperCase(), isin: form.isin.value.trim().toUpperCase(), kind: form.kind.value, pence: form.pence.checked };
+      const rec = { ...s, name: form.name.value.trim(), ticker: form.ticker.value.trim().toUpperCase(), isin: form.isin.value.trim().toUpperCase(), kind: form.kind.value, asset: form.asset.value, pence: form.pence.checked };
       api.store.apply({ type: 'upsertSecurity', security: rec });
       close(); done(rec.id);
     });
@@ -196,7 +198,7 @@ export function installInvest(api) {
       <h1 class="pad">Investments and prices</h1>
       <section class="card">
         <p class="small">Prices value your holdings. Enter them by hand, paste them from a spreadsheet, or fetch them automatically if you've added a price service key in Settings.</p>
-        <div class="btn-row"><button class="primary" data-act="pricesManual">Enter today's prices</button><button data-act="pricesCsv">Import prices (CSV)</button>${l.settings?.avKey ? '<button data-act="pricesFetch">Fetch prices</button>' : ''}</div>
+        <div class="btn-row"><button class="primary" data-act="pricesManual">Enter today's prices</button><button data-act="pricesCsv">Import prices (CSV)</button>${l.settings?.avKey || l.settings?.eodKey ? '<button data-act="pricesFetch">Fetch prices</button>' : ''}</div>
       </section>
       <ul class="list">${l.securities.map((s) => { const p = priceOn(l, s.id); return `<li><a class="row" href="#/security/${s.id}"><span class="p"><b>${esc(s.name)}</b><small>${esc([s.ticker, s.isin].filter(Boolean).join(' · ') || SEC_KINDS[s.kind])}${held.get(s.id) ? ' · ' + units(held.get(s.id)) + ' units held' : ''}</small></span>
         <span class="a"><b>${p ? money4(p.price) : '—'}</b><small>${p ? fmtDate(p.date) : 'No price'}</small></span></a></li>`; }).join('') || '<li class="empty">No investments yet. They are added when you record a purchase.</li>'}</ul>
@@ -265,20 +267,32 @@ export function installInvest(api) {
     });
   };
   actions.pricesFetch = async () => {
-    const l = L(), key = l.settings?.avKey, today = todayISO();
-    const list = l.securities.filter((s) => s.ticker);
-    if (!list.length) { alert('Add a ticker to your investments first (Edit on each one).'); return; }
+    const l = L(), key = l.settings?.avKey, eod = l.settings?.eodKey, today = todayISO();
+    const byIsin = (x) => eod && x.isin && (x.kind === 'fund' || !x.ticker || !key);
+    const list = l.securities.filter((x) => byIsin(x) || (key && x.ticker));
+    if (!list.length) { alert(key || eod ? 'Add a ticker (shares and ETFs) or an ISIN (funds) to your investments first, using Edit on each one.' : 'Add a price key in Settings › Share and fund prices first.'); return; }
     api.toast('Fetching prices…');
     const out = [], fail = [];
-    for (const s of list) {
+    const since = new Date(Date.now() - 12 * 86400000).toISOString().slice(0, 10);
+    for (const x of list) {
       try {
-        const r = await fetch(`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(s.ticker)}&apikey=${encodeURIComponent(key)}`);
+        if (byIsin(x)) {
+          // only the fund's ISIN is sent
+          const r = await fetch(`https://eodhd.com/api/eod/${encodeURIComponent(x.isin)}.EUFUND?api_token=${encodeURIComponent(eod)}&fmt=json&from=${since}`);
+          const j = r.ok ? await r.json() : null;
+          const q = Array.isArray(j) ? j[j.length - 1] : null;
+          const p = q && parseFloat(q.close);
+          if (p > 0) out.push({ security: x.id, date: q.date || today, price: x.pence ? p / 100 : p });
+          else fail.push(x.isin + (r.status === 402 || r.status === 429 ? ' (limit reached)' : ''));
+          continue;
+        }
+        const r = await fetch(`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(x.ticker)}&apikey=${encodeURIComponent(key)}`);
         const j = await r.json();
         const q = j['Global Quote'];
         const p = q && parseFloat(q['05. price']);
-        if (p > 0) out.push({ security: s.id, date: q['07. latest trading day'] || today, price: s.pence ? p / 100 : p });
-        else fail.push(s.ticker + (j.Note || j.Information ? ' (limit reached)' : ''));
-      } catch { fail.push(s.ticker); }
+        if (p > 0) out.push({ security: x.id, date: q['07. latest trading day'] || today, price: x.pence ? p / 100 : p });
+        else fail.push(x.ticker + (j.Note || j.Information ? ' (limit reached)' : ''));
+      } catch { fail.push(x.ticker || x.isin); }
     }
     if (out.length) api.store.apply({ type: 'setPrices', prices: out });
     alert(`${out.length} price${out.length === 1 ? '' : 's'} updated.${fail.length ? `\nNo price for: ${fail.join(', ')}` : ''}`);
@@ -286,8 +300,11 @@ export function installInvest(api) {
 
   api.moreItems.push({ html: () => `<li><a class="row" href="#/securities"><span>Investments and prices</span><span>${L().securities.length} ›</span></a></li>` });
   api.settingsSections.push(() => `<section class="card"><h2>Share and fund prices</h2>
-    <p class="foot">To fetch prices automatically, get a free key from Alpha Vantage (alphavantage.co) and paste it here. Only each investment's ticker is sent, never your holdings. The free key allows 25 lookups a day. London-listed tickers end in .LON, for example VWRL.LON. Many UK funds (OEICs) aren't covered, so enter or import those prices instead.</p>
-    <label class="rate-in wide-in"><input data-act="setAvKey" placeholder="API key" value="${esc(L().settings?.avKey || '')}" autocomplete="off"></label></section>`);
+    <p class="foot">To fetch prices automatically, get a free key from Alpha Vantage (alphavantage.co) and paste it here. Only each investment's ticker is sent, never your holdings. The free key allows 25 lookups a day. London-listed tickers end in .LON, for example VWRL.LON. Many UK funds (OEICs) aren't covered; use the EODHD key below, or enter or import those prices.</p>
+    <label class="rate-in wide-in"><input data-act="setAvKey" placeholder="Alpha Vantage key" value="${esc(L().settings?.avKey || '')}" autocomplete="off"></label>
+    <p class="foot">For UK funds (OEICs and unit trusts), a free key from EODHD (eodhd.com) fetches the latest price from each fund's ISIN: only the ISIN is sent. The free key allows 20 lookups a day. Keys are kept with your data in OneDrive.</p>
+    <label class="rate-in wide-in"><input data-act="setEodKey" placeholder="EODHD key" value="${esc(L().settings?.eodKey || '')}" autocomplete="off"></label></section>`);
+  actions.setEodKey = (el) => { clearTimeout(actions._ek); actions._ek = setTimeout(() => api.store.apply({ type: 'setSettings', settings: { eodKey: el.value.trim() } }), 700); };
   actions.setAvKey = (el) => { clearTimeout(actions._ak); actions._ak = setTimeout(() => api.store.apply({ type: 'setSettings', settings: { avKey: el.value.trim() } }), 700); };
 
   // ---------------- notices
@@ -328,6 +345,7 @@ export function installInvest(api) {
         <div class="stat-row"><div><span>Total value</span><b>${fmt(total)}</b></div><div><span>Accounts</span><b>${vals.length}</b></div></div>
         ${vals.length ? `<ul class="hbars">${vals.map((x) => hbar(x.a.name, x.v, max, '#/acct/' + x.a.id)).join('')}</ul>` : '<p class="small">Add valuations to pension and property accounts, or record purchases in investment accounts, to see them here.</p>'}
       </section>
+      ${api.portfolioCards ? api.portfolioCards() : ''}
       ${kinds.size ? `<section class="card report"><div class="report-head"><h2>By type of holding</h2></div><ul class="hbars">${[...kinds.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => hbar(k, v, Math.max(...kinds.values()), null, [...kinds.values()].reduce((x, y) => x + y, 0))).join('')}</ul><p class="foot">Holdings recorded unit by unit only. Cash and valued accounts aren't split by type.</p></section>` : ''}
       <div class="ty-pick pad-row"><span class="small">Tax year</span>
         <select data-act="taxYear" aria-label="Tax year">${years.map((x) => `<option value="${x}" ${x === y ? 'selected' : ''}>${taxYearLabel(x)}</option>`).join('')}</select></div>

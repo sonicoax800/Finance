@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.31', date: '2026-12-24', items: [
+    'UK fund prices: with a free EODHD key, Fetch prices gets the latest price for OEICs and unit trusts from their ISIN.',
+    'Performance over 1, 3 and 5 years, for all investments or one account, allowing for money paid in and out, and compared with a benchmark of your choice.',
+    'Asset allocation across shares, bonds, property and cash, with targets and how much to move to rebalance.',
+    'Dividends to come: a 12-month calendar estimated from last year\'s payments and the units you hold now.',
+  ] },
   { v: '1.30', date: '2026-12-24', items: [
     'Self Assessment: the figure for each box of your return (interest, dividends, pension payments, Gift Aid, capital gains and UK property), with tap to copy and notes on whether you need each page.',
     'Ways to save tax: ISA allowance left, savings and dividend allowances, unused capital gains allowance, pension carry-forward about to expire, Gift Aid and pension relief at your top rate, and the £100,000 trap.',
