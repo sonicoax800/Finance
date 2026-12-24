@@ -25,6 +25,7 @@ import { fillSimilar } from './bankimport.js';
 import { installHealth } from './ui-health.js';
 import { installPension } from './ui-pension.js';
 import { installInsights } from './ui-insights.js';
+import { installTaxPlan } from './ui-taxplan.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
 // Extension points used by the feature modules (ui-*.js).
@@ -58,7 +59,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -147,6 +148,10 @@ const ICONS = {
   review: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3v4m7-4v4M8 14l2.5 2.5L16 12"/>',
   repeat: '<path d="M17 3.5 20 6.5l-3 3"/><path d="M4 11.5V10a3.5 3.5 0 0 1 3.5-3.5H20M7 20.5 4 17.5l3-3"/><path d="M20 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4"/>',
   whatif: '<path d="M4 18c3-8 6-8 8-4s5 4 8-4"/><circle cx="12" cy="14" r="1.2" fill="currentColor"/><path d="M4 4v16h16"/>',
+  house: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5M10 20v-5h4v5"/>',
+  will: '<path d="M7 3.5h8l3 3V20.5H7z"/><path d="M10 10h5M10 13.5h5M10 17h3"/>',
+  gift: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3.5 9h17M12 9v11M12 9c-1.5-3-5-3.5-5-1s3 1 5 1c2 0 5 1.5 5-1s-3.5-2-5 1"/>',
+  receipt: '<path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 8h6M9 11.5h6M9 15h4"/>',
   pension: '<path d="M12 3a6 6 0 0 1 6 6c0 4-6 8-6 8s-6-4-6-8a6 6 0 0 1 6-6Z"/><path d="M12 6.5v5m-2.5-2.5h5"/><path d="M5 21h14"/>',
   more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>',
 };
@@ -178,7 +183,8 @@ function navLabel(h) {
   const L = store.ledger;
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
-    import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile' };
+    import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', whatsnew: "What's new" };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -1182,6 +1188,12 @@ function moreView() {
       row('#/review', 'review', 'g', 'Monthly review'),
       row('#/subscriptions', 'repeat', 'g', 'Regular payments'),
       row('#/whatif', 'whatif', 'g', 'What if…'),
+    ])}
+    ${group('Tax and plan ahead', [
+      row(`#/sa/${taxYearOf(todayISO()) - 1}`, 'receipt', 'g', 'Self Assessment', `<small>${taxYearLabel(taxYearOf(todayISO()) - 1)}</small>`),
+      row('#/property', 'house', 'g', 'Property'),
+      row('#/gifts', 'gift', 'g', 'Inheritance tax and gifts'),
+      row('#/estate', 'will', 'g', 'Estate file'),
     ])}
     ${group('Your money', [
       row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),

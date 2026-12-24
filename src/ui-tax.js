@@ -29,7 +29,7 @@ export function installTax(api) {
     const y = chosenYear();
     const { est, other } = estimateFor(y);
     const R = taxRates(y);
-    return `${api.taxCard(l, y, today)}
+    return `${api.taxCard(l, y, today)}${api.taxPromptsCard ? api.taxPromptsCard(y) : ''}
       <section class="card report tax-est"><div class="report-head"><h2>Estimated tax</h2><span class="small">${taxYearLabel(y)}</span></div>
         <label class="taxband"><span>Other taxable income for the year (salary, pensions, rent), before tax</span>
           <input class="inc-in" inputmode="decimal" data-on="change" data-act="taxIncome" data-y="${y}" value="${other != null ? (other / 100).toFixed(0) : ''}" placeholder="£"></label>
@@ -42,7 +42,8 @@ export function installTax(api) {
         </tbody></table>
         <p class="small">That puts you in the <b>${est.band} rate</b> band, with a personal allowance of ${fmt(est.personalAllowance)}. Tax on your other income (about ${fmt(est.other.tax)}) is usually collected through PAYE, so it isn't in the total.</p>`}
         <p class="foot">Rates for England, Wales and Northern Ireland. Savings and dividend rates apply across the UK, but Scottish taxpayers' bands differ, so treat this as a rough guide. Dividend rates are ${R.dividends.map(pctx).join(', ')} for ${taxYearLabel(y)}; savings rates are ${R.savings.map(pctx).join(', ')}${y >= 2027 ? ' (announced at Budget 2026, subject to legislation)' : ''}. Not tax advice.</p>
-        <a class="btn primary wide-btn" href="#/taxsummary/${y}">Tax-year summary for your return</a>
+        <a class="btn primary wide-btn" href="#/sa/${y === taxYearOf(today) ? y - 1 : y}">Self Assessment: figures for each box</a>
+        <a class="btn wide-btn" href="#/taxsummary/${y}">Tax-year summary to print</a>
       </section>`;
   } });
   actions.taxIncome = (el) => {

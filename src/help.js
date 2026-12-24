@@ -431,6 +431,33 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'sa', title: 'Self Assessment and ways to save tax', html: `
+<ul>
+<li><b>Self Assessment</b> (More › Self Assessment, or Reports › Tax) shows the figure from your records for each box on the return, grouped by page: interest and dividends (SA100 page TR 3), pension payments and Gift Aid (TR 4), capital gains on shares and funds (SA108) and UK property (SA105). Tap a figure to copy it, then paste it into HMRC's online return. Choose the tax year at the top.</li>
+<li>Box numbers were checked against HMRC's forms for 2025–26. Pay, tax deducted, State Pension and other pensions come from your P60 and other paperwork, so they aren't filled in.</li>
+<li>Pension payments in TR 4 box 1 are the gross amount: what you paid plus the 25% the provider added. Only pensions set to relief at source count.</li>
+<li><b>Ways to save tax</b> (Reports › Tax, this tax year) lists prompts worth acting on before 5 April: unused ISA allowance, taxable savings that could go into an ISA, interest or dividends over the allowances, unused capital gains allowance on investments showing a gain, pension carry-forward about to expire, claiming higher-rate relief on Gift Aid and pension payments, and income between £100,000 and £125,140, where the personal allowance is lost. Some need your other income, entered on the Tax tab.</li>
+</ul>`,
+  },
+  {
+    id: 'property', title: 'Property and rental income', html: `
+<ul>
+<li><b>More › Property</b> shows each property account's value history and equity: its latest value less the mortgage you link to it. Record new values from Values.</li>
+<li>Mark a property as <b>Let out</b> to keep it out of the home allowance for inheritance tax.</li>
+<li><b>Rental income:</b> tap Set up rental categories to add categories for rent, repairs, insurance, fees and mortgage interest, each tied to its box on the UK property pages. Use them on rent and costs as you record them; the app totals them for each tax year and for Self Assessment. You can tie any other category to a box too.</li>
+<li>Mortgage interest on homes you let isn't a cost: it goes in box 44 and gives a 20% tax credit. If your costs come to less than £1,000, the £1,000 property income allowance is used instead.</li>
+</ul>`,
+  },
+  {
+    id: 'estate', title: 'Estate file, inheritance tax and gifts', html: `
+<ul>
+<li><b>Estate file</b> (More) brings together what your executors would need: where your will is, executors, powers of attorney, advisers, funeral wishes, and where digital accounts are listed, plus every account with its provider and rough value, pension nominations and insurance policies. It has no account numbers or passwords. Print it or save it as a PDF and keep it with your will. What you type is saved in your OneDrive with the rest of your data.</li>
+<li><b>Inheritance tax</b> works out the tax if you died today, as a single person, a couple, or a widow or widower who inherited a late partner's unused bands. For a couple, everything left to the partner is tax-free and both sets of bands are used on the second death; enter what your partner owns outside the app. Pension pots count from 6 April 2027.</li>
+<li><b>Gifts:</b> record gifts with their date and kind. The app applies the £3,000 annual exemption (and last year's if unused), wedding gifts, small gifts, and gifts to a spouse, charity or out of income, then shows what still counts and when each gift falls out of the 7-year window. Gifts that count use up the nil-rate band first; tax on gifts made 3 to 7 years before death is reduced by taper relief.</li>
+<li>All of this is a rough guide. A solicitor or tax adviser can check your situation.</li>
+</ul>`,
+  },
+  {
     id: 'checkup', title: 'Check-up', html: `
 <p><b>More › Check-up</b> looks through all your accounts for things worth a look. A gold notice on the Accounts screen tells you when there's something new.</p>
 <ul>

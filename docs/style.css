@@ -723,3 +723,34 @@ small.match { display: block; color: var(--brand); font-size: 12px; margin-top: 
 .stat-row small { display: block; font-size: 12px; margin-top: 2px; }
 .rev-nav { margin: 4px 16px 12px; }
 .rev-nav b { color: #fff; }
+
+/* tax prompts, self assessment, estate file, gifts */
+.tips { list-style: none; margin: 0; padding: 0; }
+.tips li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.tips li:first-child { border-top: 0; }
+.tips li span { font-size: 13px; color: var(--muted); }
+.sa-years { margin: 0 16px 8px; }
+.sa-rows { list-style: none; margin: 0; padding: 0; }
+.sa-rows li { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.sa-box { font: 600 13px var(--sans); color: var(--brand-ink); background: var(--brand-soft); border-radius: 6px; text-align: center; padding: 3px 0; }
+.sa-label { font-size: 14px; }
+.sa-label small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.sa-val { font: 600 15px var(--serif); font-variant-numeric: tabular-nums lining-nums; padding: 6px 10px; white-space: nowrap; }
+.small.muted { color: var(--muted); }
+.pad-btn { margin: 0 16px 12px; width: calc(100% - 32px); }
+h3.sub { font-size: 14px; margin: 14px 0 4px; }
+.add-cat { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.kv select, .add-cat select, .wf-grid select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); max-width: 60%; }
+.wf-grid select { max-width: 100%; }
+.estate-dl { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 8px 12px; margin: 0; }
+.estate-dl dt { font-size: 13px; color: var(--muted); padding-top: 8px; }
+.estate-dl dd { margin: 0; }
+.estate-in { width: 100%; font: inherit; font-size: 15px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); resize: vertical; field-sizing: content; min-height: 36px; }
+.estate-in.nom { width: 180px; max-width: 100%; }
+.print-only { display: none; }
+@media print { .print-only { display: inline; white-space: pre-wrap; } .estate-in { display: none; } .estate-dl dt { padding-top: 0; } }
+.gifts .clock { display: block; width: 64px; height: 4px; border-radius: 2px; background: var(--line); margin: 6px 0 0 auto; overflow: hidden; }
+.gifts .clock i { display: block; height: 100%; background: var(--brand); border-radius: 2px; }
+@media (max-width: 480px) { .estate-dl { grid-template-columns: 1fr; } .estate-dl dt { padding-top: 4px; } }
+.sa-box { color: var(--ink); background: var(--line-2); border: 1px solid var(--line); }
+.gifts .p small { white-space: normal; overflow: visible; text-overflow: clip; }

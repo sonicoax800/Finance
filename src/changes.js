@@ -2,6 +2,13 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.30', date: '2026-12-24', items: [
+    'Self Assessment: the figure for each box of your return (interest, dividends, pension payments, Gift Aid, capital gains and UK property), with tap to copy and notes on whether you need each page.',
+    'Ways to save tax: ISA allowance left, savings and dividend allowances, unused capital gains allowance, pension carry-forward about to expire, Gift Aid and pension relief at your top rate, and the £100,000 trap.',
+    'Property: value history, equity after the mortgage, and rental income and costs tied to the UK property boxes.',
+    'Estate file: your accounts and providers, pension nominations, policies, and where your will is, ready to print.',
+    'Inheritance tax for couples and widowed partners, and a gifts register with the 7-year clock, exemptions and taper.',
+  ] },
   { v: '1.29', date: '2026-12-24', items: [
     'Monthly review: money in, spending and savings against last month and the same month last year, where it went, unusual payments, price rises and the change in net worth. A note on Accounts when a new one is ready.',
     'Regular payments: every subscription and bill found in your history, with its yearly cost, next date and any price rise.',
