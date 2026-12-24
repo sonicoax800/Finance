@@ -3,7 +3,25 @@
 import { accountById, received, parts, categoryTax, currencyOf, toBase, fmtDate } from './ledger.js';
 import { valueOf } from './invest.js';
 
-export const PENSION_KINDS = { dc: 'Pension pot', db: 'Final salary' };
+export const PENSION_KINDS = { dc: 'Pension pot', db: 'Final salary', state: 'State Pension' };
+const addYears = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y + n, m - 1, d)).toISOString().slice(0, 10); };
+const addMonths = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10); };
+// State Pension age from date of birth (Pensions Acts 2007 and 2014; the rise to 68 may change)
+export function spaDate(dob) {
+  if (!dob || /^\d{4}$/.test(String(dob))) return null;
+  if (dob < '1960-04-06') return addYears(dob, 66);
+  if (dob < '1961-03-06') {
+    const [y, m, d] = dob.split('-').map(Number);
+    // born 6 Apr–5 May 1960: 66 and 1 month; each later month adds one
+    let months = (y - 1960) * 12 + (m - 4) + (d >= 6 ? 1 : 0);
+    months = Math.min(11, Math.max(1, months));
+    return addMonths(addYears(dob, 66), months);
+  }
+  if (dob < '1977-04-06') return addYears(dob, 67);
+  return addYears(dob, 68);
+}
+
+
 export const PENSION_STATUS = { active: 'Paying in', deferred: 'Not paying in', paying: 'Being paid' };
 const DAY = 86400000, YEAR = 365.25 * DAY;
 const yearsBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / YEAR;
@@ -181,6 +199,11 @@ export function earliestAccess(dob) {
 // Everything for the Pensions screen
 export function pensionSummary(L, today, dob) {
   const list = pensionAccounts(L).map((a) => {
+    if (kindOf(a) === 'state') {
+      const st = statements(L, a.id).filter((v) => v.pension); const last = st[st.length - 1] || null;
+      const access = a.pension?.accessDate || spaDate(typeof dob === 'string' && !/^\d{4}$/.test(dob) ? dob : null) || '';
+      return { a, state: true, db: false, last, value: null, cur: currencyOf(L, a.id), yearly: last?.pension || 0, lump: 0, access, ageAtAccess: ageOn(dob, access), stale: !last, growth: null, g: null, basis: 'from State Pension age' };
+    }
     const db = kindOf(a) === 'db';
     const st = statements(L, a.id);
     const last = st[st.length - 1] || null;
@@ -196,10 +219,11 @@ export function pensionSummary(L, today, dob) {
       stale: !last || (Date.parse(today) - Date.parse(last.date)) / DAY > 400,
     };
   });
-  const pots = list.filter((x) => !x.db);
+  const pots = list.filter((x) => !x.db && !x.state);
   const finals = list.filter((x) => x.db);
+  const states = list.filter((x) => x.state);
   return {
-    list, pots, finals,
+    list, pots, finals, states, stateYearly: states.reduce((s, x) => s + x.yearly, 0),
     potTotal: pots.reduce((s, x) => s + toBase(L, x.value || 0, x.cur), 0),
     yearlyTotal: finals.reduce((s, x) => s + toBase(L, x.yearly, x.cur), 0),
     cetvTotal: finals.reduce((s, x) => s + toBase(L, x.value || 0, x.cur), 0),

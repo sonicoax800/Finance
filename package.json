@@ -4,7 +4,7 @@
   "description": "Quicken-style personal finance app that stores data in your own OneDrive",
   "scripts": {
     "build": "node scripts/stamp.mjs && esbuild src/main.js --bundle --format=esm --minify --target=es2020,safari15 --outfile=docs/app.js && cp node_modules/exceljs/dist/exceljs.min.js docs/vendor/ && cp node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2 docs/fonts/source-serif-4.woff2 && mkdir -p docs/vendor/tesseract/lang && cp node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js docs/vendor/tesseract/ && cp node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz docs/vendor/tesseract/lang/",
-    "test": "node test/run.mjs && node test/qif.mjs && node test/logic.mjs && node test/statement.mjs && node test/upcoming.mjs && node test/health.mjs && node test/pension.mjs && node test/similar.mjs"
+    "test": "node test/run.mjs && node test/qif.mjs && node test/logic.mjs && node test/statement.mjs && node test/upcoming.mjs && node test/health.mjs && node test/pension.mjs && node test/similar.mjs && node test/retire.mjs"
   },
   "license": "ISC",
   "dependencies": {

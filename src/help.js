@@ -382,7 +382,28 @@ export const HELP = [
 <li><b>When you can take them:</b> a timeline of each pension's date, with your age once you add your date of birth. For final salary schemes it uses the age or date of the latest estimate. The minimum age for taking a pension pot is 55, rising to 57 on 6 April 2028 unless your scheme gives you a protected pension age.</li>
 <li><b>To do</b> on each pension reminds you when a value is over a year old, when to check your nomination (who gets the pension if you die), and when a date looks too early.</li>
 <li>Payments into a pension are still entered as transfers from your bank account. <b>Payments in and out</b> on each pension opens them.</li>
-</ul>`,
+</ul>
+<h3>State Pension</h3>
+<ul><li>Add it from the Pensions tab with the weekly forecast and National Insurance years from gov.uk/check-state-pension. The start date is worked out from your date of birth (State Pension age is rising from 66 to 67 for people born on or after 6 April 1960); you can set it yourself in Edit.</li></ul>
+<h3>Retirement income</h3>
+<ul>
+<li>Choose a retirement age, growth, inflation and how long the money should last. The chart shows each year's income from the State Pension, final salary pensions and your pots, with the amount after income tax as a dashed line. <b>Year by year</b> lists the figures.</li>
+<li>Everything is in today's money. Pots grow at your growth rate less each pot's charges and inflation, with your current payments in until you retire, then pay a level income until the age you chose. Final salary and State Pension are assumed to keep up with prices.</li>
+<li><b>Tax-free cash:</b> take a quarter of your pots at the start, or a quarter of each payment tax-free, up to the lump sum allowance (£268,275 across all pensions). The Tax-free cash card shows how much of the allowance is left; tap <b>Already taken</b> to record any you've had.</li>
+<li>Income tax uses this year's rates for England, Wales and Northern Ireland. It's a guide, not advice.</li>
+</ul>
+<h3>Each pot</h3>
+<ul>
+<li><b>Looking ahead</b> shows the pot's likely value at the date you plan to take it. Set how much goes in each month in Edit, or leave it to use the last year's average.</li>
+<li><b>Charges</b> shows roughly what the yearly charge costs in pounds.</li>
+<li><b>Paid in by tax year</b> splits your payments, tax relief and your employer's. Use <b>Record payment in</b> for money that doesn't pass through your bank (employer payments, ones from your pay); tick “every month” to schedule it.</li>
+<li><b>Record a withdrawal</b> enters money taken out, with the tax-free part and the tax deducted. The pot then shows what you've taken this tax year and how long it could last at that rate. Taking taxable money from a pot for the first time triggers the £10,000 money purchase annual allowance; the app notes the date and uses the lower allowance in <b>Paid in</b>.</li>
+<li>Attach a statement or screenshot to any value or statement; it's saved in your OneDrive.</li>
+</ul>
+<h3>Final salary extras</h3>
+<ul><li><b>Taking it earlier or later</b> shows the yearly pension and lump sum at different ages, using a cut for each year early and an increase for each year late (4% and 5% unless you set your scheme's figures in Edit). Set the age you plan to take it to use that in your retirement income. The spouse's pension is shown in pounds.</li></ul>
+<h3>Inheritance tax</h3>
+<ul><li>From 6 April 2027 most unused pension pots count as part of your estate. The card adds your pots to everything else you own and compares the total with the nil-rate band (£325,000) and the residence nil-rate band (up to £175,000 when a home goes to children or grandchildren), both frozen until April 2031. It's a rough guide for one person; it leaves out spouse exemptions, gifts and reliefs.</li></ul>`,
   },
   {
     id: 'checkup', title: 'Check-up', html: `

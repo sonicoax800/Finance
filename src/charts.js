@@ -234,3 +234,54 @@ export function multiLine(host, labels, series, { height = 210, tips, totalTip }
   const hit = el('rect', { x: pad.l, y: 0, width: W - pad.l - pad.r, height: H, fill: 'transparent' }, svg);
   hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move); hit.addEventListener('pointerleave', leave);
 }
+
+// Stacked bars: rows [{label, tip, parts: [values in series order]}], series [{name, color}].
+// 2px surface gap between segments; only the top segment gets rounded corners.
+export function stackedBars(host, rows, series, { height = 220, line } = {}) {
+  const { svg, W, H } = frame(host, height);
+  if (!rows.length) { host.innerHTML = '<p class="chart-empty">Nothing to show yet.</p>'; return; }
+  const pad = { l: 52, r: 8, t: 12, b: 26 };
+  const tot = rows.map((r) => r.parts.reduce((a, b) => a + (b || 0), 0));
+  const ticks = niceTicks(0, Math.max(1, ...tot, ...(line ? line.values : [])));
+  const y1 = ticks[ticks.length - 1];
+  const Y = (v) => pad.t + (1 - v / y1) * (H - pad.t - pad.b);
+  for (const t of ticks) {
+    el('line', { x1: pad.l, x2: W - pad.r, y1: Y(t), y2: Y(t), class: t === 0 ? 'axis' : 'grid' }, svg);
+    el('text', { x: pad.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = compact(t);
+  }
+  const slot = (W - pad.l - pad.r) / rows.length;
+  const bw = Math.max(3, Math.min(22, slot - 2));
+  const every = Math.ceil(rows.length / Math.max(2, Math.floor((W - pad.l) / 40)));
+  rows.forEach((r, i) => {
+    const cx = pad.l + slot * i + slot / 2, x = cx - bw / 2;
+    let base = 0;
+    const live = r.parts.map((v, k) => [v, k]).filter(([v]) => v > 0);
+    live.forEach(([v, k], j) => {
+      const yTop = Y(base + v), yBot = Y(base);
+      const h = Math.max(0, yBot - yTop - (j ? 2 : 0));
+      if (h >= 0.5) {
+        const top = j === live.length - 1, rr = top ? Math.min(4, bw / 2, h) : 0, yb = yBot - (j ? 2 : 0), yt = yb - h;
+        el('path', { d: `M${x},${yb}V${yt + rr}Q${x},${yt} ${x + rr},${yt}H${x + bw - rr}Q${x + bw},${yt} ${x + bw},${yt + rr}V${yb}Z`, fill: series[k].color }, svg);
+      }
+      base += v;
+    });
+    if (!((rows.length - 1 - i) % every)) el('text', { x: cx, y: H - 6, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = r.label;
+  });
+  if (line) {
+    const d = line.values.map((v, i) => `${i ? 'L' : 'M'}${(pad.l + slot * i + slot / 2).toFixed(1)},${Y(v).toFixed(1)}`).join('');
+    el('path', { d, fill: 'none', stroke: line.color, 'stroke-width': 2, 'stroke-dasharray': '5 4' }, svg);
+  }
+  const band = el('rect', { y: pad.t, height: H - pad.t - pad.b, width: slot, class: 'band', opacity: 0 }, svg);
+  svg.insertBefore(band, svg.firstChild);
+  const tip = tooltip(host);
+  const move = (e) => {
+    const rect = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientX - rect.left - pad.l) / slot)));
+    band.setAttribute('x', pad.l + slot * i); band.setAttribute('opacity', 1);
+    const r = rows[i];
+    tip.show(`<span>${r.tip || r.label}</span>${series.map((s, k) => (r.parts[k] ? `<div class="tip-row"><i style="background:${s.color}"></i>${s.name} <b>${money(r.parts[k])}</b></div>` : '')).join('')}<div class="tip-row tip-total">Total <b>${money(tot[i])}</b></div>${line ? `<div class="tip-row">${line.name} <b>${money(line.values[i])}</b></div>` : ''}`, pad.l + slot * i + slot / 2, Y(tot[i]));
+  };
+  const hit = el('rect', { x: pad.l, y: 0, width: W - pad.l - pad.r, height: H, fill: 'transparent' }, svg);
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
+  hit.addEventListener('pointerleave', () => { band.setAttribute('opacity', 0); tip.hide(); });
+}

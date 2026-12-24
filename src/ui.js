@@ -50,7 +50,7 @@ const api = {
   period: (...a) => period(...a), openTxn: (...a) => openTxn(...a), categoryOptions: (sel) => categoryOptions(sel), accountOptions: (a, b) => accountOptions(a, b),
   onNewCategory: (sel) => onNewCategory(sel), loadExcelJS: () => loadExcelJS(), decodeFile: (f) => decodeFile(f),
   taxCard: (...a) => taxCard(...a), meter: (...a) => meter(...a), openAccount: (id) => openAccount(id),
-  openSchedule: (id, preset) => openSchedule(id, preset), saveSearch: (st) => saveSearch(st),
+  openSchedule: (id, preset) => openSchedule(id, preset), saveSearch: (st) => saveSearch(st), viewAttachment: (x) => viewAttachment(x),
   views, notices, accountPanels, accountActions, reportTabs, moreItems, settingsSections, bootHooks,
 };
 

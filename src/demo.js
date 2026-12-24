@@ -84,6 +84,8 @@ export function demoLedger() {
   for (const [d, p, l, c] of [[-1095, 1120000, 3360000, 26100000], [-730, 1175000, 3525000, 27400000], [-365, 1240000, 3720000, 29500000], [-30, 1290000, 3870000, 31200000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'f' + d, account: 'fs', date: plus(d), pension: p, lump: l, value: c, atAge: 65 } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'f60', account: 'fs', date: plus(-30), pension: 1010000, lump: 3030000, value: null, atAge: 60 } });
   applyOp(L, { type: 'setSettings', settings: { dob: '1970-05-12' } });
+  acct({ id: 'sp', name: 'State Pension', type: 'pension', opening: 0, excludeNW: true, pension: { kind: 'state' } });
+  applyOp(L, { type: 'upsertValuation', valuation: { id: 'spv1', account: 'sp', date: plus(-200), pension: Math.round(221.2 * 52.18 * 100), value: null, niYears: 31 } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh1', account: 'home', date: plus(-600), value: 42500000 } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh2', account: 'home', date: plus(-30), value: 44000000 } });
   // Budgets, a goal, rules

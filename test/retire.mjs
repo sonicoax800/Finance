@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { demoLedger } from '../src/demo.js';
+import * as R from '../src/retire.js';
+const L = demoLedger(); const today = '2026-12-24', dob = '1970-05-12';
+assert.equal(R.spaDate('1960-09-10'), '2027-03-10'); assert.equal(R.spaDate('1960-04-15'), '2026-05-15');
+assert.equal(R.spaDate('1961-02-20'), '2028-01-20'); assert.equal(R.spaDate('1958-01-01'), '2024-01-01'); assert.equal(R.spaDate('1970-05-12'), '2037-05-12');
+const pr = R.projectPot(L, 'sipp', today, '2035-05-12');
+assert.ok(pr.real > pr.now && pr.nominal > pr.real);
+const p = R.incomePlan(L, today, dob);
+assert.equal(p.rows[0].age, 65); assert.ok(p.rows.find((r) => r.age === 67).state > 0); assert.equal(p.rows.find((r) => r.age === 66).state, 0);
+assert.ok(p.lump > 0 && p.lump <= R.LSA);
+const fs = L.accounts.find((a) => a.id === 'fs');
+const at60 = R.dbAt(fs, { pension: 1000000, lump: 0, atAge: 65 }, dob, '2030-05-12');
+assert.ok(Math.abs(at60.factor - 0.8) < 0.001, 'five years early at 4% a year');
+const e = R.estate(L, today); assert.ok(e.after > e.before && e.ihtAfter >= e.ihtBefore);
+assert.ok(R.taxFreeCash(L, today).left === R.LSA);
+console.log('RETIRE OK');

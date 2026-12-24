@@ -1,0 +1,281 @@
+// Retirement planning cards and pension actions used by the Pensions section (ui-pension.js).
+import { uid, fmt, fmtDate, todayISO, parseMoney, accountById, currencyOf, taxYearLabel } from './ledger.js';
+import { stackedBars } from './charts.js';
+import { statements, kindOf, dbGrowth, ageOn, spaDate } from './pension.js';
+import {
+  incomePlan, planSettings, taxFreeCash, estate, allowanceSummary, contributionsByYear, projectPot, chargeCost, drawdown, dbAt,
+  stateFull, LSA, NRB, RNRB,
+} from './retire.js';
+import { taxYearOf } from './ledger.js';
+
+const INCOME_COLORS = ['var(--pot-1)', 'var(--pot-3)', 'var(--pot-2)', 'var(--pot-4)'];
+
+export function installRetire(api) {
+  const { esc, $, $$, actions } = api;
+  const L = () => api.L;
+  const whole = (p, cur) => fmt(Math.round((p || 0) / 100) * 100, cur).replace(/\.00$/, '');
+  const dobOf = () => L().settings?.dob || null;
+  const R = {};
+
+  // ---------------- overview cards
+  R.stateCta = (s) => (s.states.length ? '' : `<section class="card slim cta"><p><b>Add your State Pension</b> so it's part of your retirement income. Get your forecast from gov.uk/check-state-pension.</p><button data-act="stateNew">Add State Pension</button></section>`);
+
+  R.incomeCard = (s) => {
+    const l = L(), today = todayISO(), dob = dobOf();
+    if (!dob) return `<section class="card"><h2>Retirement income</h2><p class="small">Add your date of birth above to see what your pensions could pay each year.</p></section>`;
+    const P = incomePlan(l, today, dob);
+    const p = P.plan;
+    const opts = `<div class="plan-opts">
+      <label><span>Retire at</span><input inputmode="numeric" data-on="change" data-act="planSet" data-f="retireAge" value="${p.retireAge}"></label>
+      <label><span>Growth %</span><input inputmode="decimal" data-on="change" data-act="planSet" data-f="growth" value="${p.growth}"></label>
+      <label><span>Inflation %</span><input inputmode="decimal" data-on="change" data-act="planSet" data-f="inflation" value="${p.inflation}"></label>
+      <label><span>Until age</span><input inputmode="numeric" data-on="change" data-act="planSet" data-f="untilAge" value="${p.untilAge}"></label></div>
+      <div class="seg small center-seg"><button class="${p.tfc === 'upfront' ? 'on' : ''}" data-act="planTfc" data-v="upfront">Tax-free cash at the start</button><button class="${p.tfc === 'each' ? 'on' : ''}" data-act="planTfc" data-v="each">A quarter tax-free each time</button></div>`;
+    if (!P.rows.length) return `<section class="card"><h2>Retirement income</h2>${opts}<p class="small">Add pensions to see your income.</p></section>`;
+    const series = [{ name: 'State Pension', color: INCOME_COLORS[0] }, { name: 'Final salary', color: INCOME_COLORS[1] }, { name: 'From pots (taxed)', color: INCOME_COLORS[2] }, { name: 'From pots (tax-free)', color: INCOME_COLORS[3] }];
+    const rows = P.rows.map((r) => ({ label: String(r.age), tip: `Age ${r.age} (from ${fmtDate(r.from)})`, parts: [r.state, r.db, r.pots, r.taxFree] }));
+    const used = series.filter((_, k) => P.rows.some((r) => [r.state, r.db, r.pots, r.taxFree][k] > 0));
+    const f = P.rows[0];
+    const peak = P.rows.reduce((m, r) => (r.gross > m.gross ? r : m), f);
+    const stateStart = P.rows.find((r) => r.state > 0);
+    return `<section class="card"><h2>Retirement income</h2>
+      <p class="small">What your pensions could pay each year, in today's money, if you retire at ${p.retireAge}.</p>
+      ${opts}
+      <div class="income-sum">
+        <div><span>From age ${f.age}</span><b>${whole(f.gross)}</b><small>a year before tax · ${whole(f.net)} after</small></div>
+        ${stateStart && stateStart !== f ? `<div><span>From age ${stateStart.age}, with State Pension</span><b>${whole(stateStart.gross)}</b><small>a year · ${whole(stateStart.net)} after tax</small></div>` : peak !== f ? `<div><span>Most, at ${peak.age}</span><b>${whole(peak.gross)}</b><small>a year before tax</small></div>` : ''}
+      </div>
+      ${api.chart((h) => stackedBars(h, rows, series, { line: { name: 'After tax', color: 'var(--ink)', values: P.rows.map((r) => r.net) } }))}
+      <ul class="pot-key">${used.map((x) => `<li><i style="background:${x.color}"></i><span>${x.name}</span></li>`).join('')}<li><i class="dash"></i><span>After tax</span></li></ul>
+      <ul class="plan-notes">
+        ${P.pots.length ? `<li>Your pots could be worth about <b>${whole(P.potAtRetire)}</b> at ${p.retireAge} in today's money${P.lump ? `. Taking <b>${whole(P.lump)}</b> tax-free at the start leaves` : ', giving'} about <b>${whole(P.drawPerYear)}</b> a year until ${p.untilAge}.</li>` : ''}
+        ${P.finals.filter((x) => x.amount).map((x) => `<li>${esc(x.a.name)}: <b>${whole(x.amount)}</b> a year from ${x.from ? fmtDate(x.from) : 'its normal date'}${x.factor && Math.abs(x.factor - 1) > 0.001 ? ` (${x.factor < 1 ? 'reduced' : 'increased'} for taking it ${x.factor < 1 ? 'early' : 'late'})` : ''}${x.lump ? `, plus <b>${whole(x.lump)}</b> lump sum` : ''}.</li>`).join('')}
+        ${P.states.map((x) => `<li>State Pension: <b>${whole(x.amount)}</b> a year from ${x.from ? fmtDate(x.from) : 'State Pension age'}${!x.amount ? ' (add your forecast)' : ''}.</li>`).join('')}
+      </ul>
+      <details><summary>Year by year</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>State</th><th>Final salary</th><th>Pots</th><th>Tax</th><th>After tax</th></tr></thead><tbody>
+        ${P.rows.map((r) => `<tr><td>${r.age}</td><td>${whole(r.state)}</td><td>${whole(r.db)}</td><td>${whole(r.pots + r.taxFree)}</td><td>${whole(r.tax)}</td><td>${whole(r.net)}</td></tr>`).join('')}</tbody></table></div></details>
+      <p class="foot">A guide only. Growth is after each pot's charges and inflation; final salary and State Pension are assumed to keep up with prices; tax uses this year's rates for England, Wales and Northern Ireland. Investments can fall as well as rise.</p></section>`;
+  };
+  actions.planSet = (el) => {
+    const v = parseFloat(el.value); if (!isFinite(v)) return;
+    const cur = planSettings(L());
+    api.store.apply({ type: 'setSettings', settings: { penPlan: { ...cur, [el.dataset.f]: v } } });
+  };
+  actions.planTfc = (el) => api.store.apply({ type: 'setSettings', settings: { penPlan: { ...planSettings(L()), tfc: el.dataset.v } } });
+
+  R.tfcCard = (s) => {
+    if (!s.pots.length && !s.finals.length) return '';
+    const t = taxFreeCash(L(), todayISO());
+    return `<section class="card"><div class="report-head"><h2>Tax-free cash</h2><button class="link" data-act="tfcEdit">Already taken</button></div>
+      <p class="small">You can usually take a quarter of each pot tax-free, up to a lifetime limit of ${whole(LSA)} across all your pensions (the lump sum allowance).</p>
+      <div class="meter"><div class="meter-track"><span class="meter-fill ok" style="width:${Math.min(100, (t.used / LSA) * 100)}%"></span></div>
+        <div class="meter-labels"><span>${whole(t.used)} used</span><span>${whole(t.left)} left</span></div></div>
+      <ul class="kv">${t.pots.map((x) => `<li><span>${esc(x.a.name)}</span><b>${whole(x.quarter)}</b></li>`).join('')}${t.finals.filter((x) => x.lump).map((x) => `<li><span>${esc(x.a.name)} lump sum</span><b>${whole(x.lump)}</b></li>`).join('')}</ul>
+      ${t.capped ? `<p class="notice-inline">Together these are more than the ${whole(t.left)} you have left; the rest would be taxed as income.</p>` : `<p class="foot">Final salary lump sums use part of the same allowance.</p>`}</section>`;
+  };
+  actions.tfcEdit = () => {
+    const l = L(), pots = l.accounts.filter((a) => a.type === 'pension' && kindOf(a) === 'dc');
+    const p = planSettings(l);
+    const w = api.modal('Tax-free cash already taken', `<form class="form"><p class="small">Enter tax-free lump sums you've already had, so the app knows how much of the ${whole(LSA)} allowance is left.</p>
+      ${pots.map((a) => `<label><span>${esc(a.name)} £</span><input name="p_${a.id}" inputmode="decimal" value="${a.pension?.tfcTaken ? (a.pension.tfcTaken / 100).toFixed(2) : ''}"></label>`).join('')}
+      <label><span>From pensions not listed here £</span><input name="other" inputmode="decimal" value="${p.otherTfcTaken ? (p.otherTfcTaken / 100).toFixed(2) : ''}"></label>
+      <div class="buttons"><button class="primary">Save</button></div></form>`);
+    const form = $('form', w);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ops = pots.map((a) => ({ type: 'upsertAccount', account: { ...a, pension: { ...a.pension, tfcTaken: parseMoney(form['p_' + a.id].value) || 0 } } }));
+      ops.push({ type: 'setSettings', settings: { penPlan: { ...p, otherTfcTaken: parseMoney(form.other.value) || 0 } } });
+      api.store.apply(...ops); api.closeModal();
+    });
+  };
+
+  R.allowanceCard = (s) => {
+    if (!s.pots.length) return '';
+    const l = L(), today = todayISO();
+    const A = allowanceSummary(l, today);
+    const y = taxYearOf(today);
+    const paid = A.current.contributions;
+    return `<section class="card"><div class="report-head"><h2>Paid in, ${taxYearLabel(y)}</h2><a class="link" href="#/reports/invest">Details</a></div>
+      <div class="meter"><div class="meter-track"><span class="meter-fill ${paid > A.current.allowance ? 'bad' : 'ok'}" style="width:${Math.min(100, (paid / (A.current.allowance || 1)) * 100)}%"></span></div>
+        <div class="meter-labels"><span>${whole(paid)} including tax relief</span><span>${whole(A.current.allowance)} allowance</span></div></div>
+      ${A.mpaa ? `<p class="notice-inline">You took money flexibly from a pension on ${fmtDate(A.flexiDate)}, so the lower money purchase annual allowance of ${whole(A.current.allowance)} applies to pots, and unused allowance from earlier years can't be carried forward.</p>`
+        : `<p class="foot">${A.carryForward ? `Unused allowance from the last three years: ${whole(A.carryForward)}, so up to ${whole(A.available)} could go in this year without a tax charge, if you earn at least that much. ` : ''}Payments from your employer count too: add them with “Record payment in” on each pot.</p>`}</section>`;
+  };
+
+  R.estateCard = (s) => {
+    const e = estate(L(), todayISO());
+    if (!e.pots && !e.other) return '';
+    return `<section class="card"><h2>Inheritance tax and pensions</h2>
+      <p class="small">From ${fmtDate(e.from)}, most unused pension pots count as part of your estate for inheritance tax.</p>
+      <ul class="kv"><li><span>Everything else you own, less what you owe</span><b>${whole(e.other)}</b></li><li><span>Pension pots</span><b>${whole(e.pots)}</b></li><li class="tot"><span>Estate from April 2027</span><b>${whole(e.after)}</b></li>
+        <li><span>Tax-free bands${e.rnrb ? ' (including the home allowance)' : ''}</span><b>${whole(e.bands)}</b></li></ul>
+      <p>${e.ihtAfter ? `On these figures, inheritance tax could be about <b>${whole(e.ihtAfter)}</b>${e.ihtBefore ? ` (${whole(e.ihtBefore)} without the pensions)` : ', where none would be due without the pensions'}.` : 'On these figures, no inheritance tax would be due.'}</p>
+      <p class="foot">A rough guide for one person: it uses the ${whole(NRB)} nil-rate band and up to ${whole(RNRB)} more if a home goes to children or grandchildren (both frozen until April 2031), and leaves out anything left to a spouse or civil partner (usually tax-free), gifts, reliefs and a partner's unused bands. Final salary pensions aren't counted. Worth talking to a tax adviser or solicitor, and checking your nominations.</p></section>`;
+  };
+
+  // ---------------- State Pension
+  actions.stateNew = () => {
+    const a = { id: uid('a'), name: 'State Pension', type: 'pension', opening: 0, taxFree: true, excludeNW: true, pension: { kind: 'state', status: 'active' } };
+    api.store.apply({ type: 'upsertAccount', account: a });
+    location.hash = '#/pension/' + a.id;
+    setTimeout(() => R.stateForm({ id: uid('v'), account: a.id, date: todayISO(), value: null }, true), 300);
+  };
+  R.stateForm = (v, isNew) => {
+    const weekly = v.pension ? (v.pension / 52.18 / 100).toFixed(2) : '';
+    const w = api.modal(isNew ? 'State Pension forecast' : 'Forecast', `<form class="form">
+      <p class="small">Your forecast is at <b>gov.uk/check-state-pension</b>. It shows a weekly amount and how many years of National Insurance you have.</p>
+      <label><span>Forecast date</span><input type="date" name="date" value="${esc(v.date)}" required></label>
+      <label><span>Forecast a week £</span><input name="weekly" inputmode="decimal" value="${weekly}" placeholder="e.g. 241.30"></label>
+      <p class="hint">The full new State Pension is ${whole(stateFull(taxYearOf(todayISO())))} a year this tax year.</p>
+      <label><span>Years of National Insurance so far</span><input name="years" inputmode="numeric" value="${esc(v.niYears || '')}" placeholder="35 for the full amount"></label>
+      <label><span>Note</span><input name="note" value="${esc(v.note || '')}"></label>
+      <div class="buttons">${isNew ? '' : '<button type="button" class="danger" data-del>Delete</button>'}<button class="primary">Save</button></div></form>`);
+    const form = $('form', w);
+    $('[data-del]', form)?.addEventListener('click', () => { api.store.apply({ type: 'deleteValuation', id: v.id }); api.closeModal(); });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const wk = parseMoney(form.weekly.value);
+      if (!wk) { alert('Enter the weekly forecast'); return; }
+      api.store.apply({ type: 'upsertValuation', valuation: { id: v.id, account: v.account, date: form.date.value, pension: Math.round(wk * 52.18), value: null, niYears: parseInt(form.years.value, 10) || null, note: form.note.value.trim() } });
+      api.closeModal();
+    });
+  };
+  R.stateBody = (a) => {
+    const l = L(), st = statements(l, a.id), last = st[st.length - 1], dob = dobOf();
+    const spa = a.pension?.accessDate || spaDate(dob);
+    const full = stateFull(taxYearOf(todayISO()));
+    return `<section class="card panel">
+      <div class="stat-row"><div><span>Forecast</span><b>${last ? fmt(Math.round(last.pension / 52.18), 'GBP') : '—'}<small> a week</small></b><small class="small">${last ? `${whole(last.pension)} a year · ${fmtDate(last.date)}` : 'add your forecast'}</small></div>
+        <div><span>Starts</span><b>${spa ? fmtDate(spa) : '—'}</b><small class="small">${spa && dob ? `age ${ageOn(dob, spa)}${!a.pension?.accessDate ? ', from your date of birth' : ''}` : 'add your date of birth'}</small></div></div>
+      ${last?.niYears ? `<p class="small">${last.niYears} years of National Insurance. ${last.niYears < 35 ? `The full new State Pension usually needs 35; you may be able to fill gaps with voluntary contributions.` : 'Enough for the full new State Pension, if you have no contracted-out years.'}</p>` : ''}
+      ${last && last.pension < full ? `<p class="foot">The full new State Pension is ${whole(full)} a year this tax year.</p>` : ''}
+      <button class="primary wide" data-act="stateVal" data-id="${a.id}">${last ? 'Update forecast' : 'Add forecast'}</button>
+      ${st.length > 1 ? `<details class="vals"><summary>Earlier forecasts (${st.length})</summary><ul class="kv">${[...st].reverse().map((v) => `<li data-act="stateEditVal" data-id="${v.id}"><span>${fmtDate(v.date)}</span><b>${whole(v.pension)} a year</b></li>`).join('')}</ul></details>` : ''}
+      <p class="foot">The State Pension rises every April. State Pension age is rising from 66 to 67 for people born on or after 6 April 1960; the app works yours out from your date of birth unless you set it in Edit.</p></section>`;
+  };
+  actions.stateVal = (el) => R.stateForm({ id: uid('v'), account: el.dataset.id, date: todayISO(), value: null }, true);
+  actions.stateEditVal = (el) => R.stateForm({ ...L().valuations.find((v) => v.id === el.dataset.id) }, false);
+
+  // ---------------- pots: projection, payments in, withdrawals
+  R.potExtras = (a) => {
+    const l = L(), today = todayISO(), dob = dobOf(), cur = currencyOf(l, a.id);
+    const plan = planSettings(l);
+    const target = a.pension?.accessDate || (dob ? new Date(Date.UTC(+dob.slice(0, 4) + plan.retireAge, +dob.slice(5, 7) - 1, +dob.slice(8, 10))).toISOString().slice(0, 10) : null);
+    const pr = target && target > today ? projectPot(l, a.id, today, target, plan) : null;
+    const cc = chargeCost(l, a.id, today);
+    const rows = contributionsByYear(l, a.id, 4, today);
+    const dd = drawdown(l, a.id, today, dob, plan);
+    const drawing = a.pension?.status === 'paying' || dd.lastYear > 0;
+    return `${pr ? `<section class="card"><h2>Looking ahead</h2>
+        <div class="stat-row"><div><span>At ${fmtDate(target)}</span><b>${whole(pr.real, cur)}</b><small class="small">in today's money · ${whole(pr.nominal, cur)} with inflation</small></div>
+        <div><span>Paying in</span><b>${pr.monthly ? whole(pr.monthly, cur) : '£0'}<small> a month</small></b><small class="small">${a.pension?.contrib != null && a.pension.contrib !== '' ? 'as set in Edit' : 'average of the last year'}</small></div></div>
+        <p class="foot">Assumes ${plan.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Retirement income on the Pensions tab.</p></section>` : ''}
+      ${cc != null ? `<section class="card slim"><p><b>Charges:</b> about ${whole(cc, cur)} a year at today's value (${esc(a.pension.charge)}%).${parseFloat(a.pension.charge) > 0.75 ? ' That is on the high side; many workplace and platform pensions charge under 0.5%.' : ''}</p></section>` : ''}
+      ${drawing ? `<section class="card"><h2>Taking money out</h2>
+        <div class="stat-row"><div><span>This tax year</span><b>${whole(dd.thisYear.gross, cur)}</b><small class="small">before tax · ${whole(dd.thisYear.tax, cur)} tax · ${whole(dd.thisYear.free, cur)} tax-free</small></div>
+        <div><span>Last 12 months</span><b>${whole(dd.lastYear, cur)}</b><small class="small">${dd.rate != null ? `${(dd.rate * 100).toFixed(1)}% of the pot` : ''}</small></div></div>
+        ${dd.years ? `<p>At that rate the pot could last about <b>${dd.years} years</b>${dd.untilAge ? `, to age ${dd.untilAge}` : ''}, in today's money.</p>` : dd.lastYear ? '<p>At that rate the pot should last well beyond 60 years on these assumptions.</p>' : ''}
+        <button class="wide" data-act="penOut" data-id="${a.id}">Record a withdrawal</button></section>` : ''}
+      <section class="card"><div class="report-head"><h2>Paid in by tax year</h2><button class="link" data-act="penIn" data-id="${a.id}">＋ Record payment in</button></div>
+        ${rows.length ? `<div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Year</th><th>You</th><th>Tax relief</th><th>Employer</th><th>Total</th></tr></thead><tbody>
+          ${rows.map((r) => `<tr><td>${taxYearLabel(r.year).replace(/^20/, '')}</td><td>${whole(r.you + r.other, cur)}</td><td>${whole(r.relief, cur)}</td><td>${whole(r.employer, cur)}</td><td>${whole(r.total, cur)}</td></tr>`).join('')}</tbody></table></div>`
+          : '<p class="small">Nothing recorded yet.</p>'}
+        <p class="foot">Payments from your bank account into this pension appear here by themselves${a.ras ? ', with the 25% tax relief the provider adds' : ''}. Use “Record payment in” for money that doesn't pass through your bank, such as your employer's payments or ones taken from your pay.</p>
+        ${!drawing ? `<button class="link" data-act="penOut" data-id="${a.id}">Record a withdrawal</button>` : ''}</section>`;
+  };
+
+  actions.penIn = (el) => {
+    const a = accountById(L(), el.dataset.id);
+    const w = api.modal('Record payment in', `<form class="form">
+      <label><span>Date</span><input type="date" name="date" value="${todayISO()}" required></label>
+      <label><span>From</span><select name="pin"><option value="employer">My employer</option><option value="pay">Me, taken from my pay</option><option value="relief">Tax relief added by the provider</option><option value="other">Someone else, or a transfer in</option></select></label>
+      <label><span>Amount £</span><input name="amount" inputmode="decimal" required></label>
+      <label class="check"><input type="checkbox" name="repeat"> Every month (adds a scheduled payment)</label>
+      <p class="hint">For payments from your own bank account, enter a transfer to ${esc(a.name)} in that account instead, so both balances change.</p>
+      <div class="buttons"><button class="primary">Save</button></div></form>`);
+    const form = $('form', w);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const amt = Math.abs(parseMoney(form.amount.value) || 0); if (!amt) return;
+      const payee = { employer: 'Employer contribution', pay: 'From my pay', relief: 'Tax relief', other: 'Payment in' }[form.pin.value];
+      const t = { id: uid('t'), date: form.date.value, account: a.id, amount: amt, payee, category: null, memo: '', to: null, cleared: true, pin: form.pin.value };
+      const ops = [{ type: 'upsertTxn', txn: t }];
+      if (form.repeat.checked) {
+        const d = +t.date.slice(8, 10);
+        const [y, m] = t.date.split('-').map(Number);
+        const next = new Date(Date.UTC(y, m, Math.min(d, 28))).toISOString().slice(0, 10);
+        ops.push({ type: 'upsertSchedule', schedule: { id: uid('s'), template: { account: a.id, amount: amt, payee, category: null, memo: '', to: null, pin: form.pin.value }, freq: 'monthly', anchor: d, next, end: null, auto: true } });
+      }
+      api.store.apply(...ops); api.closeModal(); api.toast('Recorded');
+    });
+  };
+  actions.penOut = (el) => {
+    const l = L(), a = accountById(l, el.dataset.id);
+    const w = api.modal('Record a withdrawal', `<form class="form">
+      <label><span>Date</span><input type="date" name="date" value="${todayISO()}" required></label>
+      <label><span>Paid into</span><select name="to">${api.accountOptions(l.accounts.find((x) => x.type === 'current' && !x.closed)?.id, a.id)}</select></label>
+      <label><span>Amount before tax £</span><input name="gross" inputmode="decimal" required></label>
+      <label><span>Of which tax-free £</span><input name="free" inputmode="decimal" placeholder="0"></label>
+      <label><span>Tax taken off £</span><input name="tax" inputmode="decimal" placeholder="0"></label>
+      <label class="check"><input type="checkbox" name="first" ${a.pension?.flexiDate ? '' : 'checked'}> This is taxable income from a pot (not only tax-free cash), so the lower money purchase allowance now applies to future payments in</label>
+      <p class="hint">The amount paid into your account is the amount before tax less the tax. Tax-free cash taken counts against your lump sum allowance.</p>
+      <div class="buttons"><button class="primary">Save</button></div></form>`);
+    const form = $('form', w);
+    if (a.pension?.flexiDate) form.first.closest('label').hidden = true;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const gross = Math.abs(parseMoney(form.gross.value) || 0), free = Math.abs(parseMoney(form.free.value) || 0), tax = Math.abs(parseMoney(form.tax.value) || 0);
+      if (!gross) return;
+      const net = gross - tax;
+      const t = { id: uid('t'), date: form.date.value, account: a.id, amount: -net, payee: 'Pension withdrawal', category: null, memo: tax ? `£${(gross / 100).toFixed(2)} before £${(tax / 100).toFixed(2)} tax` : '', to: form.to.value, cleared: true, pw: { gross, tax, free } };
+      const pension = { ...a.pension, tfcTaken: (Number(a.pension?.tfcTaken) || 0) + free };
+      if (!a.pension?.flexiDate && form.first.checked && gross > free) pension.flexiDate = t.date;
+      if (pension.status !== 'paying') pension.status = 'paying';
+      api.store.apply({ type: 'upsertTxn', txn: t }, { type: 'upsertAccount', account: { ...a, pension } });
+      api.closeModal(); api.toast('Withdrawal recorded');
+    });
+  };
+
+  // ---------------- final salary extras
+  R.dbExtras = (a) => {
+    const l = L(), dob = dobOf(), cur = currencyOf(l, a.id);
+    const latest = dbGrowth(l, a.id).latest;
+    if (!latest || !dob) return '';
+    const ages = [55, 57, 60, 62, 65, 67, 68].filter((x) => ageOn(dob, todayISO()) < x);
+    const opts = ages.map((age) => { const d = new Date(Date.UTC(+dob.slice(0, 4) + age, +dob.slice(5, 7) - 1, +dob.slice(8, 10))).toISOString().slice(0, 10); return { age, ...dbAt(a, latest, dob, d) }; });
+    const spouse = parseFloat(a.pension?.spouse);
+    const early = a.pension?.earlyFactor || '4', late = a.pension?.lateFactor || '5';
+    return `<section class="card"><h2>Taking it earlier or later</h2>
+      <div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>A year</th><th>Lump sum</th></tr></thead><tbody>
+        ${opts.map((o) => `<tr class="${a.pension?.takeAge == o.age ? 'sel' : ''}"><td>${o.age}${o.factor && Math.abs(o.factor - 1) < 0.001 ? ' <small>normal</small>' : ''}</td><td>${whole(o.amount, cur)}</td><td>${o.lump ? whole(o.lump, cur) : '—'}</td></tr>`).join('')}</tbody></table></div>
+      <p class="foot">Uses a ${early}% cut for each year early and a ${late}% increase for each year late, which you can change in Edit to match your scheme's figures. ${a.pension?.takeAge ? `Your retirement income assumes you take it at ${a.pension.takeAge}.` : 'Set an age in Edit to use it in your retirement income.'}</p>
+      ${spouse ? `<p>If you die first, your spouse or partner would get about <b>${whole(latest.pension * spouse / 100, cur)}</b> a year (${spouse}%).</p>` : ''}
+      <p class="foot">Statements usually quote final salary pensions in today's money; check yours says so.</p></section>`;
+  };
+
+  // ---------------- attachments on valuations and statements
+  R.attachField = (form, v) => {
+    const box = document.createElement('div');
+    box.className = 'attach';
+    box.innerHTML = `<span class="attach-lab">Statement or screenshot</span><ul class="attach-list"></ul><label class="btn attach-add">Attach a photo or PDF<input type="file" accept="image/*,application/pdf" hidden></label>`;
+    const before = $('.buttons', form); form.insertBefore(box, before);
+    let atts = [...(v.attachments || [])];
+    const draw = () => {
+      $('.attach-list', box).innerHTML = atts.map((x, i) => `<li><button type="button" class="link" data-view="${i}">${esc(x.name)}</button><button type="button" class="sp-del" data-rm="${i}" aria-label="Remove ${esc(x.name)}">×</button></li>`).join('');
+      $$('[data-view]', box).forEach((b) => b.addEventListener('click', () => api.viewAttachment(atts[+b.dataset.view])));
+      $$('[data-rm]', box).forEach((b) => b.addEventListener('click', async () => { const x = atts[+b.dataset.rm]; if (!confirm(`Remove ${x.name}? It's deleted from OneDrive.`)) return; atts.splice(+b.dataset.rm, 1); draw(); try { await api.store.storage.remove(x.path); } catch { /* gone */ } }));
+    };
+    draw();
+    $('input[type=file]', box).addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      if (f.size > 25 * 1024 * 1024) { alert('That file is over 25 MB.'); return; }
+      const path = `Attachments/pensions/${v.account}/${Date.now()}-${f.name.replace(/[\\/:*?"<>|#%]/g, '_')}`;
+      const lab = $('.attach-lab', box); lab.textContent = 'Uploading…';
+      try { await api.store.storage.upload(path, f); atts.push({ name: f.name, path, type: f.type, size: f.size }); draw(); } catch (err) { alert("Couldn't upload it: " + err.message); }
+      lab.textContent = 'Statement or screenshot'; e.target.value = '';
+    });
+    return () => atts;
+  };
+
+  return R;
+}

@@ -397,6 +397,7 @@ export function scheduleTxn(s, dueDate, L = null) {
     to: s.template.to || null,
     cleared: false,
     scheduleId: s.id,
+    ...(s.template.pin ? { pin: s.template.pin } : {}),
   };
 }
 

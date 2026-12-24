@@ -7,6 +7,7 @@ import {
   ageOn, earliestAccess, basisLabel, dbStartDate,
 } from './pension.js';
 import { valueOf } from './invest.js';
+import { installRetire } from './ui-retire.js';
 
 // Categorical series colours (validated for both themes; the legend list gives names and values)
 const POT_COLORS = ['var(--pot-1)', 'var(--pot-2)', 'var(--pot-3)', 'var(--pot-4)', 'var(--pot-5)', 'var(--pot-6)'];
@@ -15,6 +16,7 @@ const RANGES = [['1y', '1Y', 1], ['3y', '3Y', 3], ['5y', '5Y', 5], ['all', 'All'
 export function installPension(api) {
   const { esc, $, $$, actions, views } = api;
   const L = () => api.L;
+  const R = installRetire(api);
   const dob = () => L().settings?.dob || L().settings?.retire?.birthYear || null;
   const pct = (r, dp = 1) => (r == null || !isFinite(r) ? '—' : `${r < 0 ? '−' : r > 0 ? '+' : ''}${Math.abs(r * 100).toFixed(dp)}%`);
   const rate = (r) => (r == null || !isFinite(r) ? '—' : `${r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(1)}%`);
@@ -86,7 +88,7 @@ export function installPension(api) {
         <span class="amt">${whole(x.yearly, x.cur)}<small class="per">a year</small></span></a></li>`;
     const timeline = s.timeline.length ? `<section class="card"><h2>When you can take them</h2>
       <ul class="pen-time">${s.timeline.map((x) => `<li><span class="pt-date">${fmtDate(x.access)}${x.ageAtAccess != null ? `<small>age ${x.ageAtAccess}</small>` : ''}</span>
-        <span class="pt-name"><a href="#/pension/${x.a.id}">${esc(x.a.name)}</a><small>${x.db ? `${whole(x.yearly, x.cur)} a year${x.lump ? ` + ${whole(x.lump, x.cur)} lump sum` : ''}` : `${whole(x.value, x.cur)} today`}</small></span>
+        <span class="pt-name"><a href="#/pension/${x.a.id}">${esc(x.a.name)}</a><small>${x.db || x.state ? `${whole(x.yearly, x.cur)} a year${x.lump ? ` + ${whole(x.lump, x.cur)} lump sum` : ''}` : `${whole(x.value, x.cur)} today`}</small></span>
         ${x.access <= today ? '<i class="chip soon">now</i>' : ''}</li>`).join('')}</ul>
       ${ea ? `<p class="foot">${ea.date <= today ? `You've been able to take a pension pot since ${fmtDate(ea.date)} (age ${ea.age}).` : `You can usually take a pension pot from ${fmtDate(ea.date)} (age ${ea.age}).`}${ea.window ? ' The minimum age rises from 55 to 57 on 6 April 2028, so if you take nothing by 5 April 2028 you\'ll wait until 57, unless a scheme gives you a protected pension age.' : ''}</p>` : ''}</section>` : '';
     return `<header class="top"><h1>Pensions</h1>${add}</header>
@@ -96,10 +98,15 @@ export function installPension(api) {
         <div class="hero-sub">${s.list.length} pension${s.list.length === 1 ? '' : 's'}${providers ? ` with ${providers} provider${providers === 1 ? '' : 's'}` : ''}</div>
       </section>
       ${typeof d !== 'string' ? `<section class="card slim"><label class="inline-field"><span>Your date of birth, to show your age at each date</span><input type="date" data-on="change" data-act="penDob" value=""></label></section>` : ''}
+      ${R.stateCta(s)}
+      ${R.incomeCard(s)}
       ${potChart}
       ${s.pots.length ? `<div class="group-head"><h2>Pension pots</h2><span>${fmt(s.potTotal)}</span></div><ul class="list accts">${s.pots.map(potRow).join('')}</ul>` : ''}
       ${s.finals.length ? `<div class="group-head"><h2>Final salary</h2><span>${fmt(s.yearlyTotal)} a year</span></div><ul class="list accts">${s.finals.map(dbRow).join('')}</ul>` : ''}
+      ${s.states.length ? `<div class="group-head"><h2>State Pension</h2><span>${fmt(s.stateYearly)} a year</span></div><ul class="list accts">${s.states.map((x) => `<li><a class="row acct" href="#/pension/${x.a.id}"><span class="p"><b>${esc(x.a.name)}</b><small>${x.access ? 'from ' + fmtDate(x.access) + (x.ageAtAccess != null ? ` (age ${x.ageAtAccess})` : '') : 'add your date of birth'}</small><small>${x.last ? 'forecast ' + short(x.last.date) : 'add your forecast'}</small></span><span class="amt">${whole(x.yearly)}<small class="per">a year</small></span></a></li>`).join('')}</ul>` : ''}
+      ${R.tfcCard(s)}${R.allowanceCard(s)}
       ${timeline}
+      ${R.estateCard(s)}
       ${typeof d === 'string' ? `<p class="foot pad">Date of birth ${fmtDate(d)}. <button class="link" data-act="penDobClear">Change</button></p>` : ''}`;
   };
   actions.penMode = (el) => { sessionStorage.setItem('penMode', el.dataset.v); api.render(); };
@@ -135,9 +142,14 @@ export function installPension(api) {
   views.pension = (id) => {
     const l = L(), a = accountById(l, id), today = todayISO();
     if (!a) return `<header><a href="#/pensions" class="back">‹ Pensions</a></header><p class="pad">That pension no longer exists.</p>`;
-    const p = a.pension || {}, cur = currencyOf(l, id), db = kindOf(a) === 'db';
+    const p = a.pension || {}, cur = currencyOf(l, id), db = kindOf(a) === 'db', state = kindOf(a) === 'state';
     const d = dob();
-    const body = db ? dbBody(l, a, cur, today, d) : potBody(l, a, cur, today);
+    if (state) {
+      return `<header><a href="#/pensions" class="back">‹ Pensions</a><button class="link" data-act="penEdit" data-id="${id}">Edit</button></header>
+        <h1 class="pad">${esc(a.name)}</h1>${R.stateBody(a)}
+        ${p.notes ? `<section class="card"><h2>Notes</h2><p>${esc(p.notes)}</p></section>` : ''}`;
+    }
+    const body = (db ? dbBody(l, a, cur, today, d) + R.dbExtras(a) : potBody(l, a, cur, today) + R.potExtras(a));
     const st = statements(l, id), last = st[st.length - 1];
     const access = db ? dbStartDate(a, dbGrowth(l, id).latest, d) : p.accessDate;
     const age = ageOn(d, access);
@@ -174,7 +186,7 @@ export function installPension(api) {
       <p class="foot">The gap between the lines is growth. Lines run straight between values.</p>` : st.length === 1 ? '<p class="small">Add another value on a later date to see a growth graph and a yearly growth rate.</p>' : '';
     const table = st.length ? `<details class="vals" ${st.length <= 6 ? 'open' : ''}><summary>All values (${st.length})</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Date</th><th>Value</th><th>Paid in</th><th>Growth</th><th>A year</th></tr></thead><tbody>
       ${[...st].reverse().map((v) => { const per = g.periods.find((x) => x.to === v.date);
-        return `<tr data-act="penVal" data-id="${v.id}"><td>${sd(v.date)}</td><td>${whole(v.value, cur)}</td><td>${per ? whole(per.paid, cur) : ''}</td><td>${per ? `<span class="${per.gain < 0 ? 'neg' : 'pos'}">${signed(per.gain, cur)}</span>` : ''}</td><td>${per ? (per.pa != null ? rate(per.pa) : pct(per.pct) + '<small>*</small>') : '<small>start</small>'}</td></tr>`; }).join('')}</tbody></table></div>
+        return `<tr data-act="penVal" data-id="${v.id}"><td>${sd(v.date)}${v.attachments?.length ? ' <small aria-label="has a statement attached">📎</small>' : ''}</td><td>${whole(v.value, cur)}</td><td>${per ? whole(per.paid, cur) : ''}</td><td>${per ? `<span class="${per.gain < 0 ? 'neg' : 'pos'}">${signed(per.gain, cur)}</span>` : ''}</td><td>${per ? (per.pa != null ? rate(per.pa) : pct(per.pct) + '<small>*</small>') : '<small>start</small>'}</td></tr>`; }).join('')}</tbody></table></div>
       <p class="foot">Tap a row to change or delete it. * Gaps under about six months show the change, not a yearly rate.</p></details>` : '';
     return `<section class="card panel">
       <div class="stat-row"><div><span>Value now</span><b>${fmt(now, cur)}</b><small class="small">${last ? `${fmtDate(last.date)}${now !== last.value ? ' + payments since' : ''}` : 'no value yet'}</small></div>
@@ -197,7 +209,7 @@ export function installPension(api) {
     const cchart = g.cetv.length > 1 ? `<h3 class="sub-h">Pot size (transfer value)</h3>
       ${api.chart((h) => multiLine(h, g.cetv.map((v) => short(v.date)), [{ name: 'Transfer value', color: 'var(--series-line)', values: g.cetv.map((v) => v.value) }], { tips: g.cetv.map((v) => fmtDate(v.date)), height: 160 }))}` : '';
     const table = all.length ? `<details class="vals" ${all.length <= 6 ? 'open' : ''}><summary>All statements (${all.length})</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Date</th><th>Estimate</th><th>Lump</th><th>Pot size</th></tr></thead><tbody>
-      ${[...all].reverse().map((v) => `<tr data-act="penVal" data-id="${v.id}"><td>${sd(v.date)}</td><td>${v.pension ? `${whole(v.pension, cur)}<small> ${v.atAge ? 'at ' + v.atAge : v.atDate ? 'from ' + short(v.atDate) : ''}</small>` : '—'}</td><td>${v.lump ? whole(v.lump, cur) : '—'}</td><td>${v.value != null ? whole(v.value, cur) : '—'}</td></tr>`).join('')}</tbody></table></div>
+      ${[...all].reverse().map((v) => `<tr data-act="penVal" data-id="${v.id}"><td>${sd(v.date)}${v.attachments?.length ? ' <small aria-label="has a statement attached">📎</small>' : ''}</td><td>${v.pension ? `${whole(v.pension, cur)}<small> ${v.atAge ? 'at ' + v.atAge : v.atDate ? 'from ' + short(v.atDate) : ''}</small>` : '—'}</td><td>${v.lump ? whole(v.lump, cur) : '—'}</td><td>${v.value != null ? whole(v.value, cur) : '—'}</td></tr>`).join('')}</tbody></table></div>
       <p class="foot">Tap a row to change or delete it.</p></details>` : '';
     const growthStat = g.overall ? `<div><span>Pension growth</span><b class="${g.overall.change < 0 ? 'neg' : 'pos'}">${g.overall.pa != null ? rate(g.overall.pa) : pct(g.overall.change / g.overall.start)}</b><small class="small">${g.overall.pa != null ? 'a year, ' : ''}over ${yrs(g.overall.from, g.overall.to)}</small></div>` : '';
     return `<section class="card panel">
@@ -213,17 +225,30 @@ export function installPension(api) {
   // ---------------- add or edit a pension
   function chooser() {
     return `<button class="pen-card" data-act="penKind" data-k="dc"><b>Pension pot</b><span>A personal pension, SIPP or most workplace pensions. Money is invested and its value goes up and down. You record its value whenever you check it.</span></button>
-      <button class="pen-card" data-act="penKind" data-k="db"><b>Final salary</b><span>Also called defined benefit or career average. It promises a yearly income from a set age. You record the estimated yearly pension, lump sum and pot size (transfer value) from each statement.</span></button>`;
+      <button class="pen-card" data-act="penKind" data-k="db"><b>Final salary</b><span>Also called defined benefit or career average. It promises a yearly income from a set age. You record the estimated yearly pension, lump sum and pot size (transfer value) from each statement.</span></button>
+      ${L().accounts.some((a) => a.type === 'pension' && kindOf(a) === 'state') ? '' : '<button class="pen-card" data-act="penKind" data-k="state"><b>State Pension</b><span>Paid by the government from State Pension age. You record the weekly forecast from gov.uk/check-state-pension.</span></button>'}`;
   }
   actions.penNew = () => {
     const w = api.modal('Add a pension', `<div class="form"><p>Which kind of pension is it?</p><div class="pen-choose">${chooser()}</div><p class="hint">Not sure? A statement showing the value of your fund is a pension pot. One showing the yearly pension you'll get from a certain age is final salary.</p></div>`);
     $$('.pen-card', w).forEach((b) => b.addEventListener('click', () => actions.penKind(b)));
   };
-  actions.penKind = (el) => { api.closeModal(); penForm({ id: uid('a'), type: 'pension', opening: 0, pension: { kind: el.dataset.k, status: 'active' } }, true); };
+  actions.penKind = (el) => { api.closeModal(); if (el.dataset.k === 'state') { actions.stateNew(); return; } penForm({ id: uid('a'), type: 'pension', opening: 0, pension: { kind: el.dataset.k, status: 'active' } }, true); };
   actions.penEdit = (el) => penForm(JSON.parse(JSON.stringify(accountById(L(), el.dataset.id))), false);
 
+  const stateForm = (a) => {
+    const p = a.pension || {};
+    const w = api.modal('State Pension', `<form class="form">
+      <label><span>Name</span><input name="name" value="${esc(a.name || 'State Pension')}"></label>
+      <label><span>State Pension age date (leave blank to work it out)</span><input type="date" name="accessDate" value="${esc(p.accessDate || '')}"></label>
+      <label><span>Notes</span><textarea name="notes" rows="3">${esc(p.notes || '')}</textarea></label>
+      <div class="buttons"><button type="button" class="danger" data-del>Delete</button><button class="primary">Save</button></div></form>`);
+    const form = $('form', w);
+    $('[data-del]', form).addEventListener('click', () => { api.closeModal(); api.deleteAccount?.(a.id); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); api.store.apply({ type: 'upsertAccount', account: { ...a, name: form.name.value.trim() || 'State Pension', pension: { ...p, kind: 'state', accessDate: form.accessDate.value, notes: form.notes.value.trim() } } }); api.closeModal(); });
+  };
   const penForm = (a, isNew) => {
     const p = a.pension || { kind: 'dc', status: 'active' };
+    if (p.kind === 'state') { stateForm(a); return; }
     const db = p.kind === 'db';
     const wrap = api.modal(isNew ? (db ? 'Add a final salary pension' : 'Add a pension pot') : (db ? 'Final salary pension' : 'Pension pot'), `<form class="form pen-form">
       <label><span>Name</span><input name="name" required value="${esc(a.name || '')}" placeholder="${db ? 'e.g. Company pension scheme' : 'e.g. Aviva workplace pension'}"></label>
@@ -234,10 +259,16 @@ export function installPension(api) {
       <label><span>${db ? 'Normal pension date' : 'Date you plan to take it'}</span><input type="date" name="accessDate" value="${esc(p.accessDate || '')}"></label>
       <p class="hint">${db ? 'The date the scheme pays a full pension. Each statement can also give estimates for other ages.' : 'Usually no earlier than age 57 from April 2028.'}</p>
       ${db ? `<label><span>How the pension increases</span><input name="indexation" value="${esc(p.indexation || '')}" placeholder="e.g. CPI capped at 5%"></label>
-        <label><span>Spouse's or partner's pension %</span><input name="spouse" inputmode="decimal" value="${esc(p.spouse || '')}" placeholder="e.g. 50"></label>`
+        <label><span>Spouse's or partner's pension %</span><input name="spouse" inputmode="decimal" value="${esc(p.spouse || '')}" placeholder="e.g. 50"></label>
+        <div class="two"><label><span>Cut for each year early %</span><input name="earlyFactor" inputmode="decimal" value="${esc(p.earlyFactor || '')}" placeholder="4"></label>
+        <label><span>Increase for each year late %</span><input name="lateFactor" inputmode="decimal" value="${esc(p.lateFactor || '')}" placeholder="5"></label></div>
+        <label><span>Age you plan to take it (for retirement income)</span><input name="takeAge" inputmode="numeric" value="${esc(p.takeAge || '')}" placeholder="Leave blank for the normal date"></label>`
         : `<label class="check"><input type="checkbox" name="ras" ${a.ras ? 'checked' : ''}> The provider adds basic-rate tax relief to my payments (relief at source, as with most personal pensions and SIPPs)</label>
         <label><span>Yearly charges %</span><input name="charge" inputmode="decimal" value="${esc(p.charge || '')}" placeholder="e.g. 0.45"></label>
-        <label><span>Investments</span><input name="funds" value="${esc(p.funds || '')}" placeholder="e.g. Default lifestyle fund"></label>`}
+        <label><span>Investments</span><input name="funds" value="${esc(p.funds || '')}" placeholder="e.g. Default lifestyle fund"></label>
+        <label><span>Paid in each month, including employer and tax relief £</span><input name="contrib" inputmode="decimal" value="${p.contrib != null && p.contrib !== '' ? (p.contrib / 100).toFixed(2) : ''}" placeholder="Leave blank to use the last year's average"></label>
+        <label><span>Date you first took taxable money from any pot (if you have)</span><input type="date" name="flexiDate" value="${esc(p.flexiDate || '')}"></label>
+        <p class="hint">From that date the lower money purchase annual allowance applies to payments into pots.</p>`}
       <label><span>Nomination last updated</span><input type="date" name="wishDate" value="${esc(p.wishDate || '')}"></label>
       <p class="hint">When you last told the scheme who should get the pension if you die (expression of wish).</p>
       <label><span>Website</span><input name="website" inputmode="url" value="${esc(p.website || '')}"></label>
@@ -259,8 +290,9 @@ export function installPension(api) {
       const acc = {
         ...a, type: 'pension', name: v('name'), institution: v('institution'), accountNumber: v('accountNumber'), opening: a.opening || 0, taxFree: true,
         closed: isNew ? false : form.closed.checked, ras: !db && !!form.ras?.checked,
-        pension: { kind: p.kind, status: v('status'), employer: v('employer'), accessDate: v('accessDate'), wishDate: v('wishDate'), website: v('website'), phone: v('phone'), notes: v('notes'),
-          ...(db ? { indexation: v('indexation'), spouse: v('spouse') } : { charge: v('charge'), funds: v('funds') }) },
+        pension: { ...p, kind: p.kind, status: v('status'), employer: v('employer'), accessDate: v('accessDate'), wishDate: v('wishDate'), website: v('website'), phone: v('phone'), notes: v('notes'),
+          ...(db ? { indexation: v('indexation'), spouse: v('spouse'), earlyFactor: v('earlyFactor'), lateFactor: v('lateFactor'), takeAge: v('takeAge') }
+            : { charge: v('charge'), funds: v('funds'), contrib: v('contrib') === '' ? '' : parseMoney(v('contrib')), flexiDate: v('flexiDate'), tfcTaken: p.tfcTaken || 0 }) },
       };
       const ops = [{ type: 'upsertAccount', account: acc }];
       const first = isNew && !db ? parseMoney(v('first')) : null;
@@ -290,6 +322,7 @@ export function installPension(api) {
       <label><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="${db ? 'e.g. Annual benefit statement' : 'e.g. Checked online'}"></label>
       <div class="buttons">${isNew ? '' : '<button type="button" class="danger" data-del>Delete</button>'}<button class="primary">Save</button></div></form>`);
     const form = $('form', wrap);
+    const getAtts = R.attachField(form, v);
     const sync = () => { if (!db) return; const b = form.basis.value; $('.b-age', form).hidden = b !== 'age'; $('.b-date', form).hidden = b !== 'date'; };
     $$('input[name=basis]', form).forEach((r) => r.addEventListener('change', sync)); sync();
     $('[data-del]', form)?.addEventListener('click', () => { if (confirm('Delete this ' + (db ? 'statement?' : 'value?'))) { api.store.apply({ type: 'deleteValuation', id: v.id }); api.closeModal(); } });
@@ -297,6 +330,7 @@ export function installPension(api) {
       e.preventDefault();
       const value = parseMoney(form.value.value);
       const rec = { id: v.id, account: v.account, date: form.date.value, note: form.note.value.trim(), value: value == null ? null : value };
+      const atts = getAtts(); if (atts.length) rec.attachments = atts;
       if (db) {
         rec.pension = parseMoney(form.pension.value) || 0; rec.lump = parseMoney(form.lump.value) || 0;
         const b = form.basis.value;
