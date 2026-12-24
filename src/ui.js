@@ -1113,7 +1113,7 @@ function moreView() {
     : store.offline || store.status === 'offline' ? { t: 'Offline', s: pending ? `${pending} change${pending === 1 ? '' : 's'} waiting` : 'on this device', tone: 'w' }
     : store.status === 'saving' ? { t: 'Saving…', s: 'to OneDrive', tone: 'g' } : { t: 'Saved', s: 'in your OneDrive', tone: 'g' };
   const tile = (x, href, act) => `<${href ? `a href="${href}"` : act ? `button type="button" data-act="${act}"` : 'div'} class="stile ${x.tone}"><b>${x.t}</b><small>${x.s}</small></${href ? 'a' : act ? 'button' : 'div'}>`;
-  const daysAgo = (iso) => { const d = Math.round((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 45 ? `${d} days ago` : fmtDate(iso); };
+  const daysAgo = (iso) => { const d = Math.round((Date.parse(todayISO()) - Date.parse(iso.slice(0, 10))) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 45 ? `${d} days ago` : fmtDate(iso); };
   const name = acct?.name || acct?.username || (ctx.demo ? 'Demo' : 'You');
   const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('') || 'MF';
   return `<header class="top"><h1>More</h1></header>
