@@ -697,3 +697,4 @@ p.dob-row { display: flex; gap: 8px; align-items: center; justify-content: cente
 .mrow .mx small { font-size: 13px; color: var(--muted); }
 .mrow .chev { font-size: 18px; color: var(--muted); }
 .signout { margin-top: 18px; }
+.src-ctl input.narrow { width: 64px; font: inherit; font-size: 13px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); } .src-ctl select { font: inherit; font-size: 13px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); max-width: 190px; }

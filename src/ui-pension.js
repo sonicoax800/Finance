@@ -8,6 +8,7 @@ import {
 } from './pension.js';
 import { valueOf } from './invest.js';
 import { installRetire } from './ui-retire.js';
+import { INCREASE_MODES } from './retire.js';
 
 // Categorical series colours (validated for both themes; the legend list gives names and values)
 const POT_COLORS = ['var(--pot-1)', 'var(--pot-2)', 'var(--pot-3)', 'var(--pot-4)', 'var(--pot-5)', 'var(--pot-6)'];
@@ -245,11 +246,13 @@ export function installPension(api) {
     const w = api.modal('State Pension', `<form class="form">
       <label><span>Name</span><input name="name" value="${esc(a.name || 'State Pension')}"></label>
       <label><span>State Pension age date (leave blank to work it out)</span><input type="date" name="accessDate" value="${esc(p.accessDate || '')}"></label>
+      <div class="two"><label><span>Yearly increase</span><select name="incMode">${Object.entries(INCREASE_MODES).map(([m, t]) => `<option value="${m}" ${(p.incMode || 'cpi') === m ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label><span>Cap or rate %</span><input name="incRate" inputmode="decimal" value="${esc(p.incRate || '')}"></label></div>
       <label><span>Notes</span><textarea name="notes" rows="3">${esc(p.notes || '')}</textarea></label>
       <div class="buttons"><button type="button" class="danger" data-del>Delete</button><button class="primary">Save</button></div></form>`);
     const form = $('form', w);
     $('[data-del]', form).addEventListener('click', () => { api.closeModal(); api.deleteAccount?.(a.id); });
-    form.addEventListener('submit', (e) => { e.preventDefault(); api.store.apply({ type: 'upsertAccount', account: { ...a, name: form.name.value.trim() || 'State Pension', pension: { ...p, kind: 'state', accessDate: form.accessDate.value, notes: form.notes.value.trim() } } }); api.closeModal(); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); api.store.apply({ type: 'upsertAccount', account: { ...a, name: form.name.value.trim() || 'State Pension', pension: { ...p, kind: 'state', accessDate: form.accessDate.value, notes: form.notes.value.trim(), incMode: form.incMode.value, incRate: form.incRate.value.trim() } } }); api.closeModal(); });
   };
   const penForm = (a, isNew) => {
     const p = a.pension || { kind: 'dc', status: 'active' };
@@ -264,12 +267,16 @@ export function installPension(api) {
       <label><span>${db ? 'Normal pension date' : 'Date you plan to take it'}</span><input type="date" name="accessDate" value="${esc(p.accessDate || '')}"></label>
       <p class="hint">${db ? 'The date the scheme pays a full pension. Each statement can also give estimates for other ages.' : 'Usually no earlier than age 57 from April 2028.'}</p>
       ${db ? `<label><span>How the pension increases</span><input name="indexation" value="${esc(p.indexation || '')}" placeholder="e.g. CPI capped at 5%"></label>
+        <div class="two"><label><span>Yearly increase once paid</span><select name="incMode">${Object.entries(INCREASE_MODES).map(([m, t]) => `<option value="${m}" ${(p.incMode || 'cpi') === m ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label><span>Cap or rate %</span><input name="incRate" inputmode="decimal" value="${esc(p.incRate || '')}" placeholder="e.g. 5"></label></div>
+        <p class="hint">From your scheme booklet, e.g. “CPI, capped at 5%” is “With inflation, up to a cap” with 5.</p>
         <label><span>Spouse's or partner's pension %</span><input name="spouse" inputmode="decimal" value="${esc(p.spouse || '')}" placeholder="e.g. 50"></label>
         <div class="two"><label><span>Cut for each year early %</span><input name="earlyFactor" inputmode="decimal" value="${esc(p.earlyFactor || '')}" placeholder="4"></label>
         <label><span>Increase for each year late %</span><input name="lateFactor" inputmode="decimal" value="${esc(p.lateFactor || '')}" placeholder="5"></label></div>
         <label><span>Age you plan to take it (for retirement income)</span><input name="takeAge" inputmode="numeric" value="${esc(p.takeAge || '')}" placeholder="Leave blank for the normal date"></label>`
         : `<label class="check"><input type="checkbox" name="ras" ${a.ras ? 'checked' : ''}> The provider adds basic-rate tax relief to my payments (relief at source, as with most personal pensions and SIPPs)</label>
         <label class="check"><input type="checkbox" name="tfc" ${p.tfc === false ? '' : 'checked'}> Take tax-free cash from this pot (usually a quarter)</label>
+        <label><span>Growth a year % for this pot (leave blank to use the plan's)</span><input name="growth" inputmode="decimal" value="${esc(p.growth ?? '')}"></label>
         <label><span>Yearly charges %</span><input name="charge" inputmode="decimal" value="${esc(p.charge || '')}" placeholder="e.g. 0.45"></label>
         <label><span>Investments</span><input name="funds" value="${esc(p.funds || '')}" placeholder="e.g. Default lifestyle fund"></label>
         <label><span>Paid in each month, including employer and tax relief £</span><input name="contrib" inputmode="decimal" value="${p.contrib != null && p.contrib !== '' ? (p.contrib / 100).toFixed(2) : ''}" placeholder="Leave blank to use the last year's average"></label>
@@ -297,8 +304,8 @@ export function installPension(api) {
         ...a, type: 'pension', name: v('name'), institution: v('institution'), accountNumber: v('accountNumber'), opening: a.opening || 0, taxFree: true,
         closed: isNew ? false : form.closed.checked, ras: !db && !!form.ras?.checked,
         pension: { ...p, kind: p.kind, status: v('status'), employer: v('employer'), accessDate: v('accessDate'), wishDate: v('wishDate'), website: v('website'), phone: v('phone'), notes: v('notes'),
-          ...(db ? { indexation: v('indexation'), spouse: v('spouse'), earlyFactor: v('earlyFactor'), lateFactor: v('lateFactor'), takeAge: v('takeAge') }
-            : { tfc: !!form.tfc?.checked, charge: v('charge'), funds: v('funds'), contrib: v('contrib') === '' ? '' : parseMoney(v('contrib')), flexiDate: v('flexiDate'), tfcTaken: p.tfcTaken || 0 }) },
+          ...(db ? { indexation: v('indexation'), spouse: v('spouse'), incMode: v('incMode') || 'cpi', incRate: v('incRate'), earlyFactor: v('earlyFactor'), lateFactor: v('lateFactor'), takeAge: v('takeAge') }
+            : { tfc: !!form.tfc?.checked, growth: v('growth'), charge: v('charge'), funds: v('funds'), contrib: v('contrib') === '' ? '' : parseMoney(v('contrib')), flexiDate: v('flexiDate'), tfcTaken: p.tfcTaken || 0 }) },
       };
       const ops = [{ type: 'upsertAccount', account: acc }];
       const first = isNew && !db ? parseMoney(v('first')) : null;

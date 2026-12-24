@@ -45,14 +45,32 @@ export function projectPot(L, id, today, toDate, plan = planSettings(L)) {
   const now = valueOf(L, id, today);
   const months = Math.max(0, Math.round((Date.parse(toDate) - Date.parse(today)) / (YEAR / 12)));
   const charge = parseFloat(a?.pension?.charge) || 0;
-  const rNom = Math.pow(1 + (plan.growth - charge) / 100, 1 / 12) - 1;
+  const growth = potGrowthRate(a, plan);
+  const rNom = Math.pow(1 + (growth - charge) / 100, 1 / 12) - 1;
   const infl = Math.pow(1 + plan.inflation / 100, 1 / 12) - 1;
   const pay = a?.pension?.status === 'active' ? monthlyIn(L, id, today) : 0;
   let v = now;
   for (let i = 0; i < months; i++) v = v * (1 + rNom) + pay;
   const real = v / Math.pow(1 + infl, months);
-  return { now, nominal: Math.round(v), real: Math.round(real), months, monthly: pay, charge };
+  return { now, nominal: Math.round(v), real: Math.round(real), months, monthly: pay, charge, growth };
 }
+
+// A pot's own growth rate, if set, otherwise the plan's
+export const potGrowthRate = (a, plan) => { const g = parseFloat(a?.pension?.growth); return isFinite(g) ? g : plan.growth; };
+
+// How a final salary or State Pension rises once it's being paid, as a yearly % for a given inflation
+export const INCREASE_MODES = { cpi: 'In line with inflation', capped: 'With inflation, up to a cap', fixed: 'A fixed % each year', none: "Doesn't increase" };
+export function increaseRate(a, inflation) {
+  const m = a?.pension?.incMode || 'cpi', x = parseFloat(a?.pension?.incRate);
+  if (m === 'none') return 0;
+  if (m === 'fixed') return isFinite(x) ? x : inflation;
+  if (m === 'capped') return Math.min(inflation, isFinite(x) ? x : 5);
+  return inflation;
+}
+export const increaseLabel = (a) => {
+  const m = a?.pension?.incMode || 'cpi', x = a?.pension?.incRate;
+  return m === 'capped' ? `with inflation, up to ${x || 5}% a year` : m === 'fixed' ? `${x || 0}% a year` : m === 'none' ? 'no yearly increases' : 'in line with inflation';
+};
 
 // Yearly cost of a pot's charges at today's value
 export const chargeCost = (L, id, today) => { const a = accountById(L, id); const c = parseFloat(a?.pension?.charge); return c ? Math.round(valueOf(L, id, today) * c / 100) : null; };
@@ -108,7 +126,7 @@ export function incomePlan(L, today, dob, override = {}) {
       if (plan.tfc === 'upfront' && tfcOn) { lump = Math.min(Math.round(atStart / 4), tfcLeft0); tfcLeft0 -= lump; }
       const rest = atStart - lump;
       const years = Math.max(1, Math.round((Date.parse(end) - Date.parse(from)) / YEAR));
-      const r = realRate(plan.growth, plan.inflation, p.charge);
+      const r = realRate(p.growth, plan.inflation, p.charge);
       const perYear = Math.round(r === 0 ? rest / years : (rest * r) / (1 - Math.pow(1 + r, -years)) / (1 + r)); // taken at the start of each year
       return { a, from, p, atStart, lump, rest, years, r, perYear, total: perYear * years, tfcOn };
     });
@@ -122,12 +140,12 @@ export function incomePlan(L, today, dob, override = {}) {
     const latest = dbGrowth(L, a.id).latest;
     const takeAge = a.pension?.takeAge ? +a.pension.takeAge : null;
     const d = dbAt(a, latest, dob, takeAge ? addYears(dob, takeAge) : null);
-    return { a, ...(d || { amount: 0, lump: 0, from: null }) };
+    return { a, ...(d || { amount: 0, lump: 0, from: null }), inc: increaseRate(a, plan.inflation) };
   });
   // state pensions: forecast, or the full new State Pension, from State Pension age
   const states = accts.filter((a) => kindOf(a) === 'state').map((a) => {
     const st = statements(L, a.id).filter((v) => v.pension); const last = st[st.length - 1];
-    return { a, amount: last?.pension || 0, from: a.pension?.accessDate || spaDate(dob) };
+    return { a, amount: last?.pension || 0, from: a.pension?.accessDate || spaDate(dob), inc: increaseRate(a, plan.inflation) };
   });
   const rows = [];
   let tfcLeft = tfcInfo.left - lump;
@@ -136,9 +154,11 @@ export function incomePlan(L, today, dob, override = {}) {
     const age = firstAge + i;
     const d0 = addYears(dob, age), d1 = addYears(dob, age + 1);
     if (d1 <= today) continue;
+    // in today's money: a pension rising slower than inflation falls behind each year it's paid
+    const real = (x) => (x.from && d0 > x.from ? Math.pow((1 + x.inc / 100) / (1 + plan.inflation / 100), (Date.parse(d0) - Date.parse(x.from)) / YEAR) : 1);
     const share = (from) => (!from ? 0 : from >= d1 ? 0 : from <= d0 ? 1 : (Date.parse(d1) - Date.parse(from)) / (Date.parse(d1) - Date.parse(d0)));
-    const state = states.reduce((s, x) => s + Math.round(x.amount * share(x.from)), 0);
-    const db = finals.reduce((s, x) => s + Math.round(x.amount * share(x.from)), 0);
+    const state = states.reduce((s, x) => s + Math.round(x.amount * share(x.from) * real(x)), 0);
+    const db = finals.reduce((s, x) => s + Math.round(x.amount * share(x.from) * real(x)), 0);
     const dbLump = finals.reduce((s, x) => s + (x.from && x.from >= d0 && x.from < d1 ? x.lump : 0), 0);
     let fromPots = pots.reduce((s, x) => s + Math.round(x.perYear * share(x.from)), 0), taxFree = 0;
     if (plan.tfc === 'each' && tfcLeft > 0) {
@@ -148,7 +168,8 @@ export function incomePlan(L, today, dob, override = {}) {
     const taxable = state + db + fromPots - taxFree;
     const tax = Math.round(estimateTax(taxYearOf(today), { other: taxable }).other.tax || 0);
     const potLump = pots.reduce((s, x) => s + (x.from >= d0 && x.from < d1 ? x.lump : 0), 0) + (i === 0 ? pots.filter((x) => x.from < d0).reduce((s, x) => s + x.lump, 0) : 0);
-    rows.push({ age, from: d0, state, db, pots: fromPots - taxFree, taxFree, lump: potLump + dbLump, gross: state + db + fromPots, tax, net: state + db + fromPots - tax });
+    const nominal = Math.pow(1 + plan.inflation / 100, Math.max(0, (Date.parse(d0) - Date.parse(today)) / YEAR));
+    rows.push({ nominal, age, from: d0, state, db, pots: fromPots - taxFree, taxFree, lump: potLump + dbLump, gross: state + db + fromPots, tax, net: state + db + fromPots - tax });
   }
   const first = rows[0], full = rows.find((x) => x.state > 0 && rows.indexOf(x) > 0 && x.state === Math.max(...rows.map((y) => y.state)));
   return { plan, retire, start, pots, potAtRetire, lump, drawPerYear: Math.round(draw), finals, states, rows, first, full, realRate: r };

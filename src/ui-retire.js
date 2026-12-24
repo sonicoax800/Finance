@@ -4,7 +4,7 @@ import { stackedBars } from './charts.js';
 import { statements, kindOf, dbGrowth, ageOn, spaDate } from './pension.js';
 import {
   incomePlan, planSettings, taxFreeCash, estate, allowanceSummary, contributionsByYear, projectPot, chargeCost, drawdown, dbAt,
-  stateFull, LSA, NRB, RNRB,
+  stateFull, LSA, NRB, RNRB, INCREASE_MODES, increaseLabel, potGrowthRate,
 } from './retire.js';
 import { taxYearOf } from './ledger.js';
 
@@ -29,34 +29,43 @@ export function installRetire(api) {
   R.incomeCard = (s) => {
     const l = L(), today = todayISO(), dob = dobOf();
     if (!dob) return '';
-    const P = incomePlan(l, today, dob);
-    const p = P.plan;
+    const P0 = incomePlan(l, today, dob);
+    const p = P0.plan;
+    const nom = p.money === 'nominal';
+    // "with inflation" shows each year in the pounds of that year
+    const k = (r) => (nom ? r.nominal : 1);
+    const P = { ...P0, rows: P0.rows.map((r) => ({ ...r, state: Math.round(r.state * k(r)), db: Math.round(r.db * k(r)), pots: Math.round(r.pots * k(r)), taxFree: Math.round(r.taxFree * k(r)), gross: Math.round(r.gross * k(r)), tax: Math.round(r.tax * k(r)), net: Math.round(r.net * k(r)) })) };
+    const moneySeg = `<div class="seg small center-seg"><button class="${nom ? '' : 'on'}" data-act="planMoney" data-v="real">Today's money</button><button class="${nom ? 'on' : ''}" data-act="planMoney" data-v="nominal">With inflation</button></div>`;
     const assumptions = `<button class="assume" data-act="planEdit"><span>Retire at ${p.retireAge} · ${p.growth}% growth · ${p.inflation}% inflation · to age ${p.untilAge} · tax-free cash ${p.tfc === 'upfront' ? 'at the start' : 'with each payment'}</span><b>Change</b></button>`;
     if (!P.rows.length) return `<section class="card"><div class="report-head"><h2>Retirement income</h2></div>${assumptions}<p class="small">Add pensions to see your income.</p></section>`;
     const series = [{ name: 'State Pension', color: INCOME_COLORS[0] }, { name: 'Final salary', color: INCOME_COLORS[1] }, { name: 'Pots, taxed', color: INCOME_COLORS[2] }, { name: 'Pots, tax-free', color: INCOME_COLORS[3] }];
     const rows = P.rows.map((r) => ({ label: String(r.age), tip: `Age ${r.age}`, parts: [r.state, r.db, r.pots, r.taxFree] }));
     const used = series.filter((_, k) => P.rows.some((r) => [r.state, r.db, r.pots, r.taxFree][k] > 0));
     const f = P.rows[0];
-    const steps = [f];
-    for (const r of P.rows) if (Math.abs(r.gross - steps[steps.length - 1].gross) > 5000) steps.push(r);
+    // the points where income changes (judged in today's money, so steady inflation isn't a change)
+    const idx = [0];
+    P0.rows.forEach((r, i) => { if (Math.abs(r.gross - P0.rows[idx[idx.length - 1]].gross) > 50000) idx.push(i); });
+    const steps = idx.map((i) => P.rows[i]);
     const sources = [
       ...P.pots.map((x) => ({ from: x.from, html: `<details class="src" data-src="${x.a.id}" ${openSrc().has(x.a.id) ? 'open' : ''}><summary><span class="src-name"><b>${esc(x.a.name)}</b><small>from ${fmtDate(x.from)} (age ${ageOn(dob, x.from)})</small></span><span class="src-amt">${whole(x.perYear)}<small>a year to ${p.untilAge}</small></span></summary>
         <div class="src-body">
-          <p>Worth ${whole(x.p.now)} now${x.p.monthly ? `, ${whole(x.p.monthly)} a month going in` : ', nothing more going in'}. At ${(x.r * 100).toFixed(1)}% a year after charges and inflation, about <b>${whole(x.atStart)}</b> by then.</p>
+          <p>Worth ${whole(x.p.now)} now${x.p.monthly ? `, ${whole(x.p.monthly)} a month going in` : ', nothing more going in'}. Growing ${x.p.growth}% a year${x.p.charge ? `, less ${x.p.charge}% charges` : ''}, which is ${(x.r * 100).toFixed(1)}% after inflation: about <b>${whole(x.atStart)}</b> by then in today's money.</p>
           <p>${x.lump ? `${whole(x.lump)} tax-free at the start; the other ${whole(x.rest)}` : `The ${whole(x.atStart)}`} pays ${whole(x.perYear)} a year for ${x.years} years, using up the pot (${whole(x.total)} in all, as the rest keeps growing).</p>
           <div class="src-ctl"><label><span>Take from</span><input type="date" data-on="change" data-act="potTake" data-id="${x.a.id}" value="${x.from}"></label>
+          <label><span>Growth %</span><input class="narrow" inputmode="decimal" data-on="change" data-act="potGrowth" data-id="${x.a.id}" value="${esc(x.a.pension?.growth ?? '')}" placeholder="${p.growth}"></label>
           <label class="check"><input type="checkbox" data-on="change" data-act="potTfc" data-id="${x.a.id}" ${x.tfcOn ? 'checked' : ''}> Take tax-free cash</label></div></div></details>` })),
       ...P.finals.filter((x) => x.amount).map((x) => ({ from: x.from || '9999', html: `<details class="src" data-src="${x.a.id}" ${openSrc().has(x.a.id) ? 'open' : ''}><summary><span class="src-name"><b>${esc(x.a.name)}</b><small>from ${x.from ? fmtDate(x.from) : 'normal date'}</small></span><span class="src-amt">${whole(x.amount)}<small>a year for life</small></span></summary>
-        <div class="src-body"><p>Paid by the scheme for life${x.factor && Math.abs(x.factor - 1) > 0.001 ? `, ${x.factor < 1 ? 'cut' : 'increased'} for taking it ${x.factor < 1 ? 'early' : 'late'}` : ''}${x.lump ? `, with a ${whole(x.lump)} lump sum` : ''}. To take it at another age, change it in the scheme's Edit.</p></div></details>` })),
+        <div class="src-body"><p>Paid by the scheme for life${x.factor && Math.abs(x.factor - 1) > 0.001 ? `, ${x.factor < 1 ? 'cut' : 'increased'} for taking it ${x.factor < 1 ? 'early' : 'late'}` : ''}${x.lump ? `, with a ${whole(x.lump)} lump sum` : ''}, rising ${increaseLabel(x.a)}${x.inc < p.inflation ? `, so in today's money it falls about ${(p.inflation - x.inc).toFixed(1)}% a year` : ''}. To take it at another age, change it in the scheme's Edit.</p><div class="src-ctl"><label><span>Increases</span><select data-on="change" data-act="penInc" data-id="${x.a.id}">${Object.entries(INCREASE_MODES).map(([m, t]) => `<option value="${m}" ${(x.a.pension?.incMode || 'cpi') === m ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${['capped', 'fixed'].includes(x.a.pension?.incMode) ? `<label><span>${x.a.pension.incMode === 'capped' ? 'Cap' : 'Rate'} %</span><input class="narrow" inputmode="decimal" data-on="change" data-act="penIncRate" data-id="${x.a.id}" value="${esc(x.a.pension?.incRate ?? '')}" placeholder="${x.a.pension.incMode === 'capped' ? 5 : 3}"></label>` : ''}</div></div></details>` })),
       ...P.states.map((x) => ({ from: x.from || '9999', html: `<details class="src" data-src="${x.a.id}" ${openSrc().has(x.a.id) ? 'open' : ''}><summary><span class="src-name"><b>State Pension</b><small>from ${x.from ? fmtDate(x.from) : 'State Pension age'}</small></span><span class="src-amt">${whole(x.amount)}<small>a year for life</small></span></summary>
-        <div class="src-body"><p>${x.amount ? 'From your latest forecast.' : 'Add your forecast from gov.uk/check-state-pension.'} Rises each April.</p></div></details>` })),
+        <div class="src-body"><p>${x.amount ? 'From your latest forecast.' : 'Add your forecast from gov.uk/check-state-pension.'} Rises each April, here ${increaseLabel(x.a)}. The triple lock gives at least inflation until April 2030; after that the government plans to link it to earnings.</p><div class="src-ctl"><label><span>Increases</span><select data-on="change" data-act="penInc" data-id="${x.a.id}">${Object.entries(INCREASE_MODES).map(([m, t]) => `<option value="${m}" ${(x.a.pension?.incMode || 'cpi') === m ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${['capped', 'fixed'].includes(x.a.pension?.incMode) ? `<label><span>${x.a.pension.incMode === 'capped' ? 'Cap' : 'Rate'} %</span><input class="narrow" inputmode="decimal" data-on="change" data-act="penIncRate" data-id="${x.a.id}" value="${esc(x.a.pension?.incRate ?? '')}" placeholder="${x.a.pension.incMode === 'capped' ? 5 : 3}"></label>` : ''}</div></div></details>` })),
     ].sort((a, b) => a.from.localeCompare(b.from));
     return `<section class="card"><div class="report-head"><h2>Retirement income</h2></div>
       ${assumptions}
+      ${moneySeg}
       <ul class="income-steps">${steps.slice(0, 3).map((r) => `<li><span>From age ${r.age}</span><b>${whole(r.gross)}</b><small>a year, ${whole(r.net)} after tax</small></li>`).join('')}</ul>
       ${api.chart((h) => stackedBars(h, rows, series, { line: { name: 'After tax', color: 'var(--ink)', values: P.rows.map((r) => r.net) }, height: 190 }))}
       <ul class="pot-key inline">${used.map((x) => `<li><i style="background:${x.color}"></i><span>${x.name}</span></li>`).join('')}<li><i class="dash"></i><span>After tax</span></li></ul>
-      <p class="foot">In today's money. A guide only: investments can fall as well as rise.</p></section>
+      <p class="foot">${nom ? `In the pounds of each year, with prices rising ${p.inflation}% a year.` : "In today's money: what each year's income would buy now. A pension that rises with inflation stays level; one with a cap below inflation slopes down."} A guide only: investments can fall as well as rise.</p></section>
     <section class="card"><div class="report-head"><h2>Where it comes from</h2></div><p class="small">Tap one to see how it's worked out, or to change when you take it.</p>
       <div class="srcs">${sources.map((x) => x.html).join('')}</div>
       <details class="yby"><summary>Year by year</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>State</th><th>Final sal.</th><th>Pots</th><th>Tax</th><th>After tax</th></tr></thead><tbody>
@@ -81,6 +90,11 @@ export function installRetire(api) {
       api.closeModal();
     });
   };
+  const setPen = (id, patch) => { const a = accountById(L(), id); if (a) api.store.apply({ type: 'upsertAccount', account: { ...a, pension: { ...a.pension, ...patch } } }); };
+  actions.planMoney = (el) => api.store.apply({ type: 'setSettings', settings: { penPlan: { ...planSettings(L()), money: el.dataset.v } } });
+  actions.potGrowth = (el) => setPen(el.dataset.id, { growth: el.value.trim() === '' ? '' : String(parseFloat(el.value) || 0) });
+  actions.penInc = (el) => setPen(el.dataset.id, { incMode: el.value });
+  actions.penIncRate = (el) => setPen(el.dataset.id, { incRate: el.value.trim() === '' ? '' : String(parseFloat(el.value) || 0) });
   actions.potTfc = (el) => { const a = accountById(L(), el.dataset.id); if (a) api.store.apply({ type: 'upsertAccount', account: { ...a, pension: { ...a.pension, tfc: el.checked } } }); };
   actions.planSet = (el) => {
     const v = parseFloat(el.value); if (!isFinite(v)) return;
@@ -196,7 +210,7 @@ export function installRetire(api) {
     return `${pr ? `<section class="card"><div class="report-head"><h2>Looking ahead</h2></div>
         <div class="stat-row"><div><span>At ${fmtDate(target)}</span><b>${whole(pr.real, cur)}</b><small class="small">in today's money · ${whole(pr.nominal, cur)} with inflation</small></div>
         <div><span>Paying in</span><b>${pr.monthly ? whole(pr.monthly, cur) : '£0'}<small> a month</small></b><small class="small">${a.pension?.contrib != null && a.pension.contrib !== '' ? 'as set in Edit' : 'average of the last year'}</small></div></div>
-        <p class="foot">Assumes ${plan.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Retirement income on the Pensions tab.</p></section>` : ''}
+        <p class="foot">Assumes ${pr.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Retirement income on the Pensions tab.</p></section>` : ''}
       ${cc != null ? `<section class="card slim"><p><b>Charges:</b> about ${whole(cc, cur)} a year at today's value (${esc(a.pension.charge)}%).${parseFloat(a.pension.charge) > 0.75 ? ' That is on the high side; many workplace and platform pensions charge under 0.5%.' : ''}</p></section>` : ''}
       ${drawing ? `<section class="card"><div class="report-head"><h2>Taking money out</h2></div>
         <div class="stat-row"><div><span>This tax year</span><b>${whole(dd.thisYear.gross, cur)}</b><small class="small">before tax · ${whole(dd.thisYear.tax, cur)} tax · ${whole(dd.thisYear.free, cur)} tax-free</small></div>
