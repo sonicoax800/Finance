@@ -83,10 +83,21 @@ export class GraphStorage {
 
 // Backups live in a Backups folder inside the app folder.
 GraphStorage.prototype.list = async function (folder) {
-  const r = await this.req(`${GRAPH}:/${encodeURIComponent(folder)}:/children?$select=name,size,lastModifiedDateTime&$top=200`);
+  const r = await this.req(`${GRAPH}:/${folder.split('/').map(encodeURIComponent).join('/')}:/children?$select=name,size,lastModifiedDateTime,folder&$top=200`);
   if (r.status === 404) return [];
   if (!r.ok) throw new Error(`Couldn't list ${folder} (${r.status})`);
-  return (await r.json()).value.map((x) => ({ name: x.name, size: x.size, modified: x.lastModifiedDateTime }));
+  return (await r.json()).value.map((x) => ({ name: x.name, size: x.size, modified: x.lastModifiedDateTime, isFolder: !!x.folder }));
+};
+// Make a folder inside the app folder if it isn't there (for the statement Inbox).
+GraphStorage.prototype.ensureSubfolder = async function (name) {
+  const r = await this.req(`${GRAPH}/children`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }) });
+  if (!r.ok && r.status !== 409) throw new Error(`Couldn't make the ${name} folder (${r.status})`);
+};
+// Move a file within the app folder (used to file away imported statements).
+GraphStorage.prototype.move = async function (from, toFolder, newName) {
+  const blob = await this.downloadBlob(from);
+  await this.upload(`${toFolder}/${newName}`, blob);
+  await this.remove(from);
 };
 GraphStorage.prototype.download = async function (path) {
   const r = await this.req(`${GRAPH}:/${path.split('/').map(encodeURIComponent).join('/')}`);
@@ -118,11 +129,13 @@ export class MemoryStorage {
   }
   async upload(name, blob) { this.files[name] = blob; return { name, webUrl: null }; }
   async list(folder) {
-    return Object.entries(this.files).filter(([k]) => k.startsWith(folder + '/')).map(([k, b]) => ({ name: k.slice(folder.length + 1), size: b.size, modified: new Date().toISOString() }));
+    return Object.entries(this.files).filter(([k]) => k.startsWith(folder + '/') && !k.slice(folder.length + 1).includes('/')).map(([k, b]) => ({ name: k.slice(folder.length + 1), size: b.size, modified: new Date().toISOString() }));
   }
   async download(path) { return this.files[path] ? this.files[path].text() : ''; }
   async remove(path) { delete this.files[path]; }
   async downloadBlob(path) { return this.files[path]; }
+  async ensureSubfolder() {}
+  async move(from, toFolder, newName) { this.files[`${toFolder}/${newName}`] = this.files[from]; delete this.files[from]; }
 }
 
 // Holds the current ledger plus local edits not yet saved. On a conflict it reloads

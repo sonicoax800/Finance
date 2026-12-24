@@ -16,5 +16,8 @@
     "tesseract.js": "^7.0.0",
     "tesseract.js-core": "^7.0.0"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "pdfjs-dist": "^4.10.38"
+  }
 }

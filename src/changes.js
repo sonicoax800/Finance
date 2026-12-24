@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.35', date: '2026-12-24', items: [
+    'Statement Inbox: save statements into OneDrive › Apps › Finance › Inbox from any device and import them in a couple of taps. The account is recognised and remembered, and imported files are filed away.',
+    'PDF bank statements can now be imported, read on your device.',
+  ] },
   { v: '1.34', date: '2026-12-24', items: [
     'More than one person can use the app on the same device, each with their own accounts in their own OneDrive, their own encrypted offline copy and their own lock.',
     'Switch user in More. Offline, the app asks whose accounts to open.',

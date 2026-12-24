@@ -825,3 +825,9 @@ h3.sub { font-size: 14px; margin: 14px 0 4px; }
 .setup-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
 @media (min-width: 1024px) { main.cols > .stiles, main.cols > .install-g, main.cols > section.card.me { grid-column: 1 / -1; } }
 .user-btns { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 18px; } .user-btns .wide { width: 100%; } .who { display: grid; gap: 10px; width: 100%; max-width: 320px; margin: 10px auto; }
+/* statement inbox */
+.inbox-row { padding: 12px 16px; }
+.ib-top .p { display: flex; flex-direction: column; }
+.ib-top small { color: var(--muted); font-size: 12px; }
+.ib-go { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; margin-top: 8px; }
+.ib-go select { font: inherit; font-size: 15px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); min-width: 0; }

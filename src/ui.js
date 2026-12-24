@@ -29,6 +29,7 @@ import { installTaxPlan } from './ui-taxplan.js';
 import { installPortfolio } from './ui-portfolio.js';
 import { installRecords } from './ui-records.js';
 import { installSetup } from './ui-setup.js';
+import { installInbox } from './ui-inbox.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
 // Extension points used by the feature modules (ui-*.js).
@@ -62,7 +63,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -180,7 +181,7 @@ function navLabel(h) {
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
     import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
-    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', activity: 'Activity', filecheck: 'File check', setup: 'Set up', whatsnew: "What's new" };
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', whatsnew: "What's new" };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -1262,6 +1263,7 @@ function moreView() {
       row('#/rules', 'rules', 'g', 'Rules for categorising', L.rules.length ? `<small>${L.rules.length}</small>` : ''),
     ])}
     ${group('Bring data in', [
+      row('#/inbox', 'down', 'b', 'Statement Inbox', '<small>files saved to OneDrive</small>'),
       row('#/bank', 'bank', 'b', 'Bank statement', '<small>file, screenshot, scan</small>'),
       row('#/import', 'sheet', 'b', 'Excel workbook'),
       row('#/qif', 'file', 'b', 'Quicken history'),

@@ -152,8 +152,8 @@ export function installMoney(api) {
       return `${head}<section class="card">
         <label class="mode"><span>Into account</span><select name="acct" id="bankAcct" data-act="bankAcctPick">${l.accounts.filter((a) => !a.closed).map((a) => `<option value="${a.id}" ${sessionStorage.getItem('bankAcct') === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
         <div class="seg small bank-how">${[['file', 'Statement file'], ['image', 'Screenshot or scan'], ['paste', 'Paste text']].map(([k, t]) => `<button class="${how === k ? 'on' : ''}" data-act="bankHow" data-v="${k}">${t}</button>`).join('')}</div>
-        ${how === 'file' ? `<p class="small">Download your statement from your bank's website as <b>CSV</b>, <b>OFX</b> or <b>QFX</b> (sometimes called Quicken or Money format), save it to OneDrive, and choose it here.</p>
-          <input type="file" accept=".csv,.ofx,.qfx,text/csv,text/plain" data-act="bankFile">`
+        ${how === 'file' ? `<p class="small">Download your statement from your bank's website as <b>CSV</b>, <b>OFX</b> or <b>QFX</b> (sometimes called Quicken or Money format), or a <b>PDF</b> statement, and choose it here. PDFs are read on this device.</p>
+          <input type="file" accept=".csv,.ofx,.qfx,.pdf,text/csv,text/plain,application/pdf" data-act="bankFile">`
         : how === 'image' ? `<p class="small">Choose one or more screenshots of your banking app or website, photos of a paper statement, or a scanned page. On iPhone or iPad you can also take a photo. The text is read on this device; nothing is sent anywhere. If several screenshots overlap, lines that appear twice are only imported once.</p>
           <input type="file" accept="image/*" multiple data-act="bankImage">
           <p class="foot">Works best with a clear, straight image showing the date, description and amount on each line. The first time, it downloads about 7 MB of text-reading data.</p>`
@@ -204,6 +204,9 @@ export function installMoney(api) {
   actions.bankImage = async (el) => {
     const files = [...el.files]; if (!files.length) return;
     const acct = $('#bankAcct').value; sessionStorage.setItem('bankAcct', acct);
+    return startImages(files, acct);
+  };
+  async function startImages(files, acct, extra = {}) {
     const base = new URL('vendor/tesseract/', location.href).href;
     const texts = [];
     try {
@@ -228,9 +231,9 @@ export function installMoney(api) {
       if (prev === undefined) seen.set(k, img);
     }));
     if (!lines.length) { api.render(); alert('No lines with a date and an amount were found. Try a clearer or closer image, or paste the text instead.'); return; }
-    bank = { account: acct, step: 'review', editable: true, source: files.length > 1 ? `${files.length} images` : 'image' };
+    bank = { account: acct, step: 'review', editable: true, source: files.length > 1 ? `${files.length} images` : 'image', ...extra };
     prepare(lines); api.render();
-  };
+  }
   const updateOcr = () => { const m = $('.ocr-progress'); if (m) { m.querySelector('b').textContent = ocr.label; m.querySelector('.meter-fill').style.width = Math.round(ocr.pct * 100) + '%'; } else api.render(); };
   actions.bankPasteGo = () => {
     const text = $('#bankPaste').value;
@@ -251,7 +254,7 @@ export function installMoney(api) {
     const l = L();
     return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines read from the ${esc(bank.source)} for <b>${esc(a.name)}</b>.
         ${bank.lines.filter((x) => x.dup).length} already in the app${bank.lines.some((x) => x.overlap) ? ` and ${bank.lines.filter((x) => x.overlap).length} repeated between screenshots` : ''} are unticked.</p>
-      <p class="foot">Text read from images can contain mistakes, so check each line. Fix any date, description or amount here. Amounts are negative for money out. Lines marked <b>check</b> had their direction guessed; tap ± to flip it.</p></section>
+      <p class="foot">${bank.source === 'PDF' ? 'Lines are read from the PDF\'s layout, so check each one.' : 'Text read from images can contain mistakes, so check each line.'} Fix any date, description or amount here. Amounts are negative for money out. Lines marked <b>check</b> had their direction guessed; tap ± to flip it.</p></section>
       <ul class="list bank-list">${bank.lines.map((x, i) => `<li class="bank-row ocr ${x.dup || x.overlap ? 'dup' : ''}">
         <label class="bank-top"><input type="checkbox" data-act="bankUse" data-i="${i}" ${x.use ? 'checked' : ''}>
           <span class="p"><small>${x.dup ? 'Already entered' : x.overlap ? 'Repeated in another screenshot' : x.how === 'guess' ? '<b class="warn">check</b> direction guessed' : x.how === 'balance' ? 'direction from the balance' : ''}</small>${matchNote(x)}</span></label>
@@ -282,25 +285,75 @@ export function installMoney(api) {
   actions.bankFile = async (el) => {
     const f = el.files[0]; if (!f) return;
     const acct = $('#bankAcct').value; sessionStorage.setItem('bankAcct', acct);
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { await startPdf(f, acct); return; }
     const text = await api.decodeFile(f);
+    if (startText(text, acct)) api.render();
+  };
+  // Read a statement file's text into the review (or the column step). Returns false if nothing was found.
+  function startText(text, acct, extra = {}) {
     if (/<OFX>|OFXHEADER|<STMTTRN>/i.test(text)) {
       const o = parseOFX(text);
-      if (!o.rows.length) { alert('No transactions found in that file.'); return; }
-      bank = { account: acct, step: 'review' };
+      if (!o.rows.length) { alert('No transactions found in that file.'); return false; }
+      bank = { account: acct, step: 'review', ...extra };
       prepare(o.rows);
-    } else {
-      const rows = parseCSV(text);
-      if (rows.length < 2) { alert('No rows found in that file.'); return; }
-      // a bank's export format is remembered by its column headings
-      const sig = csvSignature(rows);
-      const known = L().settings?.csvFormats?.[sig];
-      bank = { account: acct, rows, map: known ? { ...known } : guessMapping(rows), step: 'map', sig };
-      if (known) {
-        const lines = csvLines(rows, bank.map);
-        if (lines.length) { bank.step = 'review'; bank.usedFormat = known.name || 'saved'; prepare(lines); }
+      return true;
+    }
+    const rows = parseCSV(text);
+    if (rows.length < 2) { alert('No rows found in that file.'); return false; }
+    // a bank's export format is remembered by its column headings
+    const sig = csvSignature(rows);
+    const known = L().settings?.csvFormats?.[sig];
+    bank = { account: acct, rows, map: known ? { ...known } : guessMapping(rows), step: 'map', sig, ...extra };
+    if (known) {
+      const lines = csvLines(rows, bank.map);
+      if (lines.length) { bank.step = 'review'; bank.usedFormat = known.name || 'saved'; prepare(lines); }
+    }
+    return true;
+  }
+  // Text-based PDF statements: the text is read on this device with PDF.js, line by line
+  async function pdfText(blob) {
+    const lib = await import(/* @vite-ignore */ new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
+    lib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, disableFontFace: true }).promise;
+    const out = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const tc = await page.getTextContent();
+      const rows = new Map();
+      for (const it of tc.items) {
+        if (!it.str?.trim()) continue;
+        const y = Math.round(it.transform[5] / 2) * 2, x = it.transform[4];
+        (rows.get(y) || rows.set(y, []).get(y)).push({ x, s: it.str, w: it.width || 0 });
+      }
+      for (const y of [...rows.keys()].sort((a, b) => b - a)) {
+        const items = rows.get(y).sort((a, b) => a.x - b.x);
+        let line = '', end = null;
+        for (const it of items) { line += (end != null && it.x - end > 6 ? '   ' : end != null ? ' ' : '') + it.s; end = it.x + it.w; }
+        out.push(line.trim());
       }
     }
-    api.render();
+    return out.join('\n');
+  }
+  async function startPdf(blob, acct, extra = {}) {
+    let text;
+    try { ocr = { label: 'Reading the PDF…', pct: 0.3 }; api.render(); text = await pdfText(blob); } catch (e) { ocr = null; api.render(); alert("Couldn't read that PDF: " + (e.message || e)); return false; }
+    ocr = null;
+    const lines = parseStatementText(text, todayISO());
+    if (!lines.length) { api.render(); alert(text.trim() ? 'No lines with a date and an amount were found in that PDF.' : 'That PDF has no text in it (it may be a scan). Save a screenshot of it instead.'); return false; }
+    bank = { account: acct, step: 'review', editable: true, source: 'PDF', ...extra };
+    prepare(lines); api.render();
+    return true;
+  }
+  api.bankStartPdf = (blob, acct, extra) => { location.hash = '#/bank'; return startPdf(blob, acct, extra); };
+  api.bankStartText = (text, acct, extra) => { const ok = startText(text, acct, extra); if (ok) { location.hash = '#/bank'; api.render(); } return ok; };
+  api.bankStartImages = (files, acct, extra) => { location.hash = '#/bank'; return startImages(files, acct, extra); };
+  api.bankBusy = () => !!bank;
+  // the column headings of a CSV, and an OFX file's account number, to recognise which account a file is for
+  api.statementClues = (text) => {
+    const ofx = text.match(/<ACCTID>\s*([^<\r\n]+)/i);
+    if (ofx) return { kind: 'ofx', acctId: ofx[1].trim(), key: 'ofx:' + ofx[1].trim().replace(/\D/g, '').slice(-4) };
+    const rows = parseCSV(text);
+    return rows.length > 1 ? { kind: 'csv', key: 'csv:' + csvSignature(rows), sample: rows.slice(0, 4).flat().join(' ') } : { kind: 'none' };
   };
   const csvSignature = (rows) => { const m = guessMapping(rows); return (rows[m.headerRow] || []).map((x) => String(x).trim().toLowerCase()).join('|'); };
   actions.bankMap = (el) => {
@@ -372,7 +425,7 @@ export function installMoney(api) {
       api.render();
     });
   };
-  actions.bankCancel = () => { bank = null; ocr = null; api.render(); };
+  actions.bankCancel = () => { const back = bank?.inbox; bank = null; ocr = null; if (back) location.hash = '#/inbox'; else api.render(); };
   actions.bankRemap = () => { bank.step = 'map'; bank.usedFormat = null; api.render(); };
   actions.bankGo = () => {
     const lines = bank.lines.filter((x) => x.use && x.amount);
@@ -393,7 +446,8 @@ export function installMoney(api) {
     if (patches.length) ops.push({ type: 'bulkPatch', patches });
     api.store.apply({ type: 'importBatch', accounts: [], categories: [], transactions: txns }, ...ops);
     api.toast(`Imported ${lines.length} transaction${lines.length === 1 ? '' : 's'}${ops.length ? ', with schedules and transfers matched' : ''}`);
-    const id = bank.account; bank = null;
+    const id = bank.account, inbox = bank.inbox; bank = null;
+    if (inbox) { api.inboxDone?.(inbox, id); return; }
     location.hash = '#/acct/' + id;
   };
 
