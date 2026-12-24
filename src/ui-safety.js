@@ -105,13 +105,18 @@ export function installSafety(api) {
     const l = L();
     if (l.settings?.lastBackup === monthKey() || !l.accounts.length) return;
     await api.store.storage.upload(`Backups/ledger-${monthKey()}.json`, new Blob([JSON.stringify(l)], { type: 'application/json' }));
-    api.store.apply({ type: 'setSettings', settings: { lastBackup: monthKey() }, noUndo: true });
+    api.store.apply({ type: 'setSettings', settings: { lastBackup: monthKey(), lastBackupAt: todayISO() }, noUndo: true });
   });
   let backupList = null;
   views.backups = () => {
     if (!backupList) {
       backupList = 'loading';
-      api.store.storage.list('Backups').then((x) => { backupList = x.sort((a, b) => b.name.localeCompare(a.name)); api.render(); }).catch((e) => { backupList = { error: e.message }; api.render(); });
+      api.store.storage.list('Backups').then((x) => {
+        backupList = x.sort((a, b) => (b.modified || '').localeCompare(a.modified || '') || b.name.localeCompare(a.name));
+        const newest = backupList[0]?.modified?.slice(0, 10);
+        if (newest && newest !== L().settings?.lastBackupAt && newest > (L().settings?.lastBackupAt || '')) api.store.apply({ type: 'setSettings', settings: { lastBackupAt: newest }, noUndo: true });
+        api.render();
+      }).catch((e) => { backupList = { error: e.message }; api.render(); });
     }
     const body = backupList === 'loading' ? '<p class="pad small">Loading…</p>'
       : backupList.error ? `<p class="pad warn">${esc(backupList.error)}</p>`
@@ -123,7 +128,10 @@ export function installSafety(api) {
   };
   actions.backupNow = async () => {
     const name = `ledger-${todayISO()}-${new Date().toTimeString().slice(0, 5).replace(':', '')}.json`;
-    try { await api.store.storage.upload(`Backups/${name}`, new Blob([JSON.stringify(L())], { type: 'application/json' })); backupList = null; api.toast('Backed up'); api.render(); }
+    try {
+      await api.store.storage.upload(`Backups/${name}`, new Blob([JSON.stringify(L())], { type: 'application/json' }));
+      backupList = null; api.store.apply({ type: 'setSettings', settings: { lastBackupAt: todayISO() }, noUndo: true }); api.toast('Backed up'); api.render();
+    }
     catch (e) { alert('Backup failed: ' + e.message); }
   };
   actions.restore = async (el) => {
@@ -137,7 +145,6 @@ export function installSafety(api) {
       api.toast('Restored'); location.hash = '#/';
     } catch (e) { alert('Restore failed: ' + e.message); }
   };
-  api.moreItems.push({ html: () => `<li><a class="row" href="#/backups"><span>Backups</span><span>${L().settings?.lastBackup ? 'Last ' + L().settings.lastBackup + ' ' : ''}›</span></a></li>` });
 
   // ---------------- alerts
   const on = (k) => (L().settings?.alerts?.[k] ?? true);

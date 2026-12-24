@@ -1104,7 +1104,9 @@ function moreView() {
   const row = (href, icon, tone, label, extra = '', act = '') => `<li><a class="row mrow" href="${href}" ${act ? `data-act="${act}"` : ''}>${mi(icon, tone)}<span class="ml">${label}</span><span class="mx">${extra}<span class="chev">›</span></span></a></li>`;
   const group = (title, rows) => `<h2 class="more-h">${title}</h2><ul class="list mlist">${rows.join('')}</ul>`;
   const checks = api.healthCount ? api.healthCount() : 0;
-  const lastBackup = L.settings?.lastBackup;
+  // lastBackupAt is the date of the newest backup; older ledgers only kept the month
+  const lastBackup = L.settings?.lastBackupAt || null;
+  const backupMonth = !lastBackup && L.settings?.lastBackup ? L.settings.lastBackup : null;
   const pending = store.pending?.length || 0;
   const sync = ctx.demo ? { t: 'Demo mode', s: 'nothing is saved', tone: 'n' }
     : store.status === 'error' ? { t: 'Not saved', s: 'tap to try again', tone: 'w', act: 'retry' }
@@ -1119,8 +1121,10 @@ function moreView() {
     <div class="stiles">
       ${tile(sync, null, sync.act)}
       ${tile({ t: checks ? `${checks} to check` : 'All clear', s: 'Check-up', tone: checks ? 'w' : 'g' }, '#/health')}
-      ${tile({ t: lastBackup ? 'Backed up' : 'No backup yet', s: lastBackup ? daysAgo(lastBackup) : 'tap to make one', tone: lastBackup && Date.now() - Date.parse(lastBackup) < 45 * 86400000 ? 'g' : 'w' }, '#/backups')}
-      ${tile({ t: 'Version', s: (window.MFS_BUILD || '').slice(0, 10) ? fmtDate((window.MFS_BUILD || '').slice(0, 10)) + ' · check' : 'check for update', tone: 'n' }, null, 'checkUpdate')}
+      ${tile(lastBackup ? { t: 'Backed up', s: daysAgo(lastBackup), tone: Date.now() - Date.parse(lastBackup) < 45 * 86400000 ? 'g' : 'w' }
+        : backupMonth ? { t: 'Backed up', s: backupMonth === todayISO().slice(0, 7) ? 'this month' : 'in ' + fmtDate(backupMonth + '-01').replace(/^\d+ /, ''), tone: backupMonth === todayISO().slice(0, 7) ? 'g' : 'w' }
+          : { t: 'No backup yet', s: 'tap to make one', tone: 'w' }, '#/backups')}
+      ${tile({ t: `Version ${esc(window.MFS_VERSION || '')}`, s: (window.MFS_BUILD || '').slice(0, 10) ? fmtDate((window.MFS_BUILD || '').slice(0, 10)) + ' · check' : 'check for update', tone: 'n' }, null, 'checkUpdate')}
     </div>
     ${group('Your money', [
       row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),
@@ -1141,7 +1145,7 @@ function moreView() {
       row(`#/taxsummary/${api.chosenTaxYear ? api.chosenTaxYear() : ''}`, 'pdf', 'b', 'Tax-year summary'),
     ])}
     ${group('Safety', [
-      row('#/backups', 'shield', 'n', 'Backups', lastBackup ? `<small>${daysAgo(lastBackup)}</small>` : ''),
+      row('#/backups', 'shield', 'n', 'Backups', lastBackup ? `<small>${daysAgo(lastBackup)}</small>` : backupMonth ? `<small>${fmtDate(backupMonth + '-01').replace(/^\d+ /, '')}</small>` : ''),
       row('#/archives', 'archive', 'n', 'Archives'),
       row('#', 'sync', 'n', 'Reload from OneDrive', '', 'reload'),
       row('#', 'lock', 'n', 'Privacy and your data', '', 'privacy'),
@@ -1152,7 +1156,7 @@ function moreView() {
       row('#/help', 'help', 'n', 'Help'),
     ])}
     ${acct ? '<button class="wide signout" data-act="signOut">Sign out</button>' : ''}
-    <p class="center small version">Version ${esc(window.MFS_BUILD || '')}</p>`;
+    <p class="center small version">Version ${esc(window.MFS_VERSION || '')} · ${esc(window.MFS_BUILD ? fmtDate(window.MFS_BUILD.slice(0, 10)) + ', ' + window.MFS_BUILD.slice(11) : '')}</p>`;
 }
 actions.privacy = () => modal('Privacy and your data', `<div class="form">
   <p>Your ledger is the file <i>ledger.json</i> in your OneDrive, in <i>Apps › ${esc(ctx.appFolderName)}</i>. Exports, backups and attachments go in the same folder. The app can't see any of your other OneDrive files, and nothing is stored anywhere else.</p>
@@ -1163,7 +1167,7 @@ actions.checkUpdate = async () => {
   sessionStorage.removeItem('mfs-reloaded');
   const v = await window.mfsCheckUpdate?.();
   if (!v) toast("Couldn't check. Are you online?");
-  else if (v <= window.MFS_BUILD) toast('You have the latest version');
+  else if (v <= window.MFS_BUILD) toast(`You have the latest version, ${window.MFS_VERSION || ''}`);
 };
 actions.signOut = () => (ctx.signOut ? ctx.signOut() : ctx.auth.signOut());
 actions.wipe = () => {

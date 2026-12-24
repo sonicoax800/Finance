@@ -7,7 +7,7 @@ import { lockGate } from './ui-safety.js';
 import { createLocalCache, clearLocalCache } from './localcache.js';
 
 // Keeps the app itself (not your data) available offline.
-import { BUILD } from './build.js';
+import { BUILD, VERSION } from './build.js';
 
 // Updates: the service worker always asks the server first, and the app compares its build
 // stamp with version.json so a phone that kept an old copy picks up the new one.
@@ -20,6 +20,7 @@ async function latestBuild() {
   try { const r = await fetch('version.json', { cache: 'no-store' }); return r.ok ? (await r.json()).build : null; } catch { return null; }
 }
 window.MFS_BUILD = BUILD;
+window.MFS_VERSION = VERSION;
 window.mfsCheckUpdate = async (quiet) => {
   const v = await latestBuild();
   if (v && v > BUILD) {
