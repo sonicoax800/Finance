@@ -116,7 +116,7 @@ export function incomePlan(L, today, dob, override = {}) {
   let tfcLeft0 = tfcInfo.left;
   const end = addYears(dob, plan.untilAge);
   const pots = accts.filter((a) => kindOf(a) === 'dc')
-    .map((a) => { const from = a.pension?.accessDate && a.pension.accessDate > today ? a.pension.accessDate : start; return { a, from }; })
+    .map((a) => { const from = !plan.allAtRetire && a.pension?.accessDate && a.pension.accessDate > today ? a.pension.accessDate : start; return { a, from }; })
     .sort((x, y) => x.from.localeCompare(y.from))
     .map(({ a, from }) => {
       const p = projectPot(L, a.id, today, from, plan);
@@ -138,7 +138,7 @@ export function incomePlan(L, today, dob, override = {}) {
   // final salary: from each scheme's chosen date (normal date unless a take-from age is set)
   const finals = accts.filter((a) => kindOf(a) === 'db').map((a) => {
     const latest = dbGrowth(L, a.id).latest;
-    const takeAge = a.pension?.takeAge ? +a.pension.takeAge : null;
+    const takeAge = plan.allAtRetire ? plan.retireAge : a.pension?.takeAge ? +a.pension.takeAge : null;
     const d = dbAt(a, latest, dob, takeAge ? addYears(dob, takeAge) : null);
     return { a, ...(d || { amount: 0, lump: 0, from: null }), inc: increaseRate(a, plan.inflation) };
   });

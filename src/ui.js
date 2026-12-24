@@ -24,6 +24,7 @@ import { installLoans } from './ui-loans.js';
 import { fillSimilar } from './bankimport.js';
 import { installHealth } from './ui-health.js';
 import { installPension } from './ui-pension.js';
+import { installInsights } from './ui-insights.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
 // Extension points used by the feature modules (ui-*.js).
@@ -57,7 +58,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -143,6 +144,9 @@ const ICONS = {
   calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4m8-4v4"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/>',
   chart: '<path d="M4 20V4m0 16h16"/><path d="m7 15 4-5 3 3 5-6"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
+  review: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3v4m7-4v4M8 14l2.5 2.5L16 12"/>',
+  repeat: '<path d="M17 3.5 20 6.5l-3 3"/><path d="M4 11.5V10a3.5 3.5 0 0 1 3.5-3.5H20M7 20.5 4 17.5l3-3"/><path d="M20 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4"/>',
+  whatif: '<path d="M4 18c3-8 6-8 8-4s5 4 8-4"/><circle cx="12" cy="14" r="1.2" fill="currentColor"/><path d="M4 4v16h16"/>',
   pension: '<path d="M12 3a6 6 0 0 1 6 6c0 4-6 8-6 8s-6-4-6-8a6 6 0 0 1 6-6Z"/><path d="M12 6.5v5m-2.5-2.5h5"/><path d="M5 21h14"/>',
   more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>',
 };
@@ -157,7 +161,7 @@ const navSet = (n) => sessionStorage.setItem(NAV_KEY, JSON.stringify(n.slice(-30
 const norm = (h) => (h && h !== '#' ? h : '#/');
 const viewOf = (h) => norm(h).replace(/^#\/?/, '').split('/')[0];
 // Switching tabs inside a screen (Reports tabs) replaces the step rather than adding one
-const sameScreen = (a, b) => viewOf(a) === viewOf(b) && ['reports', 'bills', 'pensions'].includes(viewOf(a));
+const sameScreen = (a, b) => viewOf(a) === viewOf(b) && ['reports', 'bills', 'pensions', 'review'].includes(viewOf(a));
 function navStart() { const n = navGet(); const h = norm(location.hash); if (n[n.length - 1] !== h) navSet([h]); }
 function navTrack() {
   const h = norm(location.hash); let n = navGet(); let back = false;
@@ -1174,6 +1178,11 @@ function moreView() {
           : { t: 'No backup yet', s: 'tap to make one', tone: 'w' }, '#/backups')}
       ${tile({ t: `Version ${esc(window.MFS_VERSION || '')}`, s: (window.MFS_BUILD || '').slice(0, 10) ? fmtDate((window.MFS_BUILD || '').slice(0, 10)) + ' · check' : 'check for update', tone: 'n' }, null, 'checkUpdate')}
     </div>
+    ${group('Understand it', [
+      row('#/review', 'review', 'g', 'Monthly review'),
+      row('#/subscriptions', 'repeat', 'g', 'Regular payments'),
+      row('#/whatif', 'whatif', 'g', 'What if…'),
+    ])}
     ${group('Your money', [
       row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),
       row('#/pensions', 'pension', 'g', 'Pensions'),

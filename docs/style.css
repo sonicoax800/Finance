@@ -705,3 +705,21 @@ p.dob-row { display: flex; gap: 8px; align-items: center; justify-content: cente
 .home-reps { display: flex; gap: 6px; overflow-x: auto; margin: 6px 0 4px; position: relative; z-index: 1; }
 small.match { display: block; color: var(--brand); font-size: 12px; margin-top: 2px; }
 .attach-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* monthly review, regular payments, what if */
+.rev-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 0 16px 12px; font-size: 14px; }
+.rev-nav a { color: var(--brand-ink); text-decoration: none; }
+.rev-nav a:last-child { text-align: right; }
+.rev-nav b { font-weight: 600; }
+.kv li[data-act] { cursor: pointer; }
+.kv small.pos, .kv small.neg { font-weight: 600; }
+.meter-foot.pace { margin-top: 2px; }
+.chip.warn { background: var(--brass-soft); color: var(--brass-ink); font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 8px; margin-left: 4px; font-weight: 600; }
+.amt small.per { display: block; font-size: 11px; color: var(--muted); font-weight: 400; text-align: right; }
+.wf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; margin-bottom: 8px; }
+.wf-grid label, .card > label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.wf-in { display: flex; align-items: center; gap: 4px; color: var(--ink); }
+.wf-in input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; }
+.stat-row small { display: block; font-size: 12px; margin-top: 2px; }
+.rev-nav { margin: 4px 16px 12px; }
+.rev-nav b { color: #fff; }

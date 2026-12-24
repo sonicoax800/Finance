@@ -421,6 +421,16 @@ export const HELP = [
 </ul>`,
   },
   {
+    id: 'review', title: 'Monthly review, regular payments and what if', html: `
+<ul>
+<li><b>Monthly review</b> (More › Monthly review) sums up a month: money in, money spent and what you saved, compared with the month before and the same month last year. It lists spending by category, payments worth a look (a new payee of £50 or more, or much more than you usually pay that payee), price rises on regular payments, your biggest payments and the change in net worth. Use the arrows to move between months. Transfers between your own accounts and pension accounts aren't counted.</li>
+<li><b>Rising faster than prices</b> compares each category over the last 12 months with the 12 before, and lists those that rose by more than inflation plus 2%.</li>
+<li><b>Regular payments</b> finds payments to the same payee from the same account at a weekly, monthly, quarterly or yearly interval with similar amounts, and shows what each costs a year, the next expected date and whether the last payment went up. Ones without a schedule are marked; set one up from Check-up. Tap one to see its payments.</li>
+<li><b>What if…</b> works through four questions: paying extra off a loan or mortgage (from its loan details), retiring earlier or later (using your Pensions settings), a big purchase (what the money might have grown to, using the growth and inflation from your retirement assumptions), and moving savings into an ISA (tax saved at your savings tax rate). The figures are rough guides, not advice.</li>
+<li><b>Savings goals</b> (Reports › Planning) now show how much the goal's accounts have grown each month over the last 6 months, and when you'll reach the target at that rate.</li>
+</ul>`,
+  },
+  {
     id: 'checkup', title: 'Check-up', html: `
 <p><b>More › Check-up</b> looks through all your accounts for things worth a look. A gold notice on the Accounts screen tells you when there's something new.</p>
 <ul>

@@ -1,5 +1,6 @@
 // Budgets, forecast, goals and retirement planner (Reports tabs).
 import { uid, fmt, fmtDate, todayISO, parseMoney, accountById, currencyOf, toBase, categoryName, monthsBetween } from './ledger.js';
+import { goalPace } from './insights.js';
 import { budgetStatus, budgetLabel, suggestBudgets, forecast, goalStatus, retirementDefaults, retirementPlan, FULL_STATE_PENSION, LSA } from './plan.js';
 import { valueOf } from './invest.js';
 import { multiLine, monthLabel } from './charts.js';
@@ -101,9 +102,14 @@ export function installPlan(api) {
       ${gs.length ? `<ul class="budgets">${gs.map((x) => `<li><a href="#" data-act="goalEdit" data-id="${x.goal.id}">
         <div class="b-top"><span>${esc(x.goal.name)}</span><span><b>${fmt(x.saved)}</b> of ${fmt(x.goal.target)}</span></div>
         <div class="meter-track"><span class="meter-fill ${x.done ? 'ok' : ''}" style="width:${(x.pct * 100).toFixed(1)}%"></span></div>
-        <div class="meter-foot"><span>${x.done ? 'Reached' : `${fmt(x.left)} to go`}</span><span>${x.goal.date ? (x.done ? fmtDate(x.goal.date) : x.perMonth ? `${fmt(x.perMonth)} a month to ${fmtDate(x.goal.date)}` : 'Date passed') : ''}</span></div></a></li>`).join('')}</ul>`
+        <div class="meter-foot"><span>${x.done ? 'Reached' : `${fmt(x.left)} to go`}</span><span>${x.goal.date ? (x.done ? fmtDate(x.goal.date) : x.perMonth ? `${fmt(x.perMonth)} a month to ${fmtDate(x.goal.date)}` : 'Date passed') : ''}</span></div>
+        ${x.done ? '' : paceLine(goalPace(l, x.goal, today))}</a></li>`).join('')}</ul>`
         : '<p class="small">Save towards something specific, such as a car, a holiday or a house deposit. Link the accounts you\'re saving in, and the app tracks progress and how much you need to put away each month.</p>'}
     </section>`;
+  }
+  function paceLine(p) {
+    if (p.perMonth <= 0) return '<div class="meter-foot pace"><span class="neg">Not growing over the last 6 months</span></div>';
+    return `<div class="meter-foot pace"><span>Saving about ${fmt(p.perMonth)} a month</span><span class="${p.onTrack ? 'pos' : 'neg'}">${p.onTrack ? 'On track' : 'Behind'}: there by ${fmtDate(p.eta)}</span></div>`;
   }
   function goalForm(g, isNew) {
     const l = L();

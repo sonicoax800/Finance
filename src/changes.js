@@ -2,6 +2,13 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.29', date: '2026-12-24', items: [
+    'Monthly review: money in, spending and savings against last month and the same month last year, where it went, unusual payments, price rises and the change in net worth. A note on Accounts when a new one is ready.',
+    'Regular payments: every subscription and bill found in your history, with its yearly cost, next date and any price rise.',
+    'Spending categories rising faster than prices, in the monthly review.',
+    'What if…: overpaying a loan, retiring earlier or later, a big purchase, and moving savings into an ISA.',
+    'Savings goals show how fast you have actually been saving and when you will reach them at that rate.',
+  ] },
   { v: '1.28', date: '2026-12-24', items: [
     "Bank imports remember each bank's column layout, so the next file goes straight to the list.",
     'Imported lines that match a scheduled payment are entered as that payment and the schedule moves on; automatic entries are updated with the real amount instead of being added twice.',
