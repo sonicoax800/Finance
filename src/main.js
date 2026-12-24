@@ -66,7 +66,9 @@ function done() { document.body.classList.remove('on-welcome'); }
 async function main() {
   document.title = BRAND.name;
   if (params.has('demo')) {
-    const store = new Store(new MemoryStorage(demoLedger()));
+    const big = params.get('demo') === 'big' ? (await import('./demo-big.js')).bigLedger() : null;
+    const store = new Store(new MemoryStorage(big || demoLedger()));
+    window.__mfsStore = store;
     await store.load();
     done();
     await lockGate({ onForgot: () => location.reload() });

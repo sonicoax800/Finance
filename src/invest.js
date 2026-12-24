@@ -1,7 +1,7 @@
 // Investments, valuations, net worth, capital gains and pension allowance. Pure logic.
 import {
   accountById, balanceOf, currencyOf, toBase, received, inNetWorth, monthKey, monthsBetween, taxYearOf, taxYearRange,
-  isTaxFree, categoryTax, parts,
+  isTaxFree, categoryTax, parts, accountTxns, memo,
 } from './ledger.js';
 
 export const INV_ACTIONS = {
@@ -29,9 +29,9 @@ export function priceOn(L, sec, date) {
 
 // ---------- holdings ----------
 export function invTxns(L, accountId, asOf = null) {
-  return L.transactions.filter((t) => t.inv && t.account === accountId && (!asOf || t.date <= asOf)).sort(byDate);
+  return accountTxns(L, accountId).filter((t) => t.inv && t.account === accountId && (!asOf || t.date <= asOf));
 }
-export function hasHoldings(L, accountId) { return L.transactions.some((t) => t.inv && t.account === accountId); }
+export function hasHoldings(L, accountId) { return memo(L, 'withHoldings', () => new Set(L.transactions.filter((t) => t.inv).map((t) => t.account))).has(accountId); }
 
 export function holdings(L, accountId, asOf = null) {
   const map = new Map();
@@ -72,8 +72,9 @@ export function latestValuation(L, id, asOf = null) {
 }
 function flowsAfter(L, id, after, asOf) {
   let s = 0;
-  for (const t of L.transactions) {
-    if (t.date <= after || (asOf && t.date > asOf)) continue;
+  for (const t of accountTxns(L, id)) {
+    if (t.date <= after) continue;
+    if (asOf && t.date > asOf) break;
     if (t.account === id) s += t.amount;
     else if (t.to === id) s += received(t);
   }
@@ -128,7 +129,7 @@ export function netWorthSeries(L, today) {
   const totals = months.map(() => 0);
   for (const a of accts) {
     const cur = currencyOf(L, a.id);
-    const own = L.transactions.filter((t) => t.account === a.id || t.to === a.id).sort(byDate);
+    const own = accountTxns(L, a.id);
     const vals = L.valuations.filter((v) => v.account === a.id && v.value != null);
     const first = [own[0]?.date, ...vals.map((v) => v.date)].filter(Boolean).sort()[0];
     if (!first) continue;

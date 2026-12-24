@@ -221,7 +221,33 @@ export function findOrCreateCategory(L, name) {
 // Each op is a plain object; applyOp mutates the ledger. Ops carry full records so
 // replaying onto a newer copy of the ledger is last-write-wins per record.
 
+// ---------- caches ----------
+// Lookups that would otherwise scan every transaction are worked out once per change to the
+// ledger. Every change goes through applyOp, which moves the ledger's revision on.
+const REV = new WeakMap(), CACHE = new WeakMap();
+export const touch = (L) => REV.set(L, (REV.get(L) || 0) + 1);
+export function memo(L, key, fn) {
+  const rev = REV.get(L) || 0;
+  let c = CACHE.get(L);
+  if (!c || c.rev !== rev || c.n !== L.transactions.length) { c = { rev, n: L.transactions.length, v: new Map() }; CACHE.set(L, c); }
+  if (!c.v.has(key)) c.v.set(key, fn());
+  return c.v.get(key);
+}
+// Transactions touching each account (either side), oldest first
+export function accountTxns(L, id) {
+  return memo(L, 'byAccount', () => {
+    const m = new Map();
+    for (const t of L.transactions) {
+      (m.get(t.account) || m.set(t.account, []).get(t.account)).push(t);
+      if (t.to && t.to !== t.account) (m.get(t.to) || m.set(t.to, []).get(t.to)).push(t);
+    }
+    for (const list of m.values()) list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.seq || 0) - (b.seq || 0)));
+    return m;
+  }).get(id) || [];
+}
+
 export function applyOp(L, op) {
+  touch(L);
   normalize(L);
   switch (op.type) {
     case 'replaceAll': { for (const k of Object.keys(L)) delete L[k]; Object.assign(L, normalize(JSON.parse(JSON.stringify(op.ledger)))); break; }
@@ -440,8 +466,8 @@ export function registerFor(L, accountId) {
 export function balanceOf(L, accountId, asOf = null) {
   const acct = accountById(L, accountId);
   let bal = acct?.opening || 0;
-  for (const t of L.transactions) {
-    if (asOf && t.date > asOf) continue;
+  for (const t of accountTxns(L, accountId)) {
+    if (asOf && t.date > asOf) break;
     if (t.account === accountId) bal += t.amount;
     else if (t.to === accountId) bal += received(t);
   }

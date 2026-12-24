@@ -1,0 +1,35 @@
+// What's new: the version history shown in the app, newest first. Version 1.N is the Nth release.
+export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
+
+export const CHANGES = [
+  { v: '1.27', date: '2026-12-24', items: [
+    'Much faster with a long history: tested with 15 years and 27,000 transactions. Opening the app, the Accounts screen and the Check-up are several times quicker.',
+    'Reconcile copes with thousands of unreconciled transactions: older ones are grouped in one line, ticking no longer redraws the list, and you can mark everything up to a date as reconciled in one go.',
+    "What's new (this list), with a note on the Accounts screen after each update.",
+    'The date UK tax figures were last checked is shown in Settings, with a reminder when a new tax year starts.',
+  ] },
+  { v: '1.26', date: '2026-12-24', items: ['Backups every week or only when you ask, with the date of the last one shown. Older backups are thinned to one a month.'] },
+  { v: '1.24', date: '2026-12-24', items: ['The last backup shows its real date.', 'A version number alongside the date.'] },
+  { v: '1.23', date: '2026-12-24', items: ["Retirement income in today's money or with inflation.", 'How each final salary scheme and the State Pension increase (with inflation, capped, fixed or not at all).', 'A growth rate for each pot.'] },
+  { v: '1.22', date: '2026-12-24', items: ['New More screen: status tiles for saving, Check-up, backups and version, and tools in groups with icons.'] },
+  { v: '1.21', date: '2026-12-24', items: ['Pensions split into three tabs: Pensions, Income and Tax.', 'Tax-free cash on or off for each pot.'] },
+  { v: '1.20', date: '2026-12-24', items: ['Pension total includes final salary transfer values.', 'A take-from date for each pot, and a step-by-step breakdown of retirement income.'] },
+  { v: '1.19', date: '2026-12-24', items: ['State Pension, retirement income plan, pot projections, tax-free cash, payments in by tax year, charges in pounds, withdrawals, final salary early and late retirement, statements attached to valuations, and an inheritance tax guide.'] },
+  { v: '1.18', date: '2026-12-24', items: ['Pensions became their own tab, with separate set-up for pots and final salary schemes.', 'Changing an amount can update later payments to the same payee.', 'Imports guess categories from similar transactions you have already entered.'] },
+  { v: '1.17', date: '2026-12-22', items: ['First Pensions section: pots and final salary schemes, valuations, growth and dates.'] },
+  { v: '1.16', date: '2026-12-22', items: ['Check-up: duplicates, transfers entered twice, missing categories, regular payments to schedule and category rules.'] },
+  { v: '1.14', date: '2026-12-22', items: ['A back button on every screen you open from another, keeping your search and place.'] },
+  { v: '1.13', date: '2026-12-22', items: ['The app picks up new versions by itself; Check for update in More.'] },
+  { v: '1.12', date: '2026-12-22', items: ['Delete an account together with everything in it.'] },
+  { v: '1.11', date: '2026-12-22', items: ['Coming up no longer counts payments twice, and flags possible duplicates.'] },
+  { v: '1.10', date: '2026-12-22', items: ['Works offline with an encrypted copy on the device.', 'Undo, custom reports, bulk changes, payees, calendar reminders, loans and mortgages, receipts on transactions, and fast keyboard entry on Windows.'] },
+  { v: '1.9', date: '2026-12-22', items: ['Quicken history into a separate archive.', 'Bank statements from screenshots, scans or pasted text.'] },
+  { v: '1.8', date: '2026-12-22', items: ['Scheduled payments listed once, Quicken style.'] },
+  { v: '1.7', date: '2026-12-22', items: ['Investments, valuations, capital gains, pension allowance, splits, reconciling, bank import with rules, budgets, forecast, goals and tax estimates.'] },
+  { v: '1.6', date: '2026-12-22', items: ['Transfers between currencies by exchange rate or amount.'] },
+  { v: '1.5', date: '2026-12-22', items: ['Quicken export, account settings, search, category detail and help.'] },
+  { v: '1.4', date: '2026-12-20', items: ["Renamed Mark's Finance System, with its own look."] },
+  { v: '1.3', date: '2026-12-20', items: ['Quicken import, collapsible years and tax-year choice.'] },
+  { v: '1.2', date: '2026-12-20', items: ['Account details, reports and UK tax-year figures.'] },
+  { v: '1.1', date: '2026-12-20', items: ['First version: accounts and transactions saved in your OneDrive.'] },
+];

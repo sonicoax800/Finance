@@ -27,25 +27,64 @@ export function installMoney(api) {
     const cleared = rows.filter((r) => st.ticked.has(r.t.id)).reduce((s, r) => s + r.amt, 0);
     const target = parseMoney(st.balance);
     const diff = target === null ? null : target - (start + cleared);
+    // a long history is shown as its most recent 200 lines, with the older ones grouped in one line
+    const SHOW = 200;
+    const older = rows.length > SHOW ? rows.slice(0, rows.length - SHOW) : [];
+    const shown = rows.slice(older.length);
+    const olderTicked = older.filter((r) => st.ticked.has(r.t.id)).length;
+    st.rows = rows; st.start = start; st.cur = cur;
+    const bulk = rows.length > 300 ? `<section class="card slim"><p><b>${rows.length.toLocaleString()} transactions</b> haven't been reconciled${startDate ? ` since ${fmtDate(startDate)}` : ''}. If you trust your records up to a date, you can mark everything up to it as reconciled in one go, then reconcile normally from there.</p>
+      <div class="rec-bulk"><input type="date" id="recUpTo" value="${rows[Math.max(0, rows.length - 60)].t.date}"><button data-act="recUpTo" data-id="${id}">Mark as reconciled</button></div></section>` : '';
     return `<header><a href="#/acct/${id}" class="back">‹ ${esc(a.name)}</a><a class="link" href="#/help/reconcile">Help</a></header>
       <h1 class="pad">Reconcile</h1>
       <section class="card">
         <div class="grid"><label><span>Statement date</span><input type="date" value="${st.date}" data-act="recDate" data-id="${id}"></label>
           <label><span>Statement closing balance</span><input inputmode="decimal" value="${esc(st.balance)}" placeholder="0.00" data-act="recBal" data-id="${id}"></label></div>
         <div class="stat-row rec-stats"><div><span>${startDate ? `Reconciled to ${fmtDate(startDate)}` : 'Opening balance'}</span><b>${fmt(start, cur)}</b></div>
-          <div><span>Ticked</span><b>${fmt(cleared, cur)}</b></div>
+          <div><span>Ticked</span><b id="recTicked">${fmt(cleared, cur)}</b></div>
           <div><span>Difference</span><b class="${diff === 0 ? 'pos' : 'neg'}" id="recDiff">${diff === null ? '—' : fmt(diff, cur)}</b></div></div>
         <p class="foot">Tick each transaction that appears on the statement. When the difference is zero, tap Finish. Use a minus sign for an overdrawn or credit card balance.</p>
       </section>
-      <ul class="list reg rec-list">${rows.map((r) => `<li><label class="row txn rec-row"><input type="checkbox" data-act="recTick" data-id="${id}" data-t="${r.t.id}" ${st.ticked.has(r.t.id) ? 'checked' : ''}>
+      ${bulk}
+      <ul class="list reg rec-list">${older.length ? `<li><label class="row txn rec-row"><input type="checkbox" data-act="recOlder" data-id="${id}" ${olderTicked === older.length ? 'checked' : ''}>
+        <span class="p"><b>${older.length.toLocaleString()} older transactions</b><small>${fmtDate(older[0].t.date)} to ${fmtDate(older[older.length - 1].t.date)} · ${olderTicked === older.length ? 'all ticked' : olderTicked ? `${olderTicked.toLocaleString()} ticked` : 'none ticked'}</small></span>
+        <span class="a"><b>${fmt(older.reduce((s2, r) => s2 + r.amt, 0), cur)}</b></span></label></li>` : ''}${shown.map((r) => `<li><label class="row txn rec-row"><input type="checkbox" data-act="recTick" data-id="${id}" data-t="${r.t.id}" ${st.ticked.has(r.t.id) ? 'checked' : ''}>
         <span class="d">${fmtDate(r.t.date)}</span><span class="p"><b>${esc(r.t.payee || 'Transfer')}</b><small>${esc(categoryName(l, r.t.category) || (r.t.to ? 'Transfer' : ''))}</small></span>
         <span class="a"><b class="${r.amt < 0 ? 'neg' : 'pos'}">${fmt(r.amt, cur)}</b></span></label></li>`).join('') || '<li class="empty">Nothing left to reconcile up to this date.</li>'}</ul>
-      <div class="buttons pad"><button data-act="recAll" data-id="${id}">Tick all</button><button class="primary" data-act="recFinish" data-id="${id}" ${diff === 0 ? '' : 'disabled'}>Finish</button></div>
+      <div class="buttons pad"><button data-act="recAll" data-id="${id}">Tick all</button><button class="primary" id="recFinishBtn" data-act="recFinish" data-id="${id}" ${diff === 0 ? '' : 'disabled'}>Finish</button></div>
       ${diff !== null && diff !== 0 ? `<p class="pad small">Can't find the difference? <a href="#" data-act="recAdjust" data-id="${id}">Add a ${fmt(diff, cur)} adjustment and finish</a>.</p>` : ''}`;
   };
   actions.recDate = (el) => { const s = recState[el.dataset.id]; s.date = el.value; s.ticked = null; api.render(); };
   actions.recBal = (el) => { recState[el.dataset.id].balance = el.value; clearTimeout(actions._rb); actions._rb = setTimeout(() => { api.render(); const i = $('[data-act=recBal]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 600); };
-  actions.recTick = (el) => { const s = recState[el.dataset.id]; el.checked ? s.ticked.add(el.dataset.t) : s.ticked.delete(el.dataset.t); api.render(); };
+  // ticking updates the totals in place, without redrawing a long list
+  const recTotals = (id) => {
+    const s = recState[id];
+    const cleared = s.rows.filter((r) => s.ticked.has(r.t.id)).reduce((a, r) => a + r.amt, 0);
+    const target = parseMoney(s.balance);
+    const diff = target === null ? null : target - (s.start + cleared);
+    const t = $('#recTicked'), d = $('#recDiff'), f = $('#recFinishBtn');
+    if (t) t.textContent = fmt(cleared, s.cur);
+    if (d) { d.textContent = diff === null ? '—' : fmt(diff, s.cur); d.className = diff === 0 ? 'pos' : 'neg'; }
+    if (f) f.disabled = diff !== 0;
+    if ((diff === 0) !== !!s.wasZero) { s.wasZero = diff === 0; api.render(); }
+  };
+  actions.recTick = (el) => { const s = recState[el.dataset.id]; el.checked ? s.ticked.add(el.dataset.t) : s.ticked.delete(el.dataset.t); recTotals(el.dataset.id); };
+  actions.recOlder = (el) => {
+    const s = recState[el.dataset.id];
+    const older = s.rows.slice(0, Math.max(0, s.rows.length - 200));
+    for (const r of older) el.checked ? s.ticked.add(r.t.id) : s.ticked.delete(r.t.id);
+    api.render();
+  };
+  actions.recUpTo = (el) => {
+    const id = el.dataset.id, s = recState[id], upTo = $('#recUpTo')?.value;
+    if (!upTo) return;
+    const pick = s.rows.filter((r) => r.t.date <= upTo);
+    if (!pick.length) { api.toast('Nothing up to that date'); return; }
+    const bal = s.start + pick.reduce((a, r) => a + r.amt, 0);
+    if (!confirm(`Mark ${pick.length.toLocaleString()} transactions up to ${fmtDate(upTo)} as reconciled? The balance then will be ${fmt(bal, s.cur)}. You can't undo this except with Undo straight away.`)) return;
+    api.store.apply({ type: 'reconcile', account: id, ids: pick.map((r) => r.t.id), date: upTo, balance: bal });
+    delete recState[id]; api.toast('Reconciled up to ' + fmtDate(upTo));
+  };
   actions.recAll = (el) => {
     const id = el.dataset.id, s = recState[id];
     for (const t of L().transactions) if ((t.account === id || t.to === id) && !t.rec?.[id] && t.date <= s.date) s.ticked.add(t.id);

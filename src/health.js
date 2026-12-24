@@ -61,12 +61,15 @@ export function oneSidedTransfers(L) {
     const hay = `${t.payee || ''} ${t.memo || ''} ${cat}`;
     return !t.category || XFER.test(hay) || (name.length > 3 && hay.toLowerCase().includes(name.toLowerCase()));
   };
-  const ins = cand.filter((t) => t.amount > 0).sort((a, b) => a.date.localeCompare(b.date));
+  // money in, grouped by amount, so each payment out only looks at receipts of the same amount
+  const ins = new Map();
+  for (const t of cand.filter((t) => t.amount > 0).sort((a, b) => a.date.localeCompare(b.date))) (ins.get(t.amount) || ins.set(t.amount, []).get(t.amount)).push(t);
   const used = new Set(), out = [];
   for (const o of cand.filter((t) => t.amount < 0).sort((a, b) => a.date.localeCompare(b.date))) {
+    const same = ins.get(-o.amount); if (!same) continue;
     const sameCur = (i) => currencyOf(L, i.account) === currencyOf(L, o.account);
-    const m = ins.find((i) => !used.has(i.id) && i.account !== o.account && sameCur(i) && i.amount === -o.amount
-      && Math.abs(days(o.date, i.date)) <= 4 && (looks(o, i) || looks(i, o)));
+    const m = same.find((i) => !used.has(i.id) && i.account !== o.account && Math.abs(days(o.date, i.date)) <= 4 && sameCur(i)
+      && (looks(o, i) || looks(i, o)));
     if (!m) continue;
     const key = 'xfer:' + [o.id, m.id].sort().join('+');
     if (isOff(L, key)) continue;

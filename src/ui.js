@@ -24,6 +24,7 @@ import { installLoans } from './ui-loans.js';
 import { fillSimilar } from './bankimport.js';
 import { installHealth } from './ui-health.js';
 import { installPension } from './ui-pension.js';
+import { CHANGES, TAX_CHECKED } from './changes.js';
 
 // Extension points used by the feature modules (ui-*.js).
 const views = {};           // route -> (arg) => html
@@ -1153,11 +1154,28 @@ function moreView() {
     ${group('App', [
       row('#/settings', 'gear', 'n', 'Settings', '<small>tax, currencies, this device</small>'),
       row('#', 'plus', 'n', 'Add an account', '', 'newAccount'),
+      row('#/whatsnew', 'file', 'n', "What's new", `<small>${esc(window.MFS_VERSION || '')}</small>`),
       row('#/help', 'help', 'n', 'Help'),
     ])}
     ${acct ? '<button class="wide signout" data-act="signOut">Sign out</button>' : ''}
     <p class="center small version">Version ${esc(window.MFS_VERSION || '')} · ${esc(window.MFS_BUILD ? fmtDate(window.MFS_BUILD.slice(0, 10)) + ', ' + window.MFS_BUILD.slice(11) : '')}</p>`;
 }
+views.whatsnew = () => `<header><a href="#/more" class="back">‹ More</a></header>
+  <h1 class="pad">What's new</h1>
+  ${CHANGES.map((c, i) => `<section class="card wn${c.v === window.MFS_VERSION ? ' latest' : ''}"><div class="wn-head"><b>Version ${c.v}${c.v === window.MFS_VERSION ? ' <i class="chip">yours</i>' : ''}</b><span>${fmtDate(c.date)}</span></div><ul>${c.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}
+  <p class="foot pad">Each update adds one to the version number. Small fixes are included in the next version listed.</p>`;
+// After an update, a one-off note on the Accounts screen
+notices.push(() => {
+  const v = window.MFS_VERSION; if (!v) return '';
+  let seen = null; try { seen = localStorage.getItem('mfs-seen-version'); } catch { /* private mode */ }
+  if (!seen) { try { localStorage.setItem('mfs-seen-version', v); } catch { /* */ } return ''; }
+  if (seen === v) return '';
+  return `<a class="notice" href="#/whatsnew" data-act="seenVersion"><b>Updated to version ${esc(v)}</b><span>What's new</span></a>`;
+});
+actions.seenVersion = () => { try { localStorage.setItem('mfs-seen-version', window.MFS_VERSION); } catch { /* */ } location.hash = '#/whatsnew'; };
+// Tax figures: a reminder once a tax year starts that the app hasn't been checked against
+notices.push(() => (taxYearOf(todayISO()) > TAX_CHECKED.lastYear
+  ? `<a class="notice warn-notice" href="#/settings"><b>New tax year: UK tax figures were last checked at ${esc(TAX_CHECKED.label)}</b><span>Details</span></a>` : ''));
 actions.privacy = () => modal('Privacy and your data', `<div class="form">
   <p>Your ledger is the file <i>ledger.json</i> in your OneDrive, in <i>Apps › ${esc(ctx.appFolderName)}</i>. Exports, backups and attachments go in the same folder. The app can't see any of your other OneDrive files, and nothing is stored anywhere else.</p>
   <p>To work offline, this device keeps an encrypted copy that only this app can read. Signing out deletes it. You can turn it off in Settings › This device.</p>
@@ -1626,6 +1644,7 @@ function settingsView() {
         : '<p class="foot">All your accounts are in pounds. To use another currency, choose it for an account above.</p>'}
     </section>
     ${settingsSections.map((fn) => fn()).join('')}
+    <section class="card"><h2>UK tax figures</h2><p class="small">Tax rates, allowances and pension limits were last checked against ${esc(TAX_CHECKED.label)}, and cover tax years up to ${TAX_CHECKED.lastYear}/${String(TAX_CHECKED.lastYear + 1).slice(2)}. After each Budget, or when a new tax year starts, ask for them to be updated.</p></section>
     <h2 class="more-h">Start again</h2>
     <ul class="list danger-zone"><li><a class="row" href="#" data-act="wipe"><span class="neg">Delete all data and start again</span><span>›</span></a></li></ul>`;
 }
