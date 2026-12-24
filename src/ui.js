@@ -4,6 +4,7 @@ import {
   findTransferPairs, mergePair, emptyLedger, applyOp, isTaxFree, categoryTax, TAX_TAGS, taxYearOf, taxYearLabel, taxYearRange,
   taxYearReport, taxYearsWithData, PSA, dividendAllowance, ISA_ALLOWANCE, cashflow, spendingByCategory, parts,
   monthsBetween, CURRENCIES, BASE, currencyOf, rateOf, toBase, missingRates, received, inNetWorth, categoryDetail, searchTransactions,
+  payeeKey,
 } from './ledger.js';
 import { readWorkbook, guessMapping, headerLabels, buildAccountImport, buildExport, detectDetails } from './excel.js';
 import { parseQIF, buildQifImport, exportQIF, toWindows1252 } from './qif.js';
@@ -20,6 +21,7 @@ import { installArchive } from './ui-archive.js';
 import { installReports } from './ui-reports.js';
 import { installTidy } from './ui-tidy.js';
 import { installLoans } from './ui-loans.js';
+import { fillSimilar } from './bankimport.js';
 import { installHealth } from './ui-health.js';
 import { installPension } from './ui-pension.js';
 
@@ -111,13 +113,14 @@ function render() {
   app.innerHTML = `
     ${ctx.demo ? '<div class="demo">Demo mode: sample data, nothing is saved</div>' : ''}
     <div class="band" aria-hidden="true"></div>
-    <main>${['', 'bills', 'reports', 'more', 'search'].includes(view) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span><a class="help-btn" href="#/help/${HELP_FOR[view] || ''}" aria-label="Help">?</a></div>` : ''}${body}</main>
+    <main>${['', 'bills', 'reports', 'more', 'search', 'pensions'].includes(view) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span><a class="help-btn" href="#/help/${HELP_FOR[view] || ''}" aria-label="Help">?</a></div>` : ''}${body}</main>
     <nav class="tabs" aria-label="Sections">
-      ${tab('', 'Accounts', 'accounts', view === '' || view === 'acct')}
+      ${tab('', 'Accounts', 'accounts', view === '' || (view === 'acct' && accountById(L, arg)?.type !== 'pension'))}
+      ${tab('pensions', 'Pensions', 'pension', view === 'pensions' || view === 'pension' || (view === 'acct' && accountById(L, arg)?.type === 'pension'))}
       ${tab('bills', 'Scheduled', 'calendar', view === 'bills')}
       ${tab('search', 'Search', 'search', view === 'search')}
       ${tab('reports', 'Reports', 'chart', view === 'reports' || view === 'cat')}
-      ${tab('more', 'More', 'more', !['', 'acct', 'bills', 'search', 'reports', 'cat'].includes(view))}
+      ${tab('more', 'More', 'more', !['', 'acct', 'bills', 'search', 'reports', 'cat', 'pensions', 'pension'].includes(view))}
     </nav>
     ${statusPill()}`;
   if (keepScroll) window.scrollTo(0, scroll);
@@ -139,6 +142,7 @@ const ICONS = {
   calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4m8-4v4"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/>',
   chart: '<path d="M4 20V4m0 16h16"/><path d="m7 15 4-5 3 3 5-6"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
+  pension: '<path d="M12 3a6 6 0 0 1 6 6c0 4-6 8-6 8s-6-4-6-8a6 6 0 0 1 6-6Z"/><path d="M12 6.5v5m-2.5-2.5h5"/><path d="M5 21h14"/>',
   more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -277,8 +281,7 @@ function accountsView() {
     ${maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`).join('')}
     ${Object.keys(ACCOUNT_TYPES).filter((t) => groups[t]).map((t) => {
       const sub = groups[t].filter(inNetWorth).reduce((s, a) => s + baseBal(a), 0);
-      if (t === 'pension') return `<div class="group-head"><h2>Pensions</h2><a class="link" href="#/pensions">${fmt(sub)} ›</a></div>
-      <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
+      if (t === 'pension') return api.pensionRow ? api.pensionRow(sub) : '';
       return `<div class="group-head"><h2>${ACCOUNT_TYPES[t]}</h2><span>${fmt(sub)}</span></div>
       <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
     }).join('')}
@@ -764,20 +767,75 @@ function openTxn(id, accountId) {
         ops.push({ type: 'upsertSchedule', schedule: s });
       }
       store.apply(...ops);
+      if (existing && rec.amount !== existing.amount && !rec.splits?.length) setTimeout(() => offerForward(existing, rec), 0);
     },
     onDelete: () => { if (confirm('Delete this transaction?')) { store.apply({ type: 'deleteTxn', id: t.id }); closeModal(); } },
   });
 }
+
+// After an amount changes: offer the new amount for later payments to the same payee,
+// both transactions already entered with later dates and any schedule for that payee.
+function offerForward(old, rec) {
+  const L = store.ledger;
+  const same = (t) => t.account === rec.account && (t.to || null) === (rec.to || null) && payeeKey(t.payee) === payeeKey(rec.payee);
+  const later = L.transactions.filter((t) => t.id !== rec.id && same(t) && t.date > rec.date && t.amount === old.amount && !t.splits?.length && !(t.rec && Object.keys(t.rec).length));
+  const scheds = L.schedules.filter((s) => s.next && !s.done && !s.template.calc && same(s.template) && s.template.amount !== rec.amount);
+  if (!later.length && !scheds.length) return;
+  const cur = currencyOf(L, rec.account);
+  const what = [later.length && `${later.length} later transaction${later.length === 1 ? '' : 's'} (${fmtDate(later[0].date)}${later.length > 1 ? ' to ' + fmtDate(later[later.length - 1].date) : ''})`,
+    ...scheds.map((s) => `the ${FREQUENCIES[s.freq].toLowerCase()} schedule, next due ${fmtDate(s.next)}`)].filter(Boolean);
+  later.sort((a, b) => a.date.localeCompare(b.date));
+  const wrap = modal('Change later ones too?', `<div class="form">
+    <p>You changed <b>${esc(rec.payee || 'this payment')}</b> from ${fmt(Math.abs(old.amount), cur)} to <b>${fmt(Math.abs(rec.amount), cur)}</b>.</p>
+    <p>Use ${fmt(Math.abs(rec.amount), cur)} for ${what.join(' and ')} as well?</p>
+    <div class="buttons stack"><button class="primary" data-fw="all">Yes, this and later ones</button><button data-fw="one">No, just this one</button></div></div>`);
+  $('[data-fw=one]', wrap).addEventListener('click', closeModal);
+  $('[data-fw=all]', wrap).addEventListener('click', () => {
+    const ops = [];
+    if (later.length) ops.push({ type: 'bulkPatch', patches: later.map((t) => ({ id: t.id, amount: rec.amount })) });
+    for (const s of scheds) ops.push({ type: 'upsertSchedule', schedule: { ...s, template: { ...s.template, amount: rec.amount } } });
+    store.apply(...ops); closeModal(); toast('Later payments updated');
+  });
+}
+
+function deleteAccountFlow(id) {
+  const a = accountById(store.ledger, id);
+  const back = a.type === 'pension' ? '#/pensions' : '#/';
+  const l = store.ledger;
+  const own = l.transactions.filter((t) => t.account === id && !t.to).length;
+  const xfers = l.transactions.filter((t) => t.to && (t.account === id || t.to === id));
+  const others = [...new Set(xfers.map((t) => (t.account === id ? t.to : t.account)))].map((x) => accountById(l, x)?.name).filter(Boolean);
+  const sch = l.schedules.filter((s) => s.template.account === id || s.template.to === id).length;
+  if (!own && !xfers.length && !sch) { if (confirm(`Delete ${a.name}?`)) { store.apply({ type: 'deleteAccount', id }); closeModal(); location.hash = back; } return; }
+  closeModal();
+  const w2 = modal(`Delete ${a.name}`, `<form class="form">
+    <p>This removes the account and everything in it:</p>
+    <ul class="small">${own ? `<li>${own} transaction${own === 1 ? '' : 's'}</li>` : ''}${sch ? `<li>${sch} scheduled payment${sch === 1 ? '' : 's'}</li>` : ''}
+      ${xfers.length ? `<li><b>${xfers.length} transfer${xfers.length === 1 ? '' : 's'} with ${esc(others.join(', '))}.</b> These are removed from ${others.length === 1 ? 'that account' : 'those accounts'} too, so ${others.length === 1 ? 'its balance changes' : 'their balances change'}.</li>` : ''}</ul>
+    <p class="small">If you only want to hide it and keep its history, tick “Closed” instead.</p>
+    <label><span>Type DELETE to confirm</span><input name="confirm" autocomplete="off" autocapitalize="characters"></label>
+    <div class="buttons"><button class="danger">Delete everything</button></div></form>`);
+  const f2 = $('form', w2);
+  f2.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (f2.confirm.value.trim().toUpperCase() !== 'DELETE') { f2.confirm.focus(); return; }
+    store.apply({ type: 'deleteAccount', id, purge: true });
+    closeModal(); location.hash = back; toast(`${a.name} deleted`);
+  });
+}
+api.deleteAccount = deleteAccountFlow;
 
 // ---------------------------------------------------------------- accounts editor
 actions.newAccount = () => openAccount(null);
 actions.editAccount = (el) => openAccount(el.dataset.id);
 function openAccount(id) {
   const a = (id && { ...accountById(store.ledger, id) }) || { id: uid('a'), name: '', type: 'current', opening: 0, closed: false };
+  if (a.type === 'pension' && api.editPension) { api.editPension(a.id); return; }
   const tf = isTaxFree(a);
   const wrap = modal(id ? 'Edit account' : 'New account', `<form class="form">
+    ${id ? '' : '<button type="button" class="pen-switch" data-pen>Adding a pension? <b>Use Pensions</b> to set up a pension pot or a final salary scheme ›</button>'}
     <label><span>Name</span><input name="name" value="${esc(a.name)}" required autocomplete="off"></label>
-    <label><span>Type</span><select name="type">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label><span>Type</span><select name="type">${Object.entries(ACCOUNT_TYPES).filter(([k]) => k !== 'pension').map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label><span>Provider</span><input name="institution" value="${esc(a.institution)}" placeholder="e.g. Nationwide" autocomplete="off"></label>
     <div class="two">
       <label><span>Account number</span><input name="accountNumber" value="${esc(a.accountNumber)}" inputmode="numeric" autocomplete="off"></label>
@@ -796,33 +854,12 @@ function openAccount(id) {
     <div class="buttons">${id ? '<button type="button" class="danger" data-del>Delete</button>' : ''}<button class="primary">Save</button></div>
   </form>`);
   const form = $('form', wrap);
+  $('[data-pen]', form)?.addEventListener('click', () => { closeModal(); api.newPension?.(); });
   let tfTouched = a.taxFree !== undefined;
   form.taxFree.addEventListener('change', () => { tfTouched = true; });
   form.type.addEventListener('change', () => { if (!tfTouched) form.taxFree.checked = ['isa', 'pension'].includes(form.type.value); });
   if (!id) setTimeout(() => form.name.focus(), 50);
-  $('[data-del]', form)?.addEventListener('click', () => {
-    const l = store.ledger;
-    const own = l.transactions.filter((t) => t.account === id && !t.to).length;
-    const xfers = l.transactions.filter((t) => t.to && (t.account === id || t.to === id));
-    const others = [...new Set(xfers.map((t) => (t.account === id ? t.to : t.account)))].map((x) => accountById(l, x)?.name).filter(Boolean);
-    const sch = l.schedules.filter((s) => s.template.account === id || s.template.to === id).length;
-    if (!own && !xfers.length && !sch) { if (confirm(`Delete ${a.name}?`)) { store.apply({ type: 'deleteAccount', id }); closeModal(); location.hash = '#/'; } return; }
-    closeModal();
-    const w2 = modal(`Delete ${a.name}`, `<form class="form">
-      <p>This removes the account and everything in it:</p>
-      <ul class="small">${own ? `<li>${own} transaction${own === 1 ? '' : 's'}</li>` : ''}${sch ? `<li>${sch} scheduled payment${sch === 1 ? '' : 's'}</li>` : ''}
-        ${xfers.length ? `<li><b>${xfers.length} transfer${xfers.length === 1 ? '' : 's'} with ${esc(others.join(', '))}.</b> These are removed from ${others.length === 1 ? 'that account' : 'those accounts'} too, so ${others.length === 1 ? 'its balance changes' : 'their balances change'}.</li>` : ''}</ul>
-      <p class="small">If you only want to hide it and keep its history, tick “Account closed” instead.</p>
-      <label><span>Type DELETE to confirm</span><input name="confirm" autocomplete="off" autocapitalize="characters"></label>
-      <div class="buttons"><button class="danger">Delete everything</button></div></form>`);
-    const f2 = $('form', w2);
-    f2.addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (f2.confirm.value.trim().toUpperCase() !== 'DELETE') { f2.confirm.focus(); return; }
-      store.apply({ type: 'deleteAccount', id, purge: true });
-      closeModal(); location.hash = '#/'; toast(`${a.name} deleted`);
-    });
-  });
+  $('[data-del]', form)?.addEventListener('click', () => deleteAccountFlow(id));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = (n) => form[n].value.trim();
@@ -1322,9 +1359,10 @@ actions.importGo = () => {
   const { accounts, categories, pairs } = importState.result;
   let txns = importState.result.txns;
   for (const p of pairs) if (p.use) txns = mergePair(txns, p);
+  const guessed = fillSimilar(store.ledger, txns);
   store.apply(...importState.result.detailOps, { type: 'importBatch', accounts, categories, transactions: txns });
   importState = null;
-  toast(`Imported ${txns.length} transactions`);
+  toast(`Imported ${txns.length} transactions${guessed ? `; ${guessed} given a category from similar ones` : ''}`);
   location.hash = '#/';
 };
 
@@ -1477,10 +1515,11 @@ actions.qifGo = () => {
     }
   }
   for (const sec of r.securities) ops.push({ type: 'upsertSecurity', security: sec });
+  const guessedQ = fillSimilar(L, r.transactions);
   ops.push({ type: 'importBatch', accounts: r.newAccounts, categories: r.categories, transactions: [...r.transactions, ...extra] });
   if (r.prices.length) ops.push({ type: 'setPrices', prices: r.prices });
   store.apply(...ops);
-  toast(`Imported ${r.transactions.length} transactions from Quicken`);
+  toast(`Imported ${r.transactions.length} transactions from Quicken${guessedQ ? `; ${guessedQ} given a category from similar ones` : ''}`);
   qifState = null;
   location.hash = '#/';
 };

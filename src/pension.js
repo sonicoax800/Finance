@@ -1,6 +1,6 @@
 // Pensions: pots (defined contribution) and final salary (defined benefit) schemes.
 // Pure functions; the screens are in ui-pension.js.
-import { accountById, received, parts, categoryTax, currencyOf, toBase } from './ledger.js';
+import { accountById, received, parts, categoryTax, currencyOf, toBase, fmtDate } from './ledger.js';
 import { valueOf } from './invest.js';
 
 export const PENSION_KINDS = { dc: 'Pension pot', db: 'Final salary' };
@@ -76,40 +76,90 @@ export function potGrowth(L, id) {
   return { vals, flows, periods, overall };
 }
 
-// Final salary: how the promised yearly pension has grown between statements
+// Final salary estimates are quoted for retirement at an age or a date. Only estimates on the
+// same basis are compared, since a pension taken at 60 is smaller than the same one at 65.
+export const basisKey = (v) => (v.atAge ? 'age:' + v.atAge : v.atDate ? 'date:' + v.atDate : 'npd');
+export const basisLabel = (v) => (v.atAge ? `from age ${v.atAge}` : v.atDate ? `from ${fmtDate(v.atDate)}` : 'from the normal pension date');
 export function dbGrowth(L, id) {
-  const st = statements(L, id).filter((v) => v.pension);
+  const all = statements(L, id).filter((v) => v.pension);
+  // The main basis is the one used most often (on a tie, the most recent); others are extras
+  const counts = new Map();
+  all.forEach((v, i) => { const k = basisKey(v); const c = counts.get(k) || { n: 0, last: 0 }; c.n++; c.last = i; counts.set(k, c); });
+  const key = [...counts].sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last)[0]?.[0] ?? null;
+  const st = all.filter((v) => basisKey(v) === key);
+  const latest = st[st.length - 1];
   const periods = [];
-  const rate = (a, b) => { const y = yearsBetween(a.date, b.date); return y >= 0.5 && a.pension > 0 ? Math.pow(b.pension / a.pension, 1 / y) - 1 : null; };
+  const rate = (a, b) => { const y = yearsBetween(a.date, b.date); return y >= 0.45 && a.pension > 0 ? Math.pow(b.pension / a.pension, 1 / y) - 1 : null; };
   for (let i = 1; i < st.length; i++) periods.push({ from: st[i - 1].date, to: st[i].date, start: st[i - 1].pension, end: st[i].pension, change: st[i].pension - st[i - 1].pension, pa: rate(st[i - 1], st[i]) });
-  return { st, periods, overall: st.length > 1 ? { ...periods[0], from: st[0].date, start: st[0].pension, end: st[st.length - 1].pension, to: st[st.length - 1].date, change: st[st.length - 1].pension - st[0].pension, pa: rate(st[0], st[st.length - 1]) } : null };
+  const cetv = statements(L, id).filter((v) => v.value != null);
+  const cv = cetv.length > 1 ? { from: cetv[0].date, to: cetv[cetv.length - 1].date, start: cetv[0].value, end: cetv[cetv.length - 1].value,
+    pa: yearsBetween(cetv[0].date, cetv[cetv.length - 1].date) >= 0.45 && cetv[0].value > 0 ? Math.pow(cetv[cetv.length - 1].value / cetv[0].value, 1 / yearsBetween(cetv[0].date, cetv[cetv.length - 1].date)) - 1 : null } : null;
+  return { all, st, key, latest, periods, cetv, cetvGrowth: cv, overall: st.length > 1 ? { from: st[0].date, start: st[0].pension, end: st[st.length - 1].pension, to: st[st.length - 1].date, change: st[st.length - 1].pension - st[0].pension, pa: rate(st[0], st[st.length - 1]) } : null };
 }
 
-// Month-end points for the growth chart, with values in between statements drawn as a straight line
-export function growthSeries(L, id, today) {
-  const a = accountById(L, id);
-  const db = kindOf(a) === 'db';
-  const st = statements(L, id).filter((v) => (db ? v.pension : v.value != null));
-  if (st.length < 2) return [];
-  const key = db ? 'pension' : 'value';
-  const end = db ? st[st.length - 1].date : today;
-  const flows = db ? [] : pensionFlows(L, id);
+// When a final salary pension's latest estimate starts paying
+export function dbStartDate(a, latest, dob) {
+  if (latest?.atDate) return latest.atDate;
+  if (latest?.atAge && dob && !/^\d{4}$/.test(String(dob))) { const [y, m, d] = dob.split('-').map(Number); return new Date(Date.UTC(y + +latest.atAge, m - 1, d)).toISOString().slice(0, 10); }
+  return a.pension?.accessDate || '';
+}
+
+// Points for the growth charts: values between statements drawn as a straight line.
+// step: 'week' or 'month'; from: first date to show.
+function pointDates(from, to, step) {
   const out = [];
-  const [y0, m0] = st[0].date.split('-').map(Number);
-  for (let y = y0, m = m0; ; m++) {
-    if (m > 12) { m = 1; y++; }
-    let d = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-    if (d > end) d = end;
-    let value;
-    const j = st.findIndex((s) => s.date >= d);
-    if (j === 0) value = st[0][key];
-    else if (j > 0) { const a0 = st[j - 1], a1 = st[j]; const f = (Date.parse(d) - Date.parse(a0.date)) / (Date.parse(a1.date) - Date.parse(a0.date)); value = Math.round(a0[key] + (a1[key] - a0[key]) * f); }
-    else value = db ? st[st.length - 1][key] : valueOf(L, id, d);
-    const paid = db ? null : st[0].value + flows.filter((f) => f.date > st[0].date && f.date <= d).reduce((s, f) => s + f.amount, 0);
-    out.push({ date: d, month: d.slice(0, 7), value, paid });
-    if (d >= end) break;
+  if (step === 'week') {
+    for (let t = Date.parse(from); ; t += 7 * DAY) { const d = new Date(Math.min(t, Date.parse(to))).toISOString().slice(0, 10); out.push(d); if (d >= to) break; }
+  } else {
+    let [y, m] = from.split('-').map(Number);
+    for (;;) { let d = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); if (d > to) d = to; out.push(d); if (d >= to) break; if (++m > 12) { m = 1; y++; } }
   }
   return out;
+}
+function interp(st, key, d, after) {
+  if (!st.length || d < st[0].date) return null;
+  const j = st.findIndex((s) => s.date >= d);
+  if (j === 0) return st[0][key];
+  if (j > 0) { const a0 = st[j - 1], a1 = st[j]; const f = (Date.parse(d) - Date.parse(a0.date)) / (Date.parse(a1.date) - Date.parse(a0.date)); return Math.round(a0[key] + (a1[key] - a0[key]) * f); }
+  return after ? after(d) : st[st.length - 1][key];
+}
+export const chooseStep = (from, to) => ((Date.parse(to) - Date.parse(from)) / DAY <= 430 ? 'week' : 'month');
+
+export function growthSeries(L, id, today, { from, step } = {}) {
+  const a = accountById(L, id);
+  const db = kindOf(a) === 'db';
+  const st = db ? dbGrowth(L, id).st : statements(L, id).filter((v) => v.value != null);
+  if (st.length < 2 && !(st.length === 1 && !db)) return [];
+  const end = db ? st[st.length - 1].date : today;
+  const start = from && from > st[0].date ? from : st[0].date;
+  const flows = db ? [] : pensionFlows(L, id);
+  const key = db ? 'pension' : 'value';
+  const dates = pointDates(start, end, step || chooseStep(start, end));
+  if (dates.length < 2) return [];
+  return dates.map((d) => ({
+    date: d, value: interp(st, key, d, db ? null : (x) => valueOf(L, id, x)),
+    paid: db ? null : st[0].value + flows.filter((f) => f.date > st[0].date && f.date <= d).reduce((s, f) => s + f.amount, 0),
+  }));
+}
+
+// Every pot on one chart: a value per pot per point (null before a pot's first valuation)
+export function potsSeries(L, ids, today, from) {
+  const sts = ids.map((id) => statements(L, id).filter((v) => v.value != null));
+  const firsts = sts.filter((s) => s.length).map((s) => s[0].date).sort();
+  if (!firsts.length) return { dates: [], lines: [] };
+  const start = from && from > firsts[0] ? from : firsts[0];
+  const dates = pointDates(start, today, chooseStep(start, today));
+  return { dates, lines: ids.map((id, k) => dates.map((d) => interp(sts[k], 'value', d, (x) => valueOf(L, id, x)))) };
+}
+
+// Change since the valuation before the latest one
+export function lastMove(L, id) {
+  const st = statements(L, id).filter((v) => v.value != null);
+  if (st.length < 2) return null;
+  const a = st[st.length - 2], b = st[st.length - 1];
+  const paid = pensionFlows(L, id).filter((f) => f.date > a.date && f.date <= b.date).reduce((s, f) => s + f.amount, 0);
+  const gain = b.value - a.value - paid;
+  return { from: a.date, to: b.date, gain, pct: a.value ? gain / a.value : null };
 }
 
 // Age on a date, from a date of birth (or a birth year, taken as 1 July)
@@ -135,11 +185,13 @@ export function pensionSummary(L, today, dob) {
     const st = statements(L, a.id);
     const last = st[st.length - 1] || null;
     const g = db ? dbGrowth(L, a.id) : potGrowth(L, a.id);
-    const value = db ? (last?.value != null ? last.value : null) : valueOf(L, a.id, today);
-    const access = a.pension?.accessDate || '';
+    const value = db ? ([...st].reverse().find((v) => v.value != null)?.value ?? null) : valueOf(L, a.id, today);
+    const dbg = db ? g : null;
+    const access = db ? dbStartDate(a, dbg.latest, dob) : a.pension?.accessDate || '';
     return {
       a, db, last, value, cur: currencyOf(L, a.id), growth: g.overall?.pa ?? null, g,
-      yearly: db ? last?.pension || 0 : 0, lump: db ? last?.lump || 0 : 0,
+      yearly: db ? dbg.latest?.pension || 0 : 0, lump: db ? dbg.latest?.lump || 0 : 0, basis: db && dbg.latest ? basisLabel(dbg.latest) : '',
+      cetv: db ? dbg.cetv[dbg.cetv.length - 1] || null : null,
       access, ageAtAccess: ageOn(dob, access),
       stale: !last || (Date.parse(today) - Date.parse(last.date)) / DAY > 400,
     };

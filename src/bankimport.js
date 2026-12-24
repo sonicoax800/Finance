@@ -91,11 +91,79 @@ export function findDuplicate(L, accountId, line, used) {
 }
 
 // rule: { id, text, category?, to? (transfer account), rename? }
-export function applyRules(L, line) {
+// ---------- guessing a category from similar transactions already entered ----------
+// Bank descriptions vary ("COMPRA EN MERCADONA VALENCIA, CON LA TARJETA ..." one month,
+// "MERCADONA 2213" the next), so compare the distinctive words rather than the whole text.
+const STOP = new Set(('card payment purchase debit credit dd so bgc fpi fpo pos vis deb cr on to from the and of ltd limited plc uk gb com www co net org '
+  + 'contactless visa mastercard maestro amex ref reference online transfer direct standing order bill bank faster apple pay google paypal '
+  + 'compra en con la el los las de del tarjeta pago recibo transferencia cargo abono adeudo sl sa slu por num nº fecha operacion op devolucion comercio terminal '
+  + 'achat paiement carte prelevement virement chez kauf karte zahlung lastschrift').split(' '));
+export function payeeWords(s) {
+  return [...new Set(String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9&]+/).filter((w) => w.length >= 2 && !/\d/.test(w) && !STOP.has(w)))];
+}
+// Build once per import: each distinct set of words with the category (or transfer) it was given
+export function similarIndex(L, extra = []) {
+  const byKey = new Map();
+  for (const t of [...L.transactions, ...extra]) {
+    if (t.inv || t.splits?.length || (!t.category && !t.to)) continue;
+    const words = payeeWords(t.payee);
+    if (!words.length) continue;
+    const key = words.join(' ');
+    const e = byKey.get(key) || { words: new Set(words), payee: t.payee, votes: new Map() };
+    const v = t.to ? 'to:' + (t.account) + '>' + t.to : 'cat:' + t.category;
+    e.votes.set(v, (e.votes.get(v) || 0) + 1);
+    byKey.set(key, e);
+  }
+  const byWord = new Map();
+  for (const e of byKey.values()) for (const w of e.words) (byWord.get(w) || byWord.set(w, []).get(w)).push(e);
+  return { byWord };
+}
+// Best match for a description: most of the shorter description's words must appear in the
+// other, and a single shared word only counts if it is the first distinctive word of both.
+export function guessSimilar(index, text, account) {
+  const words = payeeWords(text);
+  if (!words.length || !index) return null;
+  const seen = new Set();
+  let best = null;
+  for (const w of words) for (const e of index.byWord.get(w) || []) {
+    if (seen.has(e)) continue; seen.add(e);
+    const shared = words.filter((x) => e.words.has(x)).length;
+    const first = [...e.words][0] === words[0];
+    // the first distinctive word is usually the business; later words are often the town
+    const score = Math.max(shared / Math.min(words.length, e.words.size), first && words[0].length >= 4 ? 0.75 : 0);
+    if (shared < 2 && !(first && words[0].length >= 4)) continue;
+    if (score < 0.66) continue;
+    const total = [...e.votes.values()].reduce((a, b) => a + b, 0);
+    const rank = score * 10 + (first ? 1 : 0) + Math.min(total, 20) / 100;
+    if (!best || rank > best.rank) best = { e, rank, score };
+  }
+  if (!best) return null;
+  // the most used outcome for that payee; a transfer only counts from the same account
+  const votes = [...best.e.votes].filter(([v]) => !v.startsWith('to:') || v.startsWith('to:' + account + '>')).sort((a, b) => b[1] - a[1]);
+  if (!votes.length) return null;
+  const [v] = votes[0];
+  return v.startsWith('cat:') ? { category: v.slice(4), to: null, like: best.e.payee } : { category: null, to: v.split('>')[1], like: best.e.payee };
+}
+// For imports without a review screen: fill in categories on uncategorised lines
+export function fillSimilar(L, txns) {
+  const idx = similarIndex(L, txns);
+  let n = 0;
+  for (const t of txns) {
+    if (t.category || t.to || t.inv || t.splits?.length || !t.payee) continue;
+    const g = guessSimilar(idx, t.payee, t.account);
+    if (g?.category) { t.category = g.category; n++; }
+  }
+  return n;
+}
+
+export function applyRules(L, line, index) {
   const hay = `${line.payee} ${line.memo}`.toLowerCase();
   const rule = L.rules.find((r) => r.text && hay.includes(r.text.toLowerCase()));
   if (rule) return { rule, category: rule.category || null, to: rule.to || null, payee: rule.rename || line.payee };
   const p = findPayee(L, line.payee) || L.payees.find((x) => normPayee(x.name) && normPayee(x.name) === normPayee(line.payee));
-  if (p) return { rule: null, category: p.kind === 'transfer' ? null : p.category, to: p.kind === 'transfer' ? p.to : null, payee: p.name };
-  return { rule: null, category: null, to: null, payee: line.payee };
+  if (p && (p.category || p.to)) return { rule: null, category: p.kind === 'transfer' ? null : p.category, to: p.kind === 'transfer' ? p.to : null, payee: p.name };
+  const g = index && guessSimilar(index, `${line.payee} ${line.memo || ''}`, line.account);
+  if (g) return { rule: null, category: g.category, to: g.to, payee: p?.name || line.payee, guessed: true, like: g.like };
+  return { rule: null, category: null, to: null, payee: p?.name || line.payee };
 }

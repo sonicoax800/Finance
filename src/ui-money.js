@@ -3,7 +3,7 @@ import {
   uid, fmt, fmtDate, todayISO, parseMoney, accountById, currencyOf, balanceOf, categoryName, dueSchedules, received, FREQUENCIES,
 } from './ledger.js';
 import { guessMapping, headerLabels } from './excel.js';
-import { parseCSV, parseOFX, csvLines, findDuplicate, applyRules, normPayee } from './bankimport.js';
+import { parseCSV, parseOFX, csvLines, findDuplicate, applyRules, normPayee, similarIndex } from './bankimport.js';
 import { upcoming, isLiquid } from './plan.js';
 import { parseStatementText } from './statement.js';
 
@@ -141,7 +141,7 @@ export function installMoney(api) {
         <label class="bank-top"><input type="checkbox" data-act="bankUse" data-i="${i}" ${x.use ? 'checked' : ''}>
           <span class="d">${fmtDate(x.date)}</span><span class="p"><b>${esc(x.payee)}</b><small>${esc(x.raw)}${x.dup ? ' · already entered' : ''}${x.rule ? ' · rule' : ''}</small></span>
           <span class="a"><b class="${x.amount < 0 ? 'neg' : 'pos'}">${fmt(x.amount, cur)}</b></span></label>
-        <div class="bank-cat">${x.to ? `<span class="small">Transfer ${x.amount < 0 ? 'to' : 'from'} ${esc(accountById(l, x.to)?.name || '?')}</span>` : `<select data-act="bankCat" data-i="${i}" aria-label="Category">${api.categoryOptions(x.category)}</select>`}
+        <div class="bank-cat">${x.to ? `<span class="small">Transfer ${x.amount < 0 ? 'to' : 'from'} ${esc(accountById(l, x.to)?.name || '?')}</span>` : `<select data-act="bankCat" data-i="${i}" aria-label="Category">${api.categoryOptions(x.category)}</select>`}${x.guessed && (x.category || x.to) ? `<small class="guess">Matched to “${esc(x.guessed)}”</small>` : ''}
           <button class="link" data-act="bankRule" data-i="${i}">Rule</button></div></li>`).join('')}</ul>
       <div class="buttons pad"><button data-act="bankCancel">Cancel</button><button class="primary" data-act="bankGo">Import ${n} transaction${n === 1 ? '' : 's'}</button></div>`;
   };
@@ -205,7 +205,7 @@ export function installMoney(api) {
           <input value="${esc(x.payee)}" data-on="change" data-act="ocrEdit" data-i="${i}" data-f="payee" aria-label="Description">
           <span class="ocr-amt"><button class="flip" data-act="ocrFlip" data-i="${i}" aria-label="Flip between in and out">±</button><input inputmode="decimal" value="${(x.amount / 100).toFixed(2)}" data-on="change" data-act="ocrEdit" data-i="${i}" data-f="amount" aria-label="Amount" class="${x.amount < 0 ? 'neg' : 'pos'}"></span>
         </div>
-        <div class="bank-cat">${x.to ? `<span class="small">Transfer ${x.amount < 0 ? 'to' : 'from'} ${esc(accountById(l, x.to)?.name || '?')}</span>` : `<select data-act="bankCat" data-i="${i}" aria-label="Category">${api.categoryOptions(x.category)}</select>`}
+        <div class="bank-cat">${x.to ? `<span class="small">Transfer ${x.amount < 0 ? 'to' : 'from'} ${esc(accountById(l, x.to)?.name || '?')}</span>` : `<select data-act="bankCat" data-i="${i}" aria-label="Category">${api.categoryOptions(x.category)}</select>`}${x.guessed && (x.category || x.to) ? `<small class="guess">Matched to “${esc(x.guessed)}”</small>` : ''}
           <button class="link" data-act="bankRule" data-i="${i}">Rule</button></div></li>`).join('')}</ul>
       <div class="buttons pad"><button data-act="bankCancel">Cancel</button><button class="primary" data-act="bankGo">Import ${n} transaction${n === 1 ? '' : 's'}</button></div>`;
   }
@@ -253,12 +253,12 @@ export function installMoney(api) {
     bank.step = 'review'; prepare(lines); api.render();
   };
   function prepare(lines) {
-    const l = L(), used = new Set();
+    const l = L(), used = new Set(), index = similarIndex(l);
     bank.lines = lines.map((line) => {
       const dup = findDuplicate(l, bank.account, line, used);
       if (dup) used.add(dup.id);
-      const r = applyRules(l, line);
-      return { ...line, raw: line.raw || [line.payee, line.memo].filter(Boolean).join(' · '), payee: r.payee || line.payee, category: r.category, to: r.to && r.to !== bank.account ? r.to : null, rule: !!r.rule, dup: !!dup, dupId: dup?.id, use: !dup && !line.overlap };
+      const r = applyRules(l, { ...line, account: bank.account }, index);
+      return { ...line, raw: line.raw || [line.payee, line.memo].filter(Boolean).join(' · '), payee: r.payee || line.payee, category: r.category, to: r.to && r.to !== bank.account ? r.to : null, rule: !!r.rule, guessed: r.guessed ? r.like : null, dup: !!dup, dupId: dup?.id, use: !dup && !line.overlap };
     });
   }
   actions.bankUse = (el) => { bank.lines[+el.dataset.i].use = el.checked; const b = $('[data-act=bankGo]'); const n = bank.lines.filter((x) => x.use).length; if (b) b.textContent = `Import ${n} transaction${n === 1 ? '' : 's'}`; };
@@ -274,7 +274,7 @@ export function installMoney(api) {
       }
       api.render(); return;
     }
-    x.category = el.value || null;
+    x.category = el.value || null; x.guessed = null;
   };
   actions.bankRule = (el) => {
     const x = bank.lines[+el.dataset.i];

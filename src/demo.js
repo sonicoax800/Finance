@@ -81,7 +81,8 @@ export function demoLedger() {
   for (const [d, v] of [[-720, 14200000], [-540, 15100000], [-360, 16050000], [-180, 17400000], [-20, 18630000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'v' + d, account: 'sipp', date: plus(d), value: v } });
   for (let m = 0; m < 24; m += 1) t(plus(-30 * m - 5), 'cur', -40000, 'SIPP contribution', null, 'sipp');
   for (const [d, v] of [[-1460, 3850000], [-1095, 4120000], [-730, 3960000], [-365, 4410000], [-40, 4780000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'w' + d, account: 'wp', date: plus(d), value: v } });
-  for (const [d, p, l, c] of [[-1095, 1120000, 3360000, null], [-730, 1175000, 3525000, null], [-365, 1240000, 3720000, 29500000], [-30, 1290000, 3870000, null]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'f' + d, account: 'fs', date: plus(d), pension: p, lump: l, value: c } });
+  for (const [d, p, l, c] of [[-1095, 1120000, 3360000, 26100000], [-730, 1175000, 3525000, 27400000], [-365, 1240000, 3720000, 29500000], [-30, 1290000, 3870000, 31200000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'f' + d, account: 'fs', date: plus(d), pension: p, lump: l, value: c, atAge: 65 } });
+  applyOp(L, { type: 'upsertValuation', valuation: { id: 'f60', account: 'fs', date: plus(-30), pension: 1010000, lump: 3030000, value: null, atAge: 60 } });
   applyOp(L, { type: 'setSettings', settings: { dob: '1970-05-12' } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh1', account: 'home', date: plus(-600), value: 42500000 } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh2', account: 'home', date: plus(-30), value: 44000000 } });

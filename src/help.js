@@ -223,7 +223,8 @@ export const HELP = [
 <li><b>Paste text:</b> paste lines copied from a website, a PDF statement, or text picked out of a photo (on iPhone, press and hold the text in a screenshot to copy it).</li>
 <li>For screenshots, scans and pasted text, every line can be corrected before importing: date, description and amount. Whether money went in or out is taken from a minus sign, CR or DR, or the change in the balance column. Where none of those is shown, the direction is guessed and the line is marked <b>check</b>; tap <b>±</b> to flip it. Clear, straight images with one transaction per line work best. Dates without a year are given the most recent matching date.</li>
 <li><b>No duplicates:</b> lines you've already entered, whether by hand, from an earlier import, from a scheduled payment or as a transfer from another account, are spotted (same amount within three days, or the bank's own reference for OFX files), marked “Already entered” and unticked. If you correct a line, it's checked again.</li>
-<li>Each line gets a category from your <b>rules</b> first, then from payees you've used before. Change any before importing, or tap <b>Rule</b> to create a rule from that line, which is applied to the rest of the statement straight away.</li>
+<li>Each line gets a category from your <b>rules</b> first, then from payees you've used before, and then from <b>similar transactions</b> you've already entered. For example “COMPRA EN MERCADONA VALENCIA, CON LA TARJETA…” is matched to earlier Mercadona lines even though the town and card details differ. Lines matched this way say which earlier payee they were matched to. Change any before importing, or tap <b>Rule</b> to create a rule from that line, which is applied to the rest of the statement straight away.</li>
+<li>Excel and Quicken imports also fill in missing categories from similar transactions; the message after importing says how many.</li>
 <li><b>Rules</b> (More › Rules for categorising): when a line's description contains the rule's words, it sets the category, or turns the line into a transfer to or from another of your accounts, and can tidy the payee name (for example “TESCO STORES 2231” becomes “Tesco”).</li>
 <li>Imported lines are marked as cleared, ready for reconciling.</li>
 </ul>`,
@@ -235,6 +236,7 @@ export const HELP = [
 <li>Each line shows what the account's balance will be after it. Payments already due appear at the top with Enter and Skip.</li>
 <li>If a current, savings or cash account is due to go overdrawn, a red warning shows the date and balance, and the Accounts screen warns you up to 30 days ahead.</li>
 <li>Tap any payment in the list to change its schedule, or the transaction if it's already entered.</li>
+<li><b>Changing an amount:</b> when you change the amount of a payment, the app asks whether to use the new amount for later payments to the same payee too: any later ones already entered, and the schedule. Answer “just this one” if it was a one-off.</li>
 <li><b>Nothing is counted twice.</b> If you've already entered a scheduled payment with a future date (same account, amount and payee, within 4 days), it appears once, marked <i>entered</i>. Payments due today or overdue appear only under Due now, but still count in the projected balances.</li>
 <li><b>Possible duplicates:</b> if the same payee and amount appear twice within 3 days, for example in two different accounts or from two schedules, both are marked <i>duplicate?</i> and listed in a box at the top with buttons to open each one, so you can delete the one you don't want.</li>
 </ul>`,
@@ -370,18 +372,16 @@ export const HELP = [
   },
   {
     id: 'pensions', title: 'Pensions', html: `
-<p><b>Pensions</b> (from the Pensions heading on Accounts, or More › Pensions) brings all your pensions together, whoever provides them.</p>
+<p><b>Pensions</b> has its own tab at the bottom. It keeps all your pensions together, whoever runs them. On the Accounts screen they appear as one line, with pots counting towards net worth at their value and final salary schemes at their transfer value.</p>
 <ul>
-<li><b>Two kinds.</b> A <b>pension pot</b> (personal pension, SIPP or most workplace pensions) is money invested for you; record its value. A <b>final salary</b> scheme (defined benefit) promises a yearly income; record the yearly pension and any lump sum from each statement, and the transfer value if you have one.</li>
-<li><b>Add a pension</b> with ＋. Give it a name, the provider, your policy or member number, its status (paying in, not paying in, or being paid) and the date you can take it. You can enter the latest value as you add it.</li>
-<li><b>Valuations and statements:</b> tap <b>Add valuation</b> (or <b>Add statement</b>) whenever you get a statement or check online. Tap any row in the list to change or delete it.</li>
-<li><b>Growth a year</b> for a pot allows for money paid in or taken out along the way, and when, like the rate on a savings account. Payments you make into a relief-at-source pension count with the 25% the provider adds, so the tax relief isn't mistaken for growth. Each row shows the growth since the valuation before it.</li>
-<li>For a final salary scheme, the growth is how fast the promised yearly pension has risen. Use the same basis each year (for example, the pension built up so far) so like is compared with like.</li>
-<li><b>The graph</b> shows the value (or yearly pension) month by month, drawn straight between valuations. For a pot, the second line is the starting value plus money paid in, so the gap between them is growth.</li>
-<li><b>When you can take them:</b> a timeline of each pension's date, with your age if you add your date of birth. The minimum age for taking a pension pot is 55, rising to 57 on 6 April 2028 unless your scheme gives you a protected pension age.</li>
-<li><b>To do</b> on each pension reminds you when a valuation is over a year old, when to check your nomination (who gets the pension if you die), and when an access date looks too early.</li>
-<li>Payments into a pension are still recorded as transfers from your bank account; <b>Payments in and out</b> opens them. They also feed the pension allowance in Reports › Investments.</li>
-<li>Pots count towards net worth at their value; a final salary scheme counts at its transfer value, if you've entered one.</li>
+<li><b>Adding a pension:</b> tap ＋ and choose <b>Pension pot</b> (personal pension, SIPP or most workplace pensions) or <b>Final salary</b> (defined benefit or career average). Each has its own form. If you set one up as the wrong kind, open it, tap Edit and use the link at the bottom to change it.</li>
+<li><b>Pots:</b> tap <b>Update value</b> on a pot, or <b>Update pot values</b> on the Pensions tab to enter several at once for the same date. Add values as often as you like, for example after a big market move.</li>
+<li><b>Pot growth:</b> the Pensions tab shows a graph of each pot (or all together) over 1, 3 or 5 years or everything, with each pot's value listed underneath. Each pot also has its own graph of value against money paid in, its change since the previous value, and growth a year. Growth allows for money paid in or taken out and when, like a savings rate; payments into a relief-at-source pension count with the 25% the provider adds.</li>
+<li><b>Final salary statements:</b> tap <b>Add statement</b> and enter the statement date, the estimated pension a year and whether it's for the normal pension date, a given age or a given date, plus any lump sum and the transfer value (the pot size). If the statement gives estimates for several ages, add each as its own statement with the same date.</li>
+<li><b>Final salary growth</b> compares estimates on the same basis (for example, always from age 65), and the transfer value's growth is shown separately, each with a graph.</li>
+<li><b>When you can take them:</b> a timeline of each pension's date, with your age once you add your date of birth. For final salary schemes it uses the age or date of the latest estimate. The minimum age for taking a pension pot is 55, rising to 57 on 6 April 2028 unless your scheme gives you a protected pension age.</li>
+<li><b>To do</b> on each pension reminds you when a value is over a year old, when to check your nomination (who gets the pension if you die), and when a date looks too early.</li>
+<li>Payments into a pension are still entered as transfers from your bank account. <b>Payments in and out</b> on each pension opens them.</li>
 </ul>`,
   },
   {
@@ -477,4 +477,4 @@ export const HELP = [
 ];
 
 // Which section the ? button opens from each screen.
-export const HELP_FOR = { '': 'accounts', acct: 'registers', bills: 'scheduled', search: 'search', reports: 'reports', more: 'about' };
+export const HELP_FOR = { pensions: 'pensions', '': 'accounts', acct: 'registers', bills: 'scheduled', search: 'search', reports: 'reports', more: 'about' };
