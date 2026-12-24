@@ -388,7 +388,7 @@ export const HELP = [
 <h3>Retirement income</h3>
 <ul>
 <li>Choose a retirement age, growth, inflation and how long the money should last. The chart shows each year's income from the State Pension, final salary pensions and your pots, with the amount after income tax as a dashed line. <b>Year by year</b> lists the figures.</li>
-<li>Everything is in today's money. Pots grow at your growth rate less each pot's charges and inflation, with your current payments in until you retire, then pay a level income until the age you chose. Final salary and State Pension are assumed to keep up with prices.</li>
+<li>Everything is in today's money. Each pot is taken from its own <b>Take from</b> date (set it under <b>Where the money comes from</b>, or in the pot's Edit); pots without one are taken at the retirement age. Until then a pot grows at your growth rate less its charges and inflation, with its typical monthly payment in (the middle month of the last year, so a one-off transfer in isn't counted as regular). From that date it pays a level income until the age you chose, using up the pot. <b>Where the money comes from</b> shows these steps for every pension. Final salary and State Pension are paid for life and assumed to keep up with prices.</li>
 <li><b>Tax-free cash:</b> take a quarter of your pots at the start, or a quarter of each payment tax-free, up to the lump sum allowance (£268,275 across all pensions). The Tax-free cash card shows how much of the allowance is left; tap <b>Already taken</b> to record any you've had.</li>
 <li>Income tax uses this year's rates for England, Wales and Northern Ireland. It's a guide, not advice.</li>
 </ul>

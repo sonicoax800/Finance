@@ -641,3 +641,12 @@ ul.kv li[data-act] { cursor: pointer; }
 .meter-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 5px; }
 .pen-tbl tr.sel td { font-weight: 600; background: var(--brass-soft); }
 .pen-tbl td, .pen-tbl th { white-space: nowrap; }
+.dob-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
+.dob-card { border: 1.5px solid var(--brass); }
+ul.sources { list-style: none; margin: 6px 0 10px; padding: 0; }
+ul.sources li { padding: 10px 0; border-top: 1px solid var(--line-2); font-size: 14px; }
+ul.sources p { margin: 6px 0 0; line-height: 1.45; }
+.src-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.src-date { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.src-date input { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
+.src-tag { font-size: 12px; color: var(--muted); }

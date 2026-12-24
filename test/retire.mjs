@@ -7,7 +7,7 @@ assert.equal(R.spaDate('1961-02-20'), '2028-01-20'); assert.equal(R.spaDate('195
 const pr = R.projectPot(L, 'sipp', today, '2035-05-12');
 assert.ok(pr.real > pr.now && pr.nominal > pr.real);
 const p = R.incomePlan(L, today, dob);
-assert.equal(p.rows[0].age, 65); assert.ok(p.rows.find((r) => r.age === 67).state > 0); assert.equal(p.rows.find((r) => r.age === 66).state, 0);
+assert.equal(p.rows[0].age, 62); assert.equal(p.pots[0].from, '2032-06-01'); assert.ok(p.rows.find((r) => r.age === 62).pots > 0 && p.rows.find((r) => r.age === 62).db === 0); assert.ok(p.rows.find((r) => r.age === 67).state > 0); assert.equal(p.rows.find((r) => r.age === 66).state, 0);
 assert.ok(p.lump > 0 && p.lump <= R.LSA);
 const fs = L.accounts.find((a) => a.id === 'fs');
 const at60 = R.dbAt(fs, { pension: 1000000, lump: 0, atAge: 65 }, dob, '2030-05-12');

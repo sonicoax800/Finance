@@ -22,11 +22,11 @@ export function installRetire(api) {
 
   R.incomeCard = (s) => {
     const l = L(), today = todayISO(), dob = dobOf();
-    if (!dob) return `<section class="card"><h2>Retirement income</h2><p class="small">Add your date of birth above to see what your pensions could pay each year.</p></section>`;
+    if (!dob) return `<section class="card"><h2>Retirement income</h2><p class="small">Enter your date of birth in the box above to see what your pensions could pay each year.</p></section>`;
     const P = incomePlan(l, today, dob);
     const p = P.plan;
     const opts = `<div class="plan-opts">
-      <label><span>Retire at</span><input inputmode="numeric" data-on="change" data-act="planSet" data-f="retireAge" value="${p.retireAge}"></label>
+      <label><span>Retire at age</span><input inputmode="numeric" data-on="change" data-act="planSet" data-f="retireAge" value="${p.retireAge}"></label>
       <label><span>Growth %</span><input inputmode="decimal" data-on="change" data-act="planSet" data-f="growth" value="${p.growth}"></label>
       <label><span>Inflation %</span><input inputmode="decimal" data-on="change" data-act="planSet" data-f="inflation" value="${p.inflation}"></label>
       <label><span>Until age</span><input inputmode="numeric" data-on="change" data-act="planSet" data-f="untilAge" value="${p.untilAge}"></label></div>
@@ -39,7 +39,7 @@ export function installRetire(api) {
     const peak = P.rows.reduce((m, r) => (r.gross > m.gross ? r : m), f);
     const stateStart = P.rows.find((r) => r.state > 0);
     return `<section class="card"><h2>Retirement income</h2>
-      <p class="small">What your pensions could pay each year, in today's money, if you retire at ${p.retireAge}.</p>
+      <p class="small">What your pensions could pay each year, in today's money. Pots without their own date are taken at ${p.retireAge}.</p>
       ${opts}
       <div class="income-sum">
         <div><span>From age ${f.age}</span><b>${whole(f.gross)}</b><small>a year before tax · ${whole(f.net)} after</small></div>
@@ -47,10 +47,13 @@ export function installRetire(api) {
       </div>
       ${api.chart((h) => stackedBars(h, rows, series, { line: { name: 'After tax', color: 'var(--ink)', values: P.rows.map((r) => r.net) } }))}
       <ul class="pot-key">${used.map((x) => `<li><i style="background:${x.color}"></i><span>${x.name}</span></li>`).join('')}<li><i class="dash"></i><span>After tax</span></li></ul>
-      <ul class="plan-notes">
-        ${P.pots.length ? `<li>Your pots could be worth about <b>${whole(P.potAtRetire)}</b> at ${p.retireAge} in today's money${P.lump ? `. Taking <b>${whole(P.lump)}</b> tax-free at the start leaves` : ', giving'} about <b>${whole(P.drawPerYear)}</b> a year until ${p.untilAge}.</li>` : ''}
-        ${P.finals.filter((x) => x.amount).map((x) => `<li>${esc(x.a.name)}: <b>${whole(x.amount)}</b> a year from ${x.from ? fmtDate(x.from) : 'its normal date'}${x.factor && Math.abs(x.factor - 1) > 0.001 ? ` (${x.factor < 1 ? 'reduced' : 'increased'} for taking it ${x.factor < 1 ? 'early' : 'late'})` : ''}${x.lump ? `, plus <b>${whole(x.lump)}</b> lump sum` : ''}.</li>`).join('')}
-        ${P.states.map((x) => `<li>State Pension: <b>${whole(x.amount)}</b> a year from ${x.from ? fmtDate(x.from) : 'State Pension age'}${!x.amount ? ' (add your forecast)' : ''}.</li>`).join('')}
+      <h3 class="sub-h">Where the money comes from</h3>
+      <ul class="sources">
+        ${P.pots.map((x) => `<li><div class="src-head"><b>${esc(x.a.name)}</b><label class="src-date"><span>Take from</span><input type="date" data-on="change" data-act="potTake" data-id="${x.a.id}" value="${x.from}"></label></div>
+          <p>Worth ${whole(x.p.now)} now${x.p.monthly ? `, with ${whole(x.p.monthly)} a month going in` : ', with nothing more going in'}. Growing at ${(x.r * 100).toFixed(1)}% a year after charges and inflation, it could be about <b>${whole(x.atStart)}</b> by ${fmtDate(x.from)} (age ${ageOn(dob, x.from)}).</p>
+          <p>${x.lump ? `Take ${whole(x.lump)} tax-free, then the other ${whole(x.rest)} ` : `The ${whole(x.atStart)} `}pays <b>${whole(x.perYear)} a year</b> for ${x.years} years to age ${p.untilAge}, using up the pot. That's ${whole(x.total)} in all: the pot plus the growth it keeps earning while it's being spent.</p></li>`).join('')}
+        ${P.finals.filter((x) => x.amount).map((x) => `<li><div class="src-head"><b>${esc(x.a.name)}</b><span class="src-tag">Final salary</span></div><p><b>${whole(x.amount)} a year</b> for life from ${x.from ? fmtDate(x.from) : 'its normal date'}${x.factor && Math.abs(x.factor - 1) > 0.001 ? ` (${x.factor < 1 ? 'cut' : 'increased'} for taking it ${x.factor < 1 ? 'early' : 'late'})` : ''}${x.lump ? `, plus a ${whole(x.lump)} lump sum` : ''}. Paid by the scheme, so it doesn't run out. Change the age in its Edit.</p></li>`).join('')}
+        ${P.states.map((x) => `<li><div class="src-head"><b>State Pension</b></div><p><b>${whole(x.amount)} a year</b> for life from ${x.from ? fmtDate(x.from) : 'State Pension age'}${!x.amount ? ' (add your forecast)' : ''}.</p></li>`).join('')}
       </ul>
       <details><summary>Year by year</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>State</th><th>Final salary</th><th>Pots</th><th>Tax</th><th>After tax</th></tr></thead><tbody>
         ${P.rows.map((r) => `<tr><td>${r.age}</td><td>${whole(r.state)}</td><td>${whole(r.db)}</td><td>${whole(r.pots + r.taxFree)}</td><td>${whole(r.tax)}</td><td>${whole(r.net)}</td></tr>`).join('')}</tbody></table></div></details>
@@ -61,6 +64,7 @@ export function installRetire(api) {
     const cur = planSettings(L());
     api.store.apply({ type: 'setSettings', settings: { penPlan: { ...cur, [el.dataset.f]: v } } });
   };
+  actions.potTake = (el) => { const a = accountById(L(), el.dataset.id); if (!a || !el.value) return; api.store.apply({ type: 'upsertAccount', account: { ...a, pension: { ...a.pension, accessDate: el.value } } }); };
   actions.planTfc = (el) => api.store.apply({ type: 'setSettings', settings: { penPlan: { ...planSettings(L()), tfc: el.dataset.v } } });
 
   R.tfcCard = (s) => {

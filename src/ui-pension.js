@@ -40,7 +40,7 @@ export function installPension(api) {
     const s = pensionSummary(L(), todayISO(), dob());
     const bits = [s.pots.length && `${s.pots.length} pot${s.pots.length === 1 ? '' : 's'}`, s.finals.length && `${s.finals.length} final salary, ${whole(s.yearlyTotal)} a year`].filter(Boolean).join(' · ');
     return `<div class="group-head"><h2>Pensions</h2><span>${fmt(sub)}</span></div>
-      <ul class="list accts"><li><a href="#/pensions" class="row acct"><span class="mono" aria-hidden="true">P</span><span class="p"><b>All pensions</b><small>${bits}</small></span><span class="amt">${fmt(s.potTotal)}<small class="per">in pots</small></span></a></li></ul>`;
+      <ul class="list accts"><li><a href="#/pensions" class="row acct"><span class="mono" aria-hidden="true">P</span><span class="p"><b>All pensions</b><small>${bits}</small></span><span class="amt">${fmt(s.potTotal + s.cetvTotal)}<small class="per">${s.cetvTotal ? "incl. final salary" : "in pots"}</small></span></a></li></ul>`;
   };
 
   // ---------------- overview (the Pensions tab)
@@ -93,11 +93,13 @@ export function installPension(api) {
       ${ea ? `<p class="foot">${ea.date <= today ? `You've been able to take a pension pot since ${fmtDate(ea.date)} (age ${ea.age}).` : `You can usually take a pension pot from ${fmtDate(ea.date)} (age ${ea.age}).`}${ea.window ? ' The minimum age rises from 55 to 57 on 6 April 2028, so if you take nothing by 5 April 2028 you\'ll wait until 57, unless a scheme gives you a protected pension age.' : ''}</p>` : ''}</section>` : '';
     return `<header class="top"><h1>Pensions</h1>${add}</header>
       <section class="hero pen-hero">
-        <div class="hero-label">Pension pots</div><div class="hero-value">${fmt(s.potTotal)}</div>
-        ${s.finals.length ? `<div class="hero-sub">Final salary: <b>${fmt(s.yearlyTotal)} a year</b>${s.cetvTotal ? ` · pot size ${whole(s.cetvTotal)}` : ''}</div>` : ''}
+        <div class="hero-label">All pensions${s.cetvTotal ? ', including final salary pot sizes' : ''}</div><div class="hero-value">${fmt(s.potTotal + s.cetvTotal)}</div>
+        ${s.cetvTotal || s.finals.length ? `<div class="hero-sub">Pots ${whole(s.potTotal)}${s.cetvTotal ? ` · final salary pot sizes ${whole(s.cetvTotal)}` : ''}</div>` : ''}
+        ${s.finals.length ? `<div class="hero-sub">Final salary income: <b>${fmt(s.yearlyTotal)} a year</b>${s.finals.some((x) => !x.cetv) ? ' · add a transfer value to include a scheme in the total' : ''}</div>` : ''}
         <div class="hero-sub">${s.list.length} pension${s.list.length === 1 ? '' : 's'}${providers ? ` with ${providers} provider${providers === 1 ? '' : 's'}` : ''}</div>
       </section>
-      ${typeof d !== 'string' ? `<section class="card slim"><label class="inline-field"><span>Your date of birth, to show your age at each date</span><input type="date" data-on="change" data-act="penDob" value=""></label></section>` : ''}
+      ${typeof d !== 'string' ? `<section class="card slim dob-card"><label class="inline-field"><span><b>Your date of birth</b>: needed for your age at each date, your State Pension age and your retirement income</span><input type="date" data-on="change" data-act="penDob" value=""></label></section>`
+        : `<section class="card slim dob-row"><span>Date of birth <b>${fmtDate(d)}</b> · age ${ageOn(d, today)}</span><button class="link" data-act="penDobEdit">Change</button></section>`}
       ${R.stateCta(s)}
       ${R.incomeCard(s)}
       ${potChart}
@@ -107,11 +109,15 @@ export function installPension(api) {
       ${R.tfcCard(s)}${R.allowanceCard(s)}
       ${timeline}
       ${R.estateCard(s)}
-      ${typeof d === 'string' ? `<p class="foot pad">Date of birth ${fmtDate(d)}. <button class="link" data-act="penDobClear">Change</button></p>` : ''}`;
+`;
   };
   actions.penMode = (el) => { sessionStorage.setItem('penMode', el.dataset.v); api.render(); };
   actions.penDob = (el) => { if (el.value) api.store.apply({ type: 'setSettings', settings: { dob: el.value, retire: { ...(L().settings?.retire || {}), birthYear: +el.value.slice(0, 4) } } }); };
-  actions.penDobClear = () => api.store.apply({ type: 'setSettings', settings: { dob: null } });
+  actions.penDobEdit = () => {
+    const w = api.modal('Date of birth', `<form class="form"><label><span>Date of birth</span><input type="date" name="dob" value="${esc(dob() || '')}" required></label><div class="buttons"><button class="primary">Save</button></div></form>`);
+    const form = $('form', w);
+    form.addEventListener('submit', (e) => { e.preventDefault(); actions.penDob(form.dob); api.closeModal(); });
+  };
 
   // Update several pots at once, e.g. after checking them online
   actions.penQuick = () => {

@@ -30,9 +30,13 @@ const realRate = (growthPct, inflPct, chargePct = 0) => (1 + (growthPct - charge
 export function monthlyIn(L, id, today) {
   const a = accountById(L, id);
   if (a?.pension?.contrib != null && a.pension.contrib !== '') return Number(a.pension.contrib);
-  const from = new Date(Date.parse(today) - 365 * DAY).toISOString().slice(0, 10);
-  const total = pensionFlows(L, id).filter((f) => f.date > from && f.date <= today && f.amount > 0).reduce((s, f) => s + f.amount, 0);
-  return Math.round(total / 12);
+  // The typical month over the last year (the middle value), so a one-off lump sum or transfer
+  // in from another pension isn't mistaken for a regular payment.
+  const months = new Map();
+  for (let i = 0; i < 12; i++) { const d = new Date(Date.parse(today)); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); months.set(d.toISOString().slice(0, 7), 0); }
+  for (const f of pensionFlows(L, id)) if (f.amount > 0 && months.has(f.date.slice(0, 7))) months.set(f.date.slice(0, 7), months.get(f.date.slice(0, 7)) + f.amount);
+  const v = [...months.values()].sort((a, b) => a - b);
+  return Math.round((v[5] + v[6]) / 2);
 }
 
 // A pot's value on a future date: growth less charges, with payments in while you're paying in
@@ -88,16 +92,30 @@ export function incomePlan(L, today, dob, override = {}) {
   const retire = addYears(dob, plan.retireAge);
   const start = retire > today ? retire : today;
   const accts = pensionAccounts(L);
-  // pots: project to retirement, then a level real income lasting until untilAge
-  const pots = accts.filter((a) => kindOf(a) === 'dc').map((a) => ({ a, p: projectPot(L, a.id, today, start, plan) }));
-  const potAtRetire = pots.reduce((s, x) => s + toBase(L, x.p.real, currencyOf(L, x.a.id)), 0);
+  // Each pot is taken from its own date (its "date you plan to take it", or the retirement age),
+  // grown until then, then pays a level income in today's money until untilAge.
   const tfcInfo = taxFreeCash(L, today);
-  let lump = 0, pot = potAtRetire;
-  if (plan.tfc === 'upfront') { lump = Math.min(Math.round(pot / 4), tfcInfo.left); pot -= lump; }
-  const years = Math.max(1, plan.untilAge - plan.retireAge);
-  const avgCharge = pots.length ? pots.reduce((s, x) => s + x.p.charge * x.p.real, 0) / (potAtRetire || 1) : 0;
-  const r = realRate(plan.growth, plan.inflation, avgCharge);
-  const draw = r === 0 ? pot / years : (pot * r) / (1 - Math.pow(1 + r, -years)) / (1 + r); // taken at the start of each year
+  let tfcLeft0 = tfcInfo.left;
+  const end = addYears(dob, plan.untilAge);
+  const pots = accts.filter((a) => kindOf(a) === 'dc')
+    .map((a) => { const from = a.pension?.accessDate && a.pension.accessDate > today ? a.pension.accessDate : start; return { a, from }; })
+    .sort((x, y) => x.from.localeCompare(y.from))
+    .map(({ a, from }) => {
+      const p = projectPot(L, a.id, today, from, plan);
+      const atStart = toBase(L, p.real, currencyOf(L, a.id));
+      let lump = 0;
+      if (plan.tfc === 'upfront') { lump = Math.min(Math.round(atStart / 4), tfcLeft0); tfcLeft0 -= lump; }
+      const rest = atStart - lump;
+      const years = Math.max(1, Math.round((Date.parse(end) - Date.parse(from)) / YEAR));
+      const r = realRate(plan.growth, plan.inflation, p.charge);
+      const perYear = Math.round(r === 0 ? rest / years : (rest * r) / (1 - Math.pow(1 + r, -years)) / (1 + r)); // taken at the start of each year
+      return { a, from, p, atStart, lump, rest, years, r, perYear, total: perYear * years };
+    });
+  const potAtRetire = pots.reduce((s, x) => s + x.atStart, 0);
+  const lump = pots.reduce((s, x) => s + x.lump, 0);
+  const draw = pots.reduce((s, x) => s + x.perYear, 0);
+  const r = pots.length ? pots[0].r : realRate(plan.growth, plan.inflation);
+  const years = Math.max(1, plan.untilAge - Math.min(plan.retireAge, ...pots.map((x) => ageOn(dob, x.from) ?? plan.retireAge)));
   // final salary: from each scheme's chosen date (normal date unless a take-from age is set)
   const finals = accts.filter((a) => kindOf(a) === 'db').map((a) => {
     const latest = dbGrowth(L, a.id).latest;
@@ -112,19 +130,21 @@ export function incomePlan(L, today, dob, override = {}) {
   });
   const rows = [];
   let tfcLeft = tfcInfo.left - lump;
-  for (let i = 0; i < years; i++) {
-    const age = plan.retireAge + i;
+  const firstAge = Math.min(plan.retireAge, ...pots.map((x) => ageOn(dob, x.from) ?? plan.retireAge));
+  for (let i = 0; firstAge + i < plan.untilAge; i++) {
+    const age = firstAge + i;
     const d0 = addYears(dob, age), d1 = addYears(dob, age + 1);
     if (d1 <= today) continue;
     const share = (from) => (!from ? 0 : from >= d1 ? 0 : from <= d0 ? 1 : (Date.parse(d1) - Date.parse(from)) / (Date.parse(d1) - Date.parse(d0)));
     const state = states.reduce((s, x) => s + Math.round(x.amount * share(x.from)), 0);
     const db = finals.reduce((s, x) => s + Math.round(x.amount * share(x.from)), 0);
     const dbLump = finals.reduce((s, x) => s + (x.from && x.from >= d0 && x.from < d1 ? x.lump : 0), 0);
-    let fromPots = Math.round(draw), taxFree = 0;
+    let fromPots = pots.reduce((s, x) => s + Math.round(x.perYear * share(x.from)), 0), taxFree = 0;
     if (plan.tfc === 'each' && tfcLeft > 0) { taxFree = Math.min(Math.round(fromPots / 4), tfcLeft); tfcLeft -= taxFree; }
     const taxable = state + db + fromPots - taxFree;
     const tax = Math.round(estimateTax(taxYearOf(today), { other: taxable }).other.tax || 0);
-    rows.push({ age, from: d0, state, db, pots: fromPots - taxFree, taxFree, lump: (i === 0 ? lump : 0) + dbLump, gross: state + db + fromPots, tax, net: state + db + fromPots - tax });
+    const potLump = pots.reduce((s, x) => s + (x.from >= d0 && x.from < d1 ? x.lump : 0), 0) + (i === 0 ? pots.filter((x) => x.from < d0).reduce((s, x) => s + x.lump, 0) : 0);
+    rows.push({ age, from: d0, state, db, pots: fromPots - taxFree, taxFree, lump: potLump + dbLump, gross: state + db + fromPots, tax, net: state + db + fromPots - tax });
   }
   const first = rows[0], full = rows.find((x) => x.state > 0 && rows.indexOf(x) > 0 && x.state === Math.max(...rows.map((y) => y.state)));
   return { plan, retire, start, pots, potAtRetire, lump, drawPerYear: Math.round(draw), finals, states, rows, first, full, realRate: r };
