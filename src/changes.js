@@ -2,6 +2,13 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.28', date: '2026-12-24', items: [
+    "Bank imports remember each bank's column layout, so the next file goes straight to the list.",
+    'Imported lines that match a scheduled payment are entered as that payment and the schedule moves on; automatic entries are updated with the real amount instead of being added twice.',
+    'The other half of a transfer entered as a plain payment in another account is linked into one transfer.',
+    'Scan a receipt in a new transaction: the shop, total and date are filled in and the photo is attached.',
+    'Customise the Accounts screen: favourite accounts first, pinned reports, and sections on or off.',
+  ] },
   { v: '1.27', date: '2026-12-24', items: [
     'Much faster with a long history: tested with 15 years and 27,000 transactions. Opening the app, the Accounts screen and the Check-up are several times quicker.',
     'Reconcile copes with thousands of unreconciled transactions: older ones are grouped in one line, ticking no longer redraws the list, and you can mark everything up to a date as reconciled in one go.',

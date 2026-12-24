@@ -36,3 +36,16 @@ const d = parseStatementText(`Date Description Amount Balance
 assert.equal(d.length, 3); assert.equal(d[0].payee, 'CARD PAYMENT TESCO STORES'); assert.equal(d[2].date, '2026-12-15');
 console.log('OCR TEXT OK');
 }
+import { parseReceipt } from '../src/statement.js';
+const rc = parseReceipt(`TESCO
+Superstore Bristol
+VAT No 220 4302 31
+MILK 1.45
+BREAD 1.10
+SUBTOTAL 23.40
+TOTAL £23.45
+VISA CONTACTLESS 23.45
+21/12/2026 14:32
+Thank you`, '2026-12-24');
+if (rc.shop !== 'Tesco' || rc.total !== 2345 || rc.date !== '2026-12-21') throw new Error('receipt ' + JSON.stringify(rc));
+console.log('RECEIPT OK');

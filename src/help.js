@@ -225,6 +225,9 @@ export const HELP = [
 <li><b>No duplicates:</b> lines you've already entered, whether by hand, from an earlier import, from a scheduled payment or as a transfer from another account, are spotted (same amount within three days, or the bank's own reference for OFX files), marked “Already entered” and unticked. If you correct a line, it's checked again.</li>
 <li>Each line gets a category from your <b>rules</b> first, then from payees you've used before, and then from <b>similar transactions</b> you've already entered. For example “COMPRA EN MERCADONA VALENCIA, CON LA TARJETA…” is matched to earlier Mercadona lines even though the town and card details differ. Lines matched this way say which earlier payee they were matched to. Change any before importing, or tap <b>Rule</b> to create a rule from that line, which is applied to the rest of the statement straight away.</li>
 <li>Excel and Quicken imports also fill in missing categories from similar transactions; the message after importing says how many.</li>
+<li><b>Your bank's format is remembered.</b> The first time you import a CSV file you check which columns are which; after that, files with the same columns go straight to the list. <b>Change columns</b> lets you set it up again.</li>
+<li><b>Scheduled payments are matched.</b> A line that matches a scheduled payment due within a week (similar amount and payee) is entered as that payment, using the bank's date and amount, and the schedule moves on to its next date. If the app already entered an automatic payment and the bank's amount is different (a bill that changed), the entry is updated instead of added again.</li>
+<li><b>Transfers are paired.</b> If the other half of a transfer was entered in another account as an ordinary payment (same amount, within 4 days), the two are linked into one transfer.</li>
 <li><b>Rules</b> (More › Rules for categorising): when a line's description contains the rule's words, it sets the category, or turns the line into a transfer to or from another of your accounts, and can tidy the payee name (for example “TESCO STORES 2231” becomes “Tesco”).</li>
 <li>Imported lines are marked as cleared, ready for reconciling.</li>
 </ul>`,
@@ -409,6 +412,13 @@ export const HELP = [
 <ul><li><b>Taking it earlier or later</b> shows the yearly pension and lump sum at different ages, using a cut for each year early and an increase for each year late (4% and 5% unless you set your scheme's figures in Edit). Set the age you plan to take it to use that in your retirement income. The spouse's pension is shown in pounds.</li></ul>
 <h3>Inheritance tax</h3>
 <ul><li>From 6 April 2027 most unused pension pots count as part of your estate. The card adds your pots to everything else you own and compares the total with the nil-rate band (£325,000) and the residence nil-rate band (up to £175,000 when a home goes to children or grandchildren), both frozen until April 2031. It's a rough guide for one person; it leaves out spouse exemptions, gifts and reliefs.</li></ul>`,
+  },
+  {
+    id: 'receipts-home', title: 'Scanning receipts and customising Accounts', html: `
+<ul>
+<li><b>Scan a receipt:</b> in a new transaction, tap <b>Scan a receipt</b> and take or choose a photo. The receipt is read on your device: the shop becomes the payee, and the total and date are filled in. The photo is attached and saved in your OneDrive. Check the figures before saving.</li>
+<li><b>Customise this screen:</b> at the bottom of Accounts. Turn the net worth chart, reminders and closed accounts on or off, choose favourite accounts to show first, and pin saved reports (from Reports › Custom) as buttons at the top.</li>
+</ul>`,
   },
   {
     id: 'checkup', title: 'Check-up', html: `

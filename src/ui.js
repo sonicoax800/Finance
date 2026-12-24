@@ -265,8 +265,14 @@ function accountsView() {
   const change = yearAgo !== null ? net - yearAgo : null;
   const due = dueSchedules(L, today, 0).filter((s) => !s.auto);
   const maturing = open.filter((a) => a.maturity && daysUntil(a.maturity) <= 60).sort((a, b) => a.maturity.localeCompare(b.maturity));
+  // the person's own choices for this screen: favourites first, sections they've turned off
+  const home = L.settings?.home || {};
+  const hide = new Set(home.hide || []);
+  const pins = (home.pins || []).map((id) => accountById(L, id)).filter((a) => a && !a.closed);
+  const pinIds = new Set(pins.map((a) => a.id));
+  const pinnedReports = (home.reports || []).map((id) => (L.reports || []).find((r) => r.id === id)).filter(Boolean);
   const groups = {};
-  for (const a of open) (groups[a.type] ||= []).push(a);
+  for (const a of open) if (!pinIds.has(a.id)) (groups[a.type] ||= []).push(a);
   const closed = L.accounts.filter((a) => a.closed);
   const spark = series.slice(-24).map((p) => p.value);
   return `<header class="top"><h1>Accounts</h1><button class="icon" data-act="newAccount" aria-label="Add account">＋</button></header>
@@ -274,9 +280,11 @@ function accountsView() {
       <div class="hero-label">Net worth today</div>
       <div class="hero-value">${heroMoney(net)}</div>
       ${change !== null ? `<div class="hero-sub">${change >= 0 ? '▲' : '▼'} ${fmt(Math.abs(change))} over 12 months</div>` : `<div class="hero-sub">${open.length} account${open.length > 1 ? 's' : ''}</div>`}
-      ${spark.length > 2 ? chart((h) => sparkline(h, spark, { color: 'var(--brass)' })) : ''}
+      ${spark.length > 2 && !hide.has('chart') ? chart((h) => sparkline(h, spark, { color: 'var(--brass)' })) : ''}
     </section>
-    ${notices.map((fn) => { try { return fn() || ''; } catch (e) { return ''; } }).join('')}
+    ${hide.has('notices') ? '' : notices.map((fn) => { try { return fn() || ''; } catch (e) { return ''; } }).join('')}
+    ${pinnedReports.length ? `<div class="home-reps">${pinnedReports.map((r) => `<button class="chip-btn" data-act="homeRep" data-id="${r.id}">${esc(r.name)}</button>`).join('')}</div>` : ''}
+    ${pins.length ? `<div class="group-head"><h2>Favourites</h2><span></span></div><ul class="list accts">${pins.map((a) => acctRow(a, today)).join('')}</ul>` : ''}
     ${noRate.length ? `<a class="notice" href="#/settings"><b>Set an exchange rate for ${noRate.join(', ')}</b><span>Settings</span></a>` : ''}
     ${due.length ? `<a class="notice" href="#/bills"><b>${due.length} scheduled payment${due.length > 1 ? 's' : ''} due</b><span>Review</span></a>` : ''}
     ${maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`).join('')}
@@ -286,8 +294,30 @@ function accountsView() {
       return `<div class="group-head"><h2>${ACCOUNT_TYPES[t]}</h2><span>${fmt(sub)}</span></div>
       <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
     }).join('')}
-    ${closed.length ? `<details><summary>Closed accounts (${closed.length})</summary><ul class="list accts">${closed.map((a) => acctRow(a, today)).join('')}</ul></details>` : ''}
+    ${closed.length && !hide.has('closed') ? `<details><summary>Closed accounts (${closed.length})</summary><ul class="list accts">${closed.map((a) => acctRow(a, today)).join('')}</ul></details>` : ''}
+    <p class="center"><button class="link" data-act="homeEdit">Customise this screen</button></p>
     <button class="fab" data-act="newTxn" aria-label="New transaction">＋</button>`;
+}
+actions.homeRep = (el) => api.openReport?.(el.dataset.id);
+actions.homeEdit = () => {
+  const L = store.ledger, home = L.settings?.home || {}, hide = new Set(home.hide || []), pins = new Set(home.pins || []), reps = new Set(home.reports || []);
+  const w = modal('Customise Accounts', `<form class="form">
+    <fieldset class="basis"><legend>Show</legend>
+      ${[['chart', 'Net worth chart'], ['notices', 'Reminders and alerts'], ['closed', 'Closed accounts']].map(([k, t]) => `<label class="check"><input type="checkbox" name="show_${k}" ${hide.has(k) ? '' : 'checked'}> ${t}</label>`).join('')}</fieldset>
+    <fieldset class="basis"><legend>Favourite accounts, shown first</legend>
+      ${L.accounts.filter((a) => !a.closed && a.type !== 'pension').map((a) => `<label class="check"><input type="checkbox" name="pin_${a.id}" ${pins.has(a.id) ? 'checked' : ''}> ${esc(a.name)}</label>`).join('')}</fieldset>
+    ${(L.reports || []).length ? `<fieldset class="basis"><legend>Saved reports, as buttons at the top</legend>${L.reports.map((r) => `<label class="check"><input type="checkbox" name="rep_${r.id}" ${reps.has(r.id) ? 'checked' : ''}> ${esc(r.name)}</label>`).join('')}</fieldset>` : '<p class="hint">Save a report in Reports › Custom to pin it here.</p>'}
+    <div class="buttons"><button class="primary">Save</button></div></form>`);
+  const form = $('form', w);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const next = {
+      hide: ['chart', 'notices', 'closed'].filter((k) => !form['show_' + k].checked),
+      pins: L.accounts.filter((a) => form['pin_' + a.id]?.checked).map((a) => a.id),
+      reports: (L.reports || []).filter((r) => form['rep_' + r.id]?.checked).map((r) => r.id),
+    };
+    store.apply({ type: 'setSettings', settings: { home: next }, noUndo: true }); closeModal();
+  });
 }
 function heroMoney(p) {
   const [whole, pence] = fmt(p).split('.');
@@ -526,7 +556,8 @@ function txnForm(t, opts = {}) {
     <label><span>Memo</span><input name="memo" value="${esc(t.memo)}" autocomplete="off"></label>
     ${opts.schedule ? scheduleFields(opts.schedule) : `
       <div class="attach"><span class="attach-lab">Receipts and statements</span><ul class="attach-list"></ul>
-        <label class="btn attach-add">Attach a photo or file<input type="file" accept="image/*,application/pdf" hidden></label></div>
+        <div class="attach-btns"><label class="btn attach-add">Attach a photo or file<input type="file" accept="image/*,application/pdf" hidden></label>
+        <label class="btn attach-add scan-add">Scan a receipt<input type="file" accept="image/*" capture="environment" hidden></label></div></div>
       <label class="check"><input type="checkbox" name="cleared" ${t.cleared ? 'checked' : ''}> Cleared (on statement)</label>
       ${opts.isNew ? `<label class="check"><input type="checkbox" name="repeat"> Repeat this</label>
         <div class="repeat-fields">${scheduleFields({ freq: 'monthly', auto: false })}</div>` : ''}`}
@@ -630,6 +661,22 @@ function wireTxnForm(wrap, t, { onSave, onDelete, isNew }) {
   };
   if (attBox) {
     drawAtts();
+    // scan a receipt: read it on the device, fill in the shop, date and total, and attach the photo
+    $('.scan-add input', attBox)?.addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const lab = $('.attach-lab', attBox); lab.textContent = 'Reading the receipt…';
+      try {
+        const r = await api.readReceipt(f);
+        if (r.shop && !form.payee.value) { form.payee.value = r.shop; form.payee.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (r.total && form.amount && !form.amount.value) form.amount.value = (r.total / 100).toFixed(2);
+        if (r.date && form.date) form.date.value = r.date;
+        lab.textContent = r.total ? `Read ${r.shop || 'receipt'}, ${fmt(r.total)}. Check before saving.` : "Couldn't find a total; enter it yourself.";
+      } catch (err) { lab.textContent = "Couldn't read it: " + (err.message || err); }
+      const safe = f.name.replace(/[\\/:*?"<>|#%]/g, '_') || 'receipt.jpg';
+      const path = `Attachments/${t.id}/${Date.now()}-${safe}`;
+      try { await store.storage.upload(path, f); atts.push({ name: 'Receipt ' + (form.date?.value || ''), path, type: f.type, size: f.size }); drawAtts(); } catch { /* keep the figures even if the upload fails */ }
+      e.target.value = '';
+    });
     $('input[type=file]', attBox).addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
       if (f.size > 25 * 1024 * 1024) { alert('That file is over 25 MB.'); return; }

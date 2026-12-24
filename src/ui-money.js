@@ -3,9 +3,9 @@ import {
   uid, fmt, fmtDate, todayISO, parseMoney, accountById, currencyOf, balanceOf, categoryName, dueSchedules, received, FREQUENCIES,
 } from './ledger.js';
 import { guessMapping, headerLabels } from './excel.js';
-import { parseCSV, parseOFX, csvLines, findDuplicate, applyRules, normPayee, similarIndex } from './bankimport.js';
+import { parseCSV, parseOFX, csvLines, findDuplicate, applyRules, normPayee, similarIndex, payeeWords } from './bankimport.js';
 import { upcoming, isLiquid } from './plan.js';
-import { parseStatementText } from './statement.js';
+import { parseStatementText, parseReceipt } from './statement.js';
 
 export function installMoney(api) {
   const { esc, $, $$, actions, views } = api;
@@ -174,11 +174,13 @@ export function installMoney(api) {
     const a = accountById(l, bank.account), cur = currencyOf(l, a.id);
     const n = bank.lines.filter((x) => x.use).length;
     if (bank.editable) return ocrReview(head, a, cur, n);
-    return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines for <b>${esc(a.name)}</b>. ${bank.lines.filter((x) => x.dup).length} already in the app are unticked.</p>
+    const nSched = bank.lines.filter((x) => x.sched).length, nPair = bank.lines.filter((x) => x.pairId).length, nRep = bank.lines.filter((x) => x.replaceId).length;
+    return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines for <b>${esc(a.name)}</b>. ${bank.lines.filter((x) => x.dup).length} already in the app are unticked.${nSched ? ` ${nSched} match${nSched === 1 ? 'es a' : ''} scheduled payment${nSched === 1 ? '' : 's'}.` : ''}${nPair ? ` ${nPair} look${nPair === 1 ? 's' : ''} like the other half of a transfer.` : ''}${nRep ? ` ${nRep} update${nRep === 1 ? 's an' : ''} automatic entr${nRep === 1 ? 'y' : 'ies'} with the real amount.` : ''}</p>
+        ${bank.usedFormat ? `<p class="foot">Columns read using the format you set up for ${esc(bank.usedFormat)}. <button class="link" data-act="bankRemap">Change columns</button></p>` : ''}
         <p class="foot">Categories come from your rules, then from payees you've used before. Change any here, or tap “Rule” to remember the choice for next time.</p></section>
       <ul class="list bank-list">${bank.lines.map((x, i) => `<li class="bank-row ${x.dup ? 'dup' : ''}">
         <label class="bank-top"><input type="checkbox" data-act="bankUse" data-i="${i}" ${x.use ? 'checked' : ''}>
-          <span class="d">${fmtDate(x.date)}</span><span class="p"><b>${esc(x.payee)}</b><small>${esc(x.raw)}${x.dup ? ' · already entered' : ''}${x.rule ? ' · rule' : ''}</small></span>
+          <span class="d">${fmtDate(x.date)}</span><span class="p"><b>${esc(x.payee)}</b><small>${esc(x.raw)}${x.dup ? ' · already entered' : ''}${x.rule ? ' · rule' : ''}</small>${matchNote(x)}</span>
           <span class="a"><b class="${x.amount < 0 ? 'neg' : 'pos'}">${fmt(x.amount, cur)}</b></span></label>
         <div class="bank-cat">${x.to ? `<span class="small">Transfer ${x.amount < 0 ? 'to' : 'from'} ${esc(accountById(l, x.to)?.name || '?')}</span>` : `<select data-act="bankCat" data-i="${i}" aria-label="Category">${api.categoryOptions(x.category)}</select>`}${x.guessed && (x.category || x.to) ? `<small class="guess">Matched to “${esc(x.guessed)}”</small>` : ''}
           <button class="link" data-act="bankRule" data-i="${i}">Rule</button></div></li>`).join('')}</ul>
@@ -191,6 +193,13 @@ export function installMoney(api) {
     if (window.Tesseract) return window.Tesseract;
     await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/tesseract/tesseract.min.js'; sc.onload = res; sc.onerror = () => rej(new Error("Couldn't load the text reader")); document.head.appendChild(sc); });
     return window.Tesseract;
+  };
+  // Read a photographed receipt on the device
+  api.readReceipt = async (file) => {
+    const base = new URL('vendor/tesseract/', location.href).href;
+    const T = await loadTesseract();
+    const worker = await T.createWorker('eng', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base + 'lang', workerBlobURL: false, gzip: true, cacheMethod: 'none' });
+    try { const { data } = await worker.recognize(file); return parseReceipt(data.text, todayISO()); } finally { await worker.terminate(); }
   };
   actions.bankImage = async (el) => {
     const files = [...el.files]; if (!files.length) return;
@@ -231,6 +240,13 @@ export function installMoney(api) {
     bank = { account: acct, step: 'review', editable: true, source: 'pasted text' };
     prepare(lines); api.render();
   };
+  const matchNote = (x) => {
+    const l = L();
+    if (x.replaceId) { const t = l.transactions.find((y) => y.id === x.replaceId); return `<small class="match">Updates the automatic entry for ${esc(t?.payee || '')} (${fmt(Math.abs(t?.amount || 0), currencyOf(l, bank.account))})</small>`; }
+    if (x.sched) return `<small class="match">Matches scheduled “${esc(x.sched.payee)}” due ${fmtDate(x.sched.due)}; marks it as paid</small>`;
+    if (x.pairId) { const t = l.transactions.find((y) => y.id === x.pairId); return `<small class="match">Other half of “${esc(t?.payee || '')}” in ${esc(accountById(l, t?.account)?.name || '')} on ${fmtDate(t?.date)}: links them as one transfer</small>`; }
+    return '';
+  };
   function ocrReview(head, a, cur, n) {
     const l = L();
     return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines read from the ${esc(bank.source)} for <b>${esc(a.name)}</b>.
@@ -238,7 +254,7 @@ export function installMoney(api) {
       <p class="foot">Text read from images can contain mistakes, so check each line. Fix any date, description or amount here. Amounts are negative for money out. Lines marked <b>check</b> had their direction guessed; tap ± to flip it.</p></section>
       <ul class="list bank-list">${bank.lines.map((x, i) => `<li class="bank-row ocr ${x.dup || x.overlap ? 'dup' : ''}">
         <label class="bank-top"><input type="checkbox" data-act="bankUse" data-i="${i}" ${x.use ? 'checked' : ''}>
-          <span class="p"><small>${x.dup ? 'Already entered' : x.overlap ? 'Repeated in another screenshot' : x.how === 'guess' ? '<b class="warn">check</b> direction guessed' : x.how === 'balance' ? 'direction from the balance' : ''}</small></span></label>
+          <span class="p"><small>${x.dup ? 'Already entered' : x.overlap ? 'Repeated in another screenshot' : x.how === 'guess' ? '<b class="warn">check</b> direction guessed' : x.how === 'balance' ? 'direction from the balance' : ''}</small>${matchNote(x)}</span></label>
         <div class="ocr-fields">
           <input type="date" value="${x.date}" data-on="change" data-act="ocrEdit" data-i="${i}" data-f="date" aria-label="Date">
           <input value="${esc(x.payee)}" data-on="change" data-act="ocrEdit" data-i="${i}" data-f="payee" aria-label="Description">
@@ -275,10 +291,18 @@ export function installMoney(api) {
     } else {
       const rows = parseCSV(text);
       if (rows.length < 2) { alert('No rows found in that file.'); return; }
-      bank = { account: acct, rows, map: guessMapping(rows), step: 'map' };
+      // a bank's export format is remembered by its column headings
+      const sig = csvSignature(rows);
+      const known = L().settings?.csvFormats?.[sig];
+      bank = { account: acct, rows, map: known ? { ...known } : guessMapping(rows), step: 'map', sig };
+      if (known) {
+        const lines = csvLines(rows, bank.map);
+        if (lines.length) { bank.step = 'review'; bank.usedFormat = known.name || 'saved'; prepare(lines); }
+      }
     }
     api.render();
   };
+  const csvSignature = (rows) => { const m = guessMapping(rows); return (rows[m.headerRow] || []).map((x) => String(x).trim().toLowerCase()).join('|'); };
   actions.bankMap = (el) => {
     bank.map[el.dataset.f] = +el.value;
     if (el.dataset.f === 'amount' && +el.value >= 0) { bank.map.out = -1; bank.map.in = -1; }
@@ -289,15 +313,40 @@ export function installMoney(api) {
   actions.bankMapped = () => {
     const lines = csvLines(bank.rows, bank.map);
     if (!lines.length) { alert('No lines with a date and an amount. Check the columns.'); return; }
+    if (bank.sig) {
+      const name = accountById(L(), bank.account)?.institution || accountById(L(), bank.account)?.name || 'this bank';
+      const formats = { ...(L().settings?.csvFormats || {}), [bank.sig]: { ...bank.map, name } };
+      api.store.apply({ type: 'setSettings', settings: { csvFormats: formats }, noUndo: true });
+    }
     bank.step = 'review'; prepare(lines); api.render();
   };
   function prepare(lines) {
-    const l = L(), used = new Set(), index = similarIndex(l);
+    const l = L(), used = new Set(), index = similarIndex(l), acct = bank.account;
+    const usedSched = new Set(), usedPair = new Set();
+    const near = (a, b, d) => Math.abs(Date.parse(a) - Date.parse(b)) <= d * 86400000;
+    const close = (a, b) => Math.sign(a) === Math.sign(b) && Math.abs(a - b) <= Math.max(100, Math.abs(b) * 0.2);
+    const sameName = (a, b) => { const wa = payeeWords(a), wb = new Set(payeeWords(b)); return wa.length && wa.some((w) => wb.has(w)); };
     bank.lines = lines.map((line) => {
-      const dup = findDuplicate(l, bank.account, line, used);
+      const dup = findDuplicate(l, acct, line, used);
       if (dup) used.add(dup.id);
-      const r = applyRules(l, { ...line, account: bank.account }, index);
-      return { ...line, raw: line.raw || [line.payee, line.memo].filter(Boolean).join(' · '), payee: r.payee || line.payee, category: r.category, to: r.to && r.to !== bank.account ? r.to : null, rule: !!r.rule, guessed: r.guessed ? r.like : null, dup: !!dup, dupId: dup?.id, use: !dup && !line.overlap };
+      const r = applyRules(l, { ...line, account: acct }, index);
+      const x = { ...line, raw: line.raw || [line.payee, line.memo].filter(Boolean).join(' · '), payee: r.payee || line.payee, category: r.category, to: r.to && r.to !== acct ? r.to : null, rule: !!r.rule, guessed: r.guessed ? r.like : null, dup: !!dup, dupId: dup?.id, use: !dup && !line.overlap };
+      if (dup) return x;
+      // an automatic schedule entry for a bill whose amount changed: update it rather than add another
+      const auto = l.transactions.find((t) => t.scheduleId && !used.has(t.id) && t.account === acct && !t.to && near(t.date, line.date, 5) && close(line.amount, t.amount) && sameName(line.raw || line.payee, t.payee));
+      if (auto) { used.add(auto.id); x.replaceId = auto.id; x.payee = auto.payee; x.category = auto.category; return x; }
+      // a scheduled payment that's due: enter it with the bank's figures and move the schedule on
+      const s = l.schedules.find((s) => s.next && !s.done && !usedSched.has(s.id) && !s.template.calc
+        && ((s.template.account === acct && close(line.amount, s.template.amount)) || (s.template.to === acct && close(line.amount, -s.template.amount)))
+        && near(s.next, line.date, 7) && (sameName(line.raw || line.payee, s.template.payee) || Math.abs(line.amount) === Math.abs(s.template.amount)));
+      if (s) { usedSched.add(s.id); x.sched = { id: s.id, due: s.next, payee: s.template.payee }; x.payee = s.template.payee || x.payee; if (!s.template.to) x.category = s.template.category || x.category; else x.to = s.template.account === acct ? s.template.to : s.template.account; return x; }
+      // the other half of a transfer entered in another account as a plain payment
+      if (!x.to) {
+        const other = l.transactions.find((t) => !usedPair.has(t.id) && !t.to && !t.inv && !t.splits?.length && t.account !== acct && t.amount === -line.amount
+          && near(t.date, line.date, 4) && currencyOf(l, t.account) === currencyOf(l, acct) && (!t.category || /transfer|tfr|trf|xfer/i.test(`${t.payee} ${t.memo} ${categoryName(l, t.category) || ''}`)));
+        if (other) { usedPair.add(other.id); x.pairId = other.id; x.to = other.account; x.category = null; }
+      }
+      return x;
     });
   }
   actions.bankUse = (el) => { bank.lines[+el.dataset.i].use = el.checked; const b = $('[data-act=bankGo]'); const n = bank.lines.filter((x) => x.use).length; if (b) b.textContent = `Import ${n} transaction${n === 1 ? '' : 's'}`; };
@@ -324,18 +373,26 @@ export function installMoney(api) {
     });
   };
   actions.bankCancel = () => { bank = null; ocr = null; api.render(); };
+  actions.bankRemap = () => { bank.step = 'map'; bank.usedFormat = null; api.render(); };
   actions.bankGo = () => {
     const lines = bank.lines.filter((x) => x.use && x.amount);
     if (!lines.length) { alert('Nothing ticked to import.'); return; }
-    const txns = lines.map((x) => {
+    const ops = [], patches = [], dels = [];
+    const txns = [];
+    for (const x of lines) {
+      if (x.replaceId) { patches.push({ id: x.replaceId, amount: x.amount, date: x.date, cleared: true, ...(x.fitid ? { fitid: x.fitid } : {}) }); continue; }
       const t = { id: uid('t'), date: x.date, account: bank.account, amount: x.amount, payee: x.payee, memo: x.memo || '', category: x.to ? null : x.category, to: null, cleared: true, fitid: x.fitid || undefined };
       if (x.to) { // transfer: store on the paying side
         if (x.amount < 0) { t.to = x.to; } else { t.account = x.to; t.to = bank.account; t.amount = -x.amount; }
       }
-      return t;
-    });
-    api.store.apply({ type: 'importBatch', accounts: [], categories: [], transactions: txns });
-    api.toast(`Imported ${txns.length} transactions`);
+      if (x.pairId) dels.push(x.pairId);
+      if (x.sched) { t.scheduleId = x.sched.id; ops.push({ type: 'enterSchedule', scheduleId: x.sched.id, dueDate: x.sched.due, txn: t }); continue; }
+      txns.push(t);
+    }
+    if (dels.length) ops.push({ type: 'bulkDelete', ids: dels });
+    if (patches.length) ops.push({ type: 'bulkPatch', patches });
+    api.store.apply({ type: 'importBatch', accounts: [], categories: [], transactions: txns }, ...ops);
+    api.toast(`Imported ${lines.length} transaction${lines.length === 1 ? '' : 's'}${ops.length ? ', with schedules and transfers matched' : ''}`);
     const id = bank.account; bank = null;
     location.hash = '#/acct/' + id;
   };

@@ -88,6 +88,7 @@ export function installReports(api) {
     api.store.apply({ type: 'upsertReport', report: { id: uid('rp'), name: name.trim(), ...get() } });
     api.toast('Report saved');
   };
+  api.openReport = (id) => { const r = (L().reports || []).find((x) => x.id === id); if (!r) return; const { id: _i, name, ...st } = r; sessionStorage.setItem(KEY, JSON.stringify(st)); sessionStorage.setItem('repLast', id); location.hash = '#/reports/custom'; };
   actions.repOpen = (el) => {
     const r = (L().reports || []).find((x) => x.id === el.dataset.id);
     if (!r) return;

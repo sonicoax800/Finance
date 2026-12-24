@@ -97,3 +97,30 @@ export function parseStatementText(text, today) {
   }
   return out;
 }
+
+// ---------- receipts ----------
+// From the text of a photographed receipt: the shop (first line with letters), the date and the
+// total (the amount on a TOTAL / BALANCE / AMOUNT DUE line, else the largest amount).
+export function parseReceipt(text, today) {
+  const lines = String(text || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const money = (s) => [...s.matchAll(/(?:£|€|\$)?\s?(\d{1,5}(?:,\d{3})*[.,]\d{2})(?!\d)/g)].map((m) => Math.round(parseFloat(m[1].replace(/,(?=\d{3})/g, '').replace(',', '.')) * 100));
+  let total = null;
+  for (const l of lines) {
+    if (/sub ?total|vat|change|cash back|savings|discount|tax\b/i.test(l)) continue;
+    if (/\b(total|balance( due)?|amount( due)?|to pay|card|visa|mastercard|contactless|importe|total a pagar)\b/i.test(l)) {
+      const m = money(l); if (m.length) { const v = Math.max(...m); if (total === null || /total/i.test(l)) total = v; }
+    }
+  }
+  if (total === null) { const all = lines.flatMap(money); if (all.length) total = Math.max(...all); }
+  let date = null;
+  for (const l of lines) {
+    const m = l.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/);
+    if (m) {
+      let [, d, mo, y] = m; y = y.length === 2 ? '20' + y : y;
+      const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      if (!isNaN(Date.parse(iso)) && iso <= today && +mo <= 12) { date = iso; break; }
+    }
+  }
+  const shop = (lines.find((l) => /[a-z]{3,}/i.test(l) && !/receipt|welcome|thank|tel|vat no|www|http/i.test(l)) || '').replace(/[^\p{L}\p{N} &'’.-]/gu, '').trim().slice(0, 40);
+  return { shop: shop ? shop.replace(/\b([A-Z])([A-Z]+)\b/g, (w, a, b) => a + b.toLowerCase()) : '', total, date };
+}
