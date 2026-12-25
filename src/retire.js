@@ -105,6 +105,76 @@ export function taxFreeCash(L, today) {
 }
 
 // ---------- the income plan ----------
+// ---------- annuities ----------
+// Typical best rates for a healthy person, single life with a 5-year guarantee, per £100 of pot a year.
+// From Hargreaves Lansdown's best-buy tables in 2026; real quotes depend on health, postcode and the day.
+export const ANNUITY_RATES = {
+  level: { 55: 6.46, 60: 6.84, 65: 7.64, 70: 8.33, 75: 9.40 },
+  rpi: { 55: 4.09, 60: 4.46, 65: 5.37, 70: 6.22, 75: 7.31 },
+  esc3: { 55: 4.46, 60: 4.83, 65: 5.75, 70: 6.53, 75: 7.64 },
+};
+export const ANNUITY_TYPES = { level: 'Level (stays the same)', rpi: 'Rises with inflation (RPI)', esc3: 'Rises 3% a year' };
+export const ANNUITY_RATES_NOTE = 'typical best rates in 2026 for a healthy person (single life, 5-year guarantee)';
+export function annuityRate(age, type = 'level') {
+  const t = ANNUITY_RATES[type] || ANNUITY_RATES.level, ks = Object.keys(t).map(Number).sort((a, b) => a - b);
+  if (age <= ks[0]) return t[ks[0]];
+  if (age >= ks[ks.length - 1]) return t[ks[ks.length - 1]] + (age - ks[ks.length - 1]) * 0.25;
+  const lo = ks.filter((k) => k <= age).pop(), hi = ks.find((k) => k >= age);
+  return hi === lo ? t[lo] : +(t[lo] + ((t[hi] - t[lo]) * (age - lo)) / (hi - lo)).toFixed(2);
+}
+// How a pot is taken: drawdown (with optional phases), an annuity, or a mix of both
+export const DEFAULT_TAKE = { mode: 'drawdown', annuityPct: 50, annuityAge: null, annuityType: 'level', annuityRate: null, phases: [] };
+export const takeOf = (a, override) => ({ ...DEFAULT_TAKE, ...(a.pension?.take || {}), ...(override || {}) });
+export function takeLabel(t, untilAge) {
+  const ph = (t.phases || []).filter((x) => x.value > 0).map((x) => `${x.kind === 'amount' ? `£${Math.round(x.value / 100).toLocaleString('en-GB')} a year` : `${x.value}%`} from ${x.from} to ${x.to}`);
+  const dd = ph.length ? `drawdown ${ph.join(', then ')}, then the rest spread to ${untilAge}` : `drawdown, spread evenly to ${untilAge}`;
+  if (t.mode === 'annuity') return `Annuity${t.annuityAge ? ` at ${t.annuityAge}` : ''}, ${ANNUITY_TYPES[t.annuityType].split(' (')[0].toLowerCase()}`;
+  if (t.mode === 'mix') return `${t.annuityPct}% to an annuity${t.annuityAge ? ` at ${t.annuityAge}` : ''}, the rest ${dd}`;
+  return dd[0].toUpperCase() + dd.slice(1);
+}
+// Year by year for one pot, in today's money: drawdown, annuity income and lump sums by age
+function simulatePot(x, plan, dob, tfcBox) {
+  const t = x.take, r = x.r, infl = plan.inflation / 100;
+  const startAge = Math.floor(ageExact(dob, x.from));
+  const out = { draw: {}, ann: {}, lump: {}, potAt: {}, runsOut: null, left: 0, annual: 0, boughtAt: null, rate: null };
+  let pot = x.rest;
+  if (x.lump) out.lump[startAge] = x.lump;
+  let annual = 0, annBought = null;
+  const annAge = t.mode === 'drawdown' ? null : Math.max(startAge, +t.annuityAge || startAge);
+  for (let age = startAge; age < plan.untilAge; age++) {
+    const d0 = addYears(dob, age), d1 = addYears(dob, age + 1);
+    const f = x.from >= d1 ? 0 : x.from <= d0 ? 1 : (Date.parse(d1) - Date.parse(x.from)) / (Date.parse(d1) - Date.parse(d0));
+    if (!f) continue;
+    if (annAge != null && age === annAge && annBought == null && pot > 0) {
+      const P = t.mode === 'annuity' ? pot : Math.round(pot * Math.min(100, Math.max(0, +t.annuityPct || 0)) / 100);
+      let cash = 0;
+      if (plan.tfc === 'each' && x.tfcOn && tfcBox.left > 0) { cash = Math.min(Math.round(P / 4), tfcBox.left); tfcBox.left -= cash; out.lump[age] = (out.lump[age] || 0) + cash; }
+      const rate = +t.annuityRate || annuityRate(age, t.annuityType);
+      annual = Math.round(((P - cash) * rate) / 100); annBought = age; out.boughtAt = age; out.rate = rate; out.annual = annual;
+      pot -= P;
+    }
+    if (annBought != null) {
+      const n = age - annBought;
+      const factor = t.annuityType === 'rpi' ? 1 : t.annuityType === 'esc3' ? Math.pow(1.03 / (1 + infl), n) : Math.pow(1 / (1 + infl), n);
+      out.ann[age] = Math.round(annual * factor * (age === annBought ? f : 1));
+    }
+    if (t.mode !== 'annuity' && pot > 0) {
+      const ph = (t.phases || []).find((p) => age >= +p.from && age < +p.to && p.value > 0);
+      let want;
+      if (ph) want = ph.kind === 'amount' ? +ph.value : (pot * +ph.value) / 100;
+      else { const N = Math.max(1, plan.untilAge - age); want = r === 0 ? pot / N : (pot * r) / (1 - Math.pow(1 + r, -N)) / (1 + r); }
+      const draw = Math.round(Math.min(pot, want * f));
+      out.draw[age] = draw;
+      pot = (pot - draw) * Math.pow(1 + r, f);
+      if (pot < 100 && out.runsOut == null && age + 1 < plan.untilAge) { out.runsOut = age + 1; pot = 0; }
+    }
+    out.potAt[age + 1] = Math.round(pot);
+  }
+  out.left = Math.max(0, Math.round(pot));
+  return out;
+}
+const ageExact = (dob, iso) => (Date.parse(iso) - Date.parse(dob)) / YEAR;
+
 // Year-by-year income from the chosen retirement age until `untilAge`, in today's money.
 export function incomePlan(L, today, dob, override = {}) {
   const plan = withEnd({ ...planSettings(L), ...override });
@@ -130,8 +200,17 @@ export function incomePlan(L, today, dob, override = {}) {
       const years = Math.max(1, Math.round((Date.parse(end) - Date.parse(from)) / YEAR));
       const r = realRate(p.growth, plan.inflation, p.charge);
       const perYear = Math.round(r === 0 ? rest / years : (rest * r) / (1 - Math.pow(1 + r, -years)) / (1 + r)); // taken at the start of each year
-      return { a, from, p, atStart, lump, rest, years, r, perYear, total: perYear * years, tfcOn };
+      return { a, from, p, atStart, lump, rest, years, r, perYear, total: perYear * years, tfcOn, take: takeOf(a, plan.takeOverride?.[a.id]) };
     });
+  // each pot's own plan: drawdown (with any phases), an annuity, or both
+  const tfcBox = { left: tfcLeft0 };
+  for (const x of pots) {
+    x.sim = simulatePot(x, plan, dob, tfcBox);
+    const ages = Object.keys({ ...x.sim.draw, ...x.sim.ann }).map(Number).sort((m, n) => m - n);
+    const full = ages.find((g) => g > Math.floor(ageExact(dob, x.from))) ?? ages[0];
+    x.perYear = full != null ? (x.sim.draw[full] || 0) + (x.sim.ann[full] || 0) : 0;
+    x.label = takeLabel(x.take, plan.untilAge);
+  }
   const potAtRetire = pots.reduce((s, x) => s + x.atStart, 0);
   const lump = pots.reduce((s, x) => s + x.lump, 0);
   const draw = pots.reduce((s, x) => s + x.perYear, 0);
@@ -150,7 +229,7 @@ export function incomePlan(L, today, dob, override = {}) {
     return { a, amount: last?.pension || 0, from: a.pension?.accessDate || spaDate(dob), inc: increaseRate(a, plan.inflation) };
   });
   const rows = [];
-  let tfcLeft = tfcInfo.left - lump;
+  let tfcLeft = tfcBox.left;
   const firstAge = Math.min(plan.retireAge, ...pots.map((x) => ageOn(dob, x.from) ?? plan.retireAge));
   for (let i = 0; firstAge + i < plan.untilAge; i++) {
     const age = firstAge + i;
@@ -162,19 +241,51 @@ export function incomePlan(L, today, dob, override = {}) {
     const state = states.reduce((s, x) => s + Math.round(x.amount * share(x.from) * real(x)), 0);
     const db = finals.reduce((s, x) => s + Math.round(x.amount * share(x.from) * real(x)), 0);
     const dbLump = finals.reduce((s, x) => s + (x.from && x.from >= d0 && x.from < d1 ? x.lump : 0), 0);
-    let fromPots = pots.reduce((s, x) => s + Math.round(x.perYear * share(x.from)), 0), taxFree = 0;
+    const annuity = pots.reduce((s, x) => s + (x.sim.ann[age] || 0), 0);
+    let fromPots = pots.reduce((s, x) => s + (x.sim.draw[age] || 0) + (x.sim.ann[age] || 0), 0), taxFree = 0;
     if (plan.tfc === 'each' && tfcLeft > 0) {
-      const eligible = pots.filter((x) => x.tfcOn).reduce((s, x) => s + Math.round(x.perYear * share(x.from)), 0);
+      const eligible = pots.filter((x) => x.tfcOn).reduce((s, x) => s + (x.sim.draw[age] || 0), 0);
       taxFree = Math.min(Math.round(eligible / 4), tfcLeft); tfcLeft -= taxFree;
     }
     const taxable = state + db + fromPots - taxFree;
     const tax = Math.round(estimateTax(taxYearOf(today), { other: taxable }).other.tax || 0);
-    const potLump = pots.reduce((s, x) => s + (x.from >= d0 && x.from < d1 ? x.lump : 0), 0) + (i === 0 ? pots.filter((x) => x.from < d0).reduce((s, x) => s + x.lump, 0) : 0);
+    const potLump = pots.reduce((s, x) => s + (x.sim.lump[age] || 0), 0);
+    const potsLeft = pots.reduce((s, x) => s + (x.sim.potAt[age + 1] ?? 0), 0);
     const nominal = Math.pow(1 + plan.inflation / 100, Math.max(0, (Date.parse(d0) - Date.parse(today)) / YEAR));
-    rows.push({ nominal, age, from: d0, state, db, pots: fromPots - taxFree, taxFree, lump: potLump + dbLump, gross: state + db + fromPots, tax, net: state + db + fromPots - tax });
+    rows.push({ nominal, age, from: d0, state, db, pots: fromPots - taxFree, annuity, taxFree, lump: potLump + dbLump, gross: state + db + fromPots, tax, net: state + db + fromPots - tax, potsLeft });
   }
   const first = rows[0], full = rows.find((x) => x.state > 0 && rows.indexOf(x) > 0 && x.state === Math.max(...rows.map((y) => y.state)));
-  return { plan, retire, start, pots, potAtRetire, lump, drawPerYear: Math.round(draw), finals, states, rows, first, full, realRate: r };
+  const leftAtEnd = pots.reduce((s, x) => s + x.sim.left, 0);
+  const runsOut = pots.filter((x) => x.sim.runsOut).map((x) => ({ a: x.a, age: x.sim.runsOut }));
+  return { plan, retire, start, pots, potAtRetire, lump, drawPerYear: Math.round(draw), finals, states, rows, first, full, realRate: r, leftAtEnd, runsOut };
+}
+
+// Ways of taking one pot, side by side: your plan, all drawdown, all annuity, half and half, and a bridge to the State Pension
+export function compareTake(L, today, dob, id, draft = null) {
+  const a = accountById(L, id); if (!a) return null;
+  const base = incomePlan(L, today, dob);
+  if (base.needDob) return null;
+  const x = base.pots.find((p) => p.a.id === id); if (!x) return null;
+  const startAge = Math.floor(ageExact(dob, x.from));
+  const spaAge = base.states.length ? Math.floor(ageExact(dob, base.states[0].from)) : 67;
+  const variants = [
+    [draft ? 'Your changes' : 'Your plan', draft],
+    ['All drawdown, level', { mode: 'drawdown', phases: [] }],
+    ['All annuity, level', { mode: 'annuity', annuityType: 'level', annuityAge: startAge, annuityRate: null }],
+    ['All annuity, rising with inflation', { mode: 'annuity', annuityType: 'rpi', annuityAge: startAge, annuityRate: null }],
+    ['Half annuity, half drawdown', { mode: 'mix', annuityPct: 50, annuityType: 'level', annuityAge: startAge, annuityRate: null, phases: [] }],
+  ];
+  if (spaAge > startAge) variants.push([`6% a year until ${spaAge}, then level`, { mode: 'drawdown', phases: [{ from: startAge, to: spaAge, kind: 'pct', value: 6 }] }]);
+  const at = (P, age) => P.rows.find((r) => r.age === age);
+  const potOnly = (P, age) => { const y = P.pots.find((p) => p.a.id === id); return y ? (y.sim.draw[age] || 0) + (y.sim.ann[age] || 0) : 0; };
+  const ages = [...new Set([startAge + 1, spaAge, 75, 85].filter((g) => g < base.plan.untilAge))].sort((m, n) => m - n);
+  return { a, startAge, spaAge, ages, untilAge: base.plan.untilAge, rows: variants.map(([name, take]) => {
+    const P = take ? incomePlan(L, today, dob, { takeOverride: { [id]: take } }) : base;
+    if (P.needDob) return null;
+    const y = P.pots.find((p) => p.a.id === id);
+    const total = Object.values(y.sim.draw).reduce((s, v) => s + v, 0) + Object.values(y.sim.ann).reduce((s, v) => s + v, 0) + Object.values(y.sim.lump).reduce((s, v) => s + v, 0);
+    return { name, take: take || y.take, label: y.label, income: ages.map((g) => potOnly(P, g)), totalIncome: ages.map((g) => at(P, g)?.gross || 0), total, left: y.sim.left, runsOut: y.sim.runsOut, rate: y.sim.rate };
+  }) };
 }
 
 // ---------- payments in, by tax year ----------

@@ -40,3 +40,29 @@ console.log('INCREASES OK');
   if (P2.plan.untilAge !== 85) throw new Error('years with what-if retire age: ' + P2.plan.untilAge);
   console.log('LASTS YEARS OK');
 }
+{
+  const { demoLedger } = await import('../src/demo.js');
+  const R2 = await import('../src/retire.js');
+  const L = demoLedger(), today = '2026-12-25', dob = L.settings.dob;
+  // a typical rate between published ages
+  if (R2.annuityRate(62, 'level') !== 7.16) throw new Error('annuity rate interpolation ' + R2.annuityRate(62, 'level'));
+  // 6% drawdown from 62 to 67 takes 6% of what's in the pot in the first full year
+  const sipp = L.accounts.find((a) => a.id === 'sipp');
+  sipp.pension.take = { mode: 'drawdown', phases: [{ from: 62, to: 67, kind: 'pct', value: 6 }] };
+  let P = R2.incomePlan(L, today, dob); let x = P.pots.find((p) => p.a.id === 'sipp');
+  const potAt63 = x.sim.potAt[63];
+  if (Math.abs(x.sim.draw[63] - potAt63 * 0.06) > 2) throw new Error(`6% phase: ${x.sim.draw[63]} vs ${potAt63 * 0.06}`);
+  // an annuity bought with the whole pot pays rate × pot, level in pounds so falling in today's money
+  sipp.pension.take = { mode: 'annuity', annuityAge: 62, annuityType: 'level', annuityRate: 7 };
+  P = R2.incomePlan(L, today, dob); x = P.pots.find((p) => p.a.id === 'sipp');
+  if (Math.abs(x.sim.annual - Math.round(x.rest * 0.07)) > 1) throw new Error('annuity amount');
+  if (!(x.sim.ann[70] < x.sim.ann[63])) throw new Error('level annuity should fall in today\'s money');
+  if (x.sim.left !== 0) throw new Error('annuity leaves nothing in the pot');
+  // a heavy drawdown runs the pot out, and says when
+  sipp.pension.take = { mode: 'drawdown', phases: [{ from: 62, to: 95, kind: 'pct', value: 30 }] };
+  P = R2.incomePlan(L, today, dob);
+  sipp.pension.take = { mode: 'drawdown', phases: [{ from: 62, to: 95, kind: 'amount', value: 6000000 }] };
+  P = R2.incomePlan(L, today, dob); x = P.pots.find((p) => p.a.id === 'sipp');
+  if (!x.sim.runsOut) throw new Error('should run out');
+  console.log('ANNUITY AND DRAWDOWN OK');
+}

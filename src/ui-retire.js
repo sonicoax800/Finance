@@ -4,7 +4,7 @@ import { stackedBars } from './charts.js';
 import { statements, kindOf, dbGrowth, ageOn, spaDate } from './pension.js';
 import {
   incomePlan, planSettings, taxFreeCash, estate, allowanceSummary, contributionsByYear, projectPot, chargeCost, drawdown, dbAt,
-  stateFull, LSA, NRB, RNRB, INCREASE_MODES, increaseLabel, potGrowthRate,
+  stateFull, LSA, NRB, RNRB, INCREASE_MODES, increaseLabel, potGrowthRate, takeOf, annuityRate, ANNUITY_TYPES, ANNUITY_RATES_NOTE, compareTake,
 } from './retire.js';
 import { taxYearOf } from './ledger.js';
 
@@ -47,10 +47,11 @@ export function installRetire(api) {
     P0.rows.forEach((r, i) => { if (Math.abs(r.gross - P0.rows[idx[idx.length - 1]].gross) > 50000) idx.push(i); });
     const steps = idx.map((i) => P.rows[i]);
     const sources = [
-      ...P.pots.map((x) => ({ from: x.from, html: `<details class="src" data-src="${x.a.id}" ${openSrc().has(x.a.id) ? 'open' : ''}><summary><span class="src-name"><b>${esc(x.a.name)}</b><small>from ${fmtDate(x.from)} (age ${ageOn(dob, x.from)})</small></span><span class="src-amt">${whole(x.perYear)}<small>a year to ${p.untilAge}</small></span></summary>
+      ...P.pots.map((x) => ({ from: x.from, html: `<details class="src" data-src="${x.a.id}" ${openSrc().has(x.a.id) ? 'open' : ''}><summary><span class="src-name"><b>${esc(x.a.name)}</b><small>from ${fmtDate(x.from)} (age ${ageOn(dob, x.from)})</small></span><span class="src-amt">${whole(x.perYear)}<small>${x.take.mode === 'annuity' ? 'a year for life' : x.take.phases?.length || x.take.mode === 'mix' ? 'a year at first' : `a year to ${p.untilAge}`}</small></span></summary>
         <div class="src-body">
           <p>Worth ${whole(x.p.now)} now${x.p.monthly ? `, ${whole(x.p.monthly)} a month going in` : ', nothing more going in'}. Growing ${x.p.growth}% a year${x.p.charge ? `, less ${x.p.charge}% charges` : ''}, which is ${(x.r * 100).toFixed(1)}% after inflation: about <b>${whole(x.atStart)}</b> by then in today's money.</p>
-          <p>${x.lump ? `${whole(x.lump)} tax-free at the start; the other ${whole(x.rest)}` : `The ${whole(x.atStart)}`} pays ${whole(x.perYear)} a year for ${x.years} years, using up the pot (${whole(x.total)} in all, as the rest keeps growing).</p>
+          <p>${x.lump ? `${whole(x.lump)} tax-free at the start. ` : ''}<b>How you'll take it:</b> ${esc(x.label)}.${x.sim.boughtAt != null ? ` The annuity pays about ${whole(x.sim.annual)} a year from ${x.sim.boughtAt} for life, at ${x.sim.rate}% of what it costs.` : ''}${x.sim.runsOut ? ` <b class="neg">The pot runs out at ${x.sim.runsOut}.</b>` : x.sim.left > 100000 ? ` About ${whole(x.sim.left)} is left at ${p.untilAge}.` : ''}</p>
+          <div class="btn-row"><button data-act="takeEdit" data-id="${x.a.id}">Change how</button><button class="link" data-act="takeCompare" data-id="${x.a.id}">Compare options</button></div>
           <div class="src-ctl"><label><span>Take from</span><input type="date" data-on="change" data-act="potTake" data-id="${x.a.id}" value="${x.from}"></label>
           <label><span>Growth %</span><input class="narrow" inputmode="decimal" data-on="change" data-act="potGrowth" data-id="${x.a.id}" value="${esc(x.a.pension?.growth ?? '')}" placeholder="${p.growth}"></label>
           <label class="check"><input type="checkbox" data-on="change" data-act="potTfc" data-id="${x.a.id}" ${x.tfcOn ? 'checked' : ''}> Take tax-free cash</label></div></div></details>` })),
@@ -62,6 +63,7 @@ export function installRetire(api) {
     return `<section class="card"><div class="report-head"><h2>Retirement income</h2></div>
       ${assumptions}
       ${moneySeg}
+      ${P0.runsOut.length ? `<p class="notice-inline">${P0.runsOut.map((x) => `${esc(x.a.name)} runs out at ${x.age}`).join('; ')}. Income from it stops then; change how you take it under Where it comes from.</p>` : ''}
       <ul class="income-steps">${steps.slice(0, 3).map((r) => `<li><span>From age ${r.age}</span><b>${whole(r.gross)}</b><small>a year, ${whole(r.net)} after tax</small></li>`).join('')}</ul>
       ${api.chart((h) => stackedBars(h, rows, series, { line: { name: 'After tax', color: 'var(--ink)', values: P.rows.map((r) => r.net) }, height: 190 }))}
       <ul class="pot-key inline">${used.map((x) => `<li><i style="background:${x.color}"></i><span>${x.name}</span></li>`).join('')}<li><i class="dash"></i><span>After tax</span></li></ul>
@@ -102,6 +104,71 @@ export function installRetire(api) {
       api.closeModal();
     });
   };
+  // ---------------- how a pot is taken: drawdown, annuity or both, with drawdown phases
+  actions.takeEdit = (el) => {
+    const l = L(), a = accountById(l, el.dataset.id), dob = dobOf(), plan = planSettings(l);
+    const t = takeOf(a);
+    const P = incomePlan(l, todayISO(), dob); const x = P.pots?.find((q) => q.a.id === a.id);
+    const startAge = x ? ageOn(dob, x.from) : plan.retireAge;
+    const phaseRow = (ph, i) => `<div class="ph-row" data-i="${i}"><label><span>From age</span><input inputmode="numeric" name="pf" value="${ph.from ?? ''}"></label><label><span>To age</span><input inputmode="numeric" name="pt" value="${ph.to ?? ''}"></label>
+      <label><span>Take</span><select name="pk"><option value="pct" ${ph.kind !== 'amount' ? 'selected' : ''}>% of the pot a year</option><option value="amount" ${ph.kind === 'amount' ? 'selected' : ''}>£ a year</option></select></label>
+      <label><span>${ph.kind === 'amount' ? '£' : '%'}</span><input inputmode="decimal" name="pv" value="${ph.kind === 'amount' ? (ph.value / 100 || '') : (ph.value ?? '')}"></label><button type="button" class="link neg" data-delph aria-label="Remove this phase">Remove</button></div>`;
+    const w = api.modal(`How to take ${a.name}`, `<form class="form take-form">
+      <fieldset class="basis"><legend>Take it as</legend><div class="seg"><label><input type="radio" name="mode" value="drawdown" ${t.mode === 'drawdown' ? 'checked' : ''}><span>Drawdown</span></label><label><input type="radio" name="mode" value="annuity" ${t.mode === 'annuity' ? 'checked' : ''}><span>Annuity</span></label><label><input type="radio" name="mode" value="mix" ${t.mode === 'mix' ? 'checked' : ''}><span>Both</span></label></div></fieldset>
+      <p class="hint tk-what"></p>
+      <div class="tk-ann"><h3 class="sub">Annuity</h3>
+        <div class="two"><label class="tk-pct"><span>Share of the pot</span><span class="wf-in"><input inputmode="numeric" name="annuityPct" value="${t.annuityPct}">%</span></label><label><span>Buy at age</span><input inputmode="numeric" name="annuityAge" value="${t.annuityAge ?? startAge}"></label></div>
+        <label><span>Type</span><select name="annuityType">${Object.entries(ANNUITY_TYPES).map(([k, v]) => `<option value="${k}" ${t.annuityType === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label><span>Annuity rate a year, per £100</span><span class="wf-in"><input inputmode="decimal" name="annuityRate" value="${t.annuityRate ?? ''}" placeholder="">%</span></label>
+        <p class="hint tk-rate"></p></div>
+      <div class="tk-dd"><h3 class="sub">Drawdown phases</h3>
+        <p class="hint">Take a set amount or percentage for a few years, for example 6% a year from 60 to 67 to bridge the gap before the State Pension. Outside the phases, what's left is spread evenly until ${plan.untilAge}.</p>
+        <div class="phases">${(t.phases || []).map(phaseRow).join('')}</div>
+        <button type="button" class="link" data-addph>＋ Add a phase</button></div>
+      <div class="buttons"><button type="button" data-cmp>Compare options</button><button class="primary">Save</button></div></form>`);
+    const form = $('form', w);
+    const sync = () => {
+      const m = form.mode.value;
+      $('.tk-ann', form).style.display = m === 'drawdown' ? 'none' : '';
+      $('.tk-dd', form).style.display = m === 'annuity' ? 'none' : '';
+      $('.tk-pct', form).style.display = m === 'mix' ? '' : 'none';
+      const age = parseInt(form.annuityAge.value, 10) || startAge;
+      const typical = annuityRate(age, form.annuityType.value);
+      form.annuityRate.placeholder = typical;
+      $('.tk-rate', form).textContent = `Leave blank to use ${typical}% at ${age}, ${ANNUITY_RATES_NOTE}. Get real quotes before buying: rates change, and are higher with some health conditions.`;
+      $('.tk-what', form).textContent = m === 'drawdown' ? 'The pot stays invested and you take money out as you choose. It can run out, and what is left can pass on when you die.'
+        : m === 'annuity' ? 'The pot buys an income guaranteed for life. Once bought it can\'t be changed, and it usually stops when you die.'
+        : 'Part of the pot buys a guaranteed income for life; the rest stays invested for drawdown.';
+      $$('.ph-row', form).forEach((r) => { r.querySelector('label:nth-child(4) span').textContent = r.querySelector('[name=pk]').value === 'amount' ? '£' : '%'; });
+    };
+    form.addEventListener('change', sync); form.addEventListener('input', sync); sync();
+    $('[data-addph]', form).addEventListener('click', () => { const n = $$('.ph-row', form).length; $('.phases', form).insertAdjacentHTML('beforeend', phaseRow({ from: startAge, to: 67, kind: 'pct', value: 6 }, n)); sync(); });
+    form.addEventListener('click', (e) => { if (e.target.closest('[data-delph]')) { e.target.closest('.ph-row').remove(); } });
+    const read = () => ({
+      mode: form.mode.value,
+      annuityPct: Math.min(100, Math.max(0, parseFloat(form.annuityPct.value) || 0)),
+      annuityAge: parseInt(form.annuityAge.value, 10) || null,
+      annuityType: form.annuityType.value,
+      annuityRate: parseFloat(form.annuityRate.value) || null,
+      phases: $$('.ph-row', form).map((r) => { const kind = r.querySelector('[name=pk]').value, v = parseFloat(r.querySelector('[name=pv]').value) || 0; return { from: parseInt(r.querySelector('[name=pf]').value, 10), to: parseInt(r.querySelector('[name=pt]').value, 10), kind, value: kind === 'amount' ? Math.round(v * 100) : v }; })
+        .filter((ph) => ph.from && ph.to > ph.from && ph.value > 0).sort((x1, x2) => x1.from - x2.from),
+    });
+    $('[data-cmp]', form).addEventListener('click', () => { const tk = read(); api.closeModal(); showCompare(a.id, tk); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); setPen(a.id, { take: read() }); api.closeModal(); api.toast('Saved'); });
+  };
+  actions.takeCompare = (el) => showCompare(el.dataset.id);
+  function showCompare(id, draft) {
+    const l = L(), dob = dobOf();
+    const C = compareTake(l, todayISO(), dob, id, draft);
+    if (!C) { api.toast('Add your date of birth first'); return; }
+    const best = (k) => Math.max(...C.rows.map((r) => r[k]));
+    const w = api.modal(`Ways to take ${C.a.name}`, `<div class="form cmp">
+      <p class="small">Income from this pot alone, a year in today's money, before tax. "In all" adds everything it pays to age ${C.untilAge}, including tax-free cash; an annuity keeps paying after that.</p>
+      <ul class="cmp-list">${C.rows.map((r, i) => `<li class="${i === 0 ? 'mine' : ''}"><div class="cmp-h"><span><b>${esc(r.name)}</b><small>${esc(r.label)}${r.runsOut ? ` · <span class="neg">runs out at ${r.runsOut}</span>` : ''}</small></span>${i ? `<button class="link" data-use="${i}">Use this</button>` : ''}</div>
+        <div class="cmp-figs">${C.ages.map((g, k) => `<span><small>At ${g}</small><b>${whole(r.income[k])}</b></span>`).join('')}<span><small>In all to ${C.untilAge}</small><b class="${r.total === best('total') ? 'pos' : ''}">${whole(r.total)}</b></span><span><small>Left at ${C.untilAge}</small><b>${r.left ? whole(r.left) : '—'}</b></span></div></li>`).join('')}</ul>
+      <p class="foot">Annuity rates are ${ANNUITY_RATES_NOTE}. Drawdown assumes your growth and inflation figures every year; real returns go up and down, and a pot can run out sooner. An annuity gives certainty for life but nothing to pass on unless you choose a guarantee or joint life. A guide to compare, not advice: Pension Wise (free, from MoneyHelper) can talk it through.</p></div>`);
+    $$('[data-use]', w).forEach((b) => b.addEventListener('click', () => { const r = C.rows[+b.dataset.use]; setPen(id, { take: r.take }); api.closeModal(); api.toast(`Using: ${r.name}`); }));
+  }
   const setPen = (id, patch) => { const a = accountById(L(), id); if (a) api.store.apply({ type: 'upsertAccount', account: { ...a, pension: { ...a.pension, ...patch } } }); };
   actions.planMoney = (el) => api.store.apply({ type: 'setSettings', settings: { penPlan: { ...planSettings(L()), money: el.dataset.v } } });
   actions.potGrowth = (el) => setPen(el.dataset.id, { growth: el.value.trim() === '' ? '' : String(parseFloat(el.value) || 0) });
@@ -216,8 +283,12 @@ export function installRetire(api) {
     const dd = drawdown(l, a.id, today, dob, plan);
     const drawing = a.pension?.status === 'paying' || dd.lastYear > 0;
     const fold = api.fold;
+    const IP = dob ? incomePlan(l, today, dob) : null;
+    const me = IP?.pots?.find((q) => q.a.id === a.id);
+    const howCard = me ? fold("How you'll take it", esc(me.label), `<p>${esc(me.label)}.${me.sim.boughtAt != null ? ` The annuity pays about ${whole(me.sim.annual, cur)} a year from ${me.sim.boughtAt} for life.` : ''}${me.sim.runsOut ? ` <b class="neg">The pot runs out at ${me.sim.runsOut}.</b>` : ''} In the first full year that's about <b>${whole(me.perYear, cur)}</b> in today's money.</p>
+      <div class="btn-row"><button data-act="takeEdit" data-id="${a.id}">Change how</button><button class="link" data-act="takeCompare" data-id="${a.id}">Compare options</button></div>`, { open: true }) : '';
     const thisYearIn = rows.find((r) => r.year === taxYearOf(today))?.total || 0;
-    return `${pr ? fold('Looking ahead', `${whole(pr.real, cur)} at ${fmtDate(target)}, in today's money`, `
+    return `${howCard}${pr ? fold('Looking ahead', `${whole(pr.real, cur)} at ${fmtDate(target)}, in today's money`, `
         <div class="stat-row"><div><span>At ${fmtDate(target)}</span><b>${whole(pr.real, cur)}</b><small class="small">in today's money · ${whole(pr.nominal, cur)} with inflation</small></div>
         <div><span>Paying in</span><b>${pr.monthly ? whole(pr.monthly, cur) : '£0'}<small> a month</small></b><small class="small">${a.pension?.contrib != null && a.pension.contrib !== '' ? 'as set in Edit' : 'average of the last year'}</small></div></div>
         <p class="foot">Assumes ${pr.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Retirement income on the Pensions tab.</p>`) : ''}
