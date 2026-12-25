@@ -131,7 +131,8 @@ export function netWorthSeries(L, today) {
     const cur = currencyOf(L, a.id);
     const own = accountTxns(L, a.id);
     const vals = L.valuations.filter((v) => v.account === a.id && v.value != null);
-    const first = [own[0]?.date, ...vals.map((v) => v.date)].filter(Boolean).sort()[0];
+    // an account with only an opening balance (no transactions yet) still counts, from when it was opened
+    const first = [own[0]?.date, ...vals.map((v) => v.date), a.opening ? (a.openedOn || all[0]) : null].filter(Boolean).sort()[0];
     if (!first) continue;
     const simple = !vals.length && !own.some((t) => t.inv);
     let i = 0, bal = a.opening || 0;

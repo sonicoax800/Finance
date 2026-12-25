@@ -6,6 +6,7 @@ export const CHANGES = [
     'Calendar: a month view of scheduled payments on the Scheduled tab, with the busiest days shaded.',
     'Year in review: the year in money in, spending and savings against the year before, month by month, with where it went and the biggest payments. A note appears each January.',
     'Starts a little faster: Help and the sample data now load only when needed.',
+    'Fixed: net worth in Reports, the monthly and yearly reviews and the What if screen left out accounts that only had an opening balance (such as a mortgage or a fixed-rate ISA with no transactions yet), so it could differ from the figure on Accounts.',
   ] },
   { v: '1.35', date: '2026-12-24', items: [
     'Statement Inbox: save statements into OneDrive › Apps › Finance › Inbox from any device and import them in a couple of taps. The account is recognised and remembered, and imported files are filed away.',
