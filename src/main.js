@@ -1,7 +1,6 @@
 import { createAuth } from './auth.js';
 import { GraphStorage, MemoryStorage, Store } from './storage.js';
 import { startUI } from './ui.js';
-import { demoLedger } from './demo.js';
 import { BRAND, seal } from './brand.js';
 import { lockGate } from './ui-safety.js';
 import { createLocalCache, clearOwnerCache, cachedOwners } from './localcache.js';
@@ -86,7 +85,7 @@ async function main() {
   document.title = BRAND.name;
   if (params.has('demo')) {
     const big = params.get('demo') === 'big' ? (await import('./demo-big.js')).bigLedger() : null;
-    const store = new Store(new MemoryStorage(big || demoLedger()));
+    const store = new Store(new MemoryStorage(big || (await import('./demo.js')).demoLedger()));
     window.__mfsStore = store;
     await store.load();
     done();

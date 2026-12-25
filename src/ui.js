@@ -9,7 +9,9 @@ import {
 import { readWorkbook, guessMapping, headerLabels, buildAccountImport, buildExport, detectDetails } from './excel.js';
 import { parseQIF, buildQifImport, exportQIF, toWindows1252 } from './qif.js';
 import { BRAND, seal } from './brand.js';
-import { HELP, HELP_FOR } from './help.js';
+// Help text is loaded the first time Help is opened
+let HELP = null;
+const HELP_FOR = { pensions: 'pensions', '': 'accounts', acct: 'registers', bills: 'scheduled', search: 'search', reports: 'reports', more: 'about' };
 import { lineChart, pairedBars, sparkline, compact, monthLabel, bars, symbol } from './charts.js';
 import { netWorthSeries, valueOf, isValued, hasHoldings } from './invest.js';
 import { installInvest } from './ui-invest.js';
@@ -2063,6 +2065,7 @@ actions.exportQif = () => {
 
 // ---------------------------------------------------------------- help
 function helpView(section) {
+  if (!HELP) { import('./help.js').then((m) => { HELP = m.HELP; render(); }).catch(() => toast("Couldn't load Help. Check your connection.")); return '<header><a href="#/more" class="back">‹ More</a></header><h1 class="pad">Help</h1><p class="pad small">Loading…</p>'; }
   if (section) setTimeout(() => { document.getElementById('h-' + section)?.scrollIntoView({ block: 'start' }); window.scrollBy(0, -10); }, 0);
   return `<header><a href="#/more" class="back">‹ More</a></header>
     <h1 class="pad">Help</h1>

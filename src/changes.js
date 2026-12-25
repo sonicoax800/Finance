@@ -2,6 +2,11 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.37', date: '2026-12-25', items: [
+    'Calendar: a month view of scheduled payments on the Scheduled tab, with the busiest days shaded.',
+    'Year in review: the year in money in, spending and savings against the year before, month by month, with where it went and the biggest payments. A note appears each January.',
+    'Starts a little faster: Help and the sample data now load only when needed.',
+  ] },
   { v: '1.35', date: '2026-12-24', items: [
     'Statement Inbox: save statements into OneDrive › Apps › Finance › Inbox from any device and import them in a couple of taps. The account is recognised and remembered, and imported files are filed away.',
     'PDF bank statements can now be imported, read on your device.',

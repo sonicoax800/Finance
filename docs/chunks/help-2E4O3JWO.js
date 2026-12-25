@@ -1,0 +1,429 @@
+import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
+<p>Mark's Finance System keeps all your accounts in one place: current accounts, savings, ISAs, credit cards, loans, pensions and investments. It works like Quicken: each account has a register with a running balance, a transfer between two accounts is entered once and appears in both, regular payments can be entered for you, and Reports show where your money goes and how much interest and dividend income falls into each tax year.</p>
+<p>It runs in Safari on iPhone and iPad and in Edge or Chrome on Windows, and every device sees the same data. There are five sections, along the bottom of the screen:</p>
+<ul>
+<li><b>Accounts:</b> your net worth, every account grouped by type, and anything that needs attention, such as payments due or an account about to mature.</li>
+<li><b>Scheduled:</b> what's coming up in the next 30 to 90 days with projected balances, and all your standing orders, direct debits and regular transfers.</li>
+<li><b>Search:</b> find any transaction by words, date, category, amount or account.</li>
+<li><b>Reports:</b> Overview (net worth, money in and out, spending by category), Custom (your own tables, saved, printed or sent to Excel), Investments (holdings, capital gains, pension allowance), Budgets, Planning (cash forecast, savings goals, retirement) and Tax (allowances, estimated tax and a summary for your tax return).</li>
+<li><b>More:</b> settings, categories, rules, investments and prices, importing and exporting, backups, help and starting again.</li>
+</ul>
+<p>The <b>?</b> button at the top of the main screens opens the part of this help that goes with that screen.</p>`},{id:"privacy",title:"Where your data is kept",html:`
+<ul>
+<li>Everything is kept in one file, <i>ledger.json</i>, in your own OneDrive, in <b>Apps \u203A Finance</b>. Exports to Excel and Quicken are saved in the same folder.</li>
+<li>The app signs in with your Microsoft account and has permission for that one folder only. It can't see any other files in your OneDrive.</li>
+<li>Nothing is stored on GitHub, which only hosts the app's code.</li>
+<li><b>The copy on your device:</b> so the app opens and works without a signal, each device keeps a copy of your ledger, <b>encrypted</b>. The key that unlocks it is made on that device, can't be read out or copied, and the browser only lets this app use it. Another app, website or person with the file can't read it. Signing out deletes the copy and the key. You can turn the copy off in <b>More \u203A This device</b>; the app then needs a connection to open.</li>
+<li>Receipts and statements you attach to transactions are saved in OneDrive, in <b>Apps \u203A Finance \u203A Attachments</b>, and nowhere else.</li>
+<li>Screenshots and scans of statements are read on your device too; the images are never uploaded or kept.</li>
+<li>Files you import from Excel or Quicken are read on your device. Only the transactions you choose to import are saved, into the same OneDrive file.</li>
+<li>If you use \u201CFill in today's rates\u201D in Settings, the app asks a public exchange-rate service for the currencies you use. Only the currency codes are sent, never your figures.</li>
+<li><b>Backups:</b> OneDrive keeps earlier versions of <i>ledger.json</i>. On OneDrive.com, open Apps \u203A Finance, select the file and choose <b>Version history</b> to restore an earlier copy.</li>
+</ul>`},{id:"start",title:"Getting started",html:`
+<ul>
+<li><b>Sign in</b> with the Microsoft account that holds your OneDrive. The first time, Microsoft asks you to allow access to the app's own folder.</li>
+<li><b>Install it.</b> On iPhone or iPad, open the app in Safari, tap Share, then <b>Add to Home Screen</b>. On Windows, choose <b>Install app</b> from the browser's menu. The installed app signs in separately from the browser, once.</li>
+<li><b>Bring in your data.</b> Use <b>More \u203A Import from Excel</b> for a workbook with one tab per account, and <b>More \u203A Import Quicken history (QIF)</b> for older history from Quicken. See the import sections below.</li>
+<li><b>Try it first.</b> Add <i>?demo</i> to the end of the web address, or tap \u201CLook around with sample data\u201D on the sign-in screen. Demo mode uses made-up figures and saves nothing.</li>
+<li><b>Getting around:</b> the bar at the bottom takes you to each main section. Whenever you open something from another screen, a <b>\u2039</b> button at the top left takes you back to where you were, with your search or place in the list kept. On Windows, Alt+Left works too.</li>
+</ul>`},{id:"accounts",title:"Accounts",html:`
+<ul>
+<li>The green panel shows your <b>net worth today</b>: the total of every open account that counts towards net worth, in pounds. The small line shows the last two years, and the figure under it is the change over 12 months.</li>
+<li>Accounts are grouped by type (current account, savings, ISA and so on), with a total for each group. Accounts in another currency show their own currency, and the totals convert them at the rates in Settings.</li>
+<li>Gold notices at the top point out scheduled payments waiting to be entered, accounts maturing within 60 days, and any currency that needs an exchange rate.</li>
+<li>Tap <b>\uFF0B</b> at the top to add an account, or the green <b>\uFF0B</b> button to add a transaction.</li>
+<li>Closed accounts are hidden under \u201CClosed accounts\u201D at the bottom, with their history kept.</li>
+<li><b>Deleting an account:</b> open it, tap <b>Edit</b>, then <b>Delete</b>. If it has transactions, the app lists what will go (its transactions, scheduled payments and any transfers with other accounts, which changes those accounts' balances) and asks you to type DELETE. Undo works straight afterwards, and OneDrive's version history keeps the earlier file.</li>
+</ul>`},{id:"details",title:"Account details",html:`
+<ul>
+<li>Open an account and tap <b>Edit</b> to record its provider, account number, sort code, interest rate, maturity date, reference or roll number, and notes.</li>
+<li>The account number is shown as its last four digits. Tap it to show the full number, and tap again to hide it.</li>
+<li>A maturity date within 60 days is highlighted on the account and on the Accounts screen.</li>
+<li><b>Opening balance</b> is the balance before the first transaction. Use a minus sign for money owed, such as a credit card or loan.</li>
+<li><b>Property</b> and <b>Vehicle</b> account types hold things you own, valued from time to time (see Valuations).</li>
+<li><b>Tax-free</b> leaves the account's interest and dividends out of the tax report. ISAs and pensions are tax-free automatically. You can also change this, and the currency, in <b>Settings</b>.</li>
+<li><b>Delete</b> only works on an account with no transactions. Otherwise tick <b>Account closed</b> to hide it.</li>
+</ul>`},{id:"transactions",title:"Entering transactions and transfers",html:`
+<ul>
+<li>Tap the green <b>\uFF0B</b> and choose <b>Payment</b>, <b>Deposit</b> or <b>Transfer</b>. Enter the amount without a sign: the app works out the direction.</li>
+<li><b>Transfers</b> are entered once. Choose the account the money leaves (From) and the account it goes to (To). It appears in both registers, with \u201C\u2192\u201D on the paying side and \u201C\u2190\u201D on the receiving side. Editing or deleting it from either account changes both.</li>
+<li>If the two accounts use different currencies, a <b>Currency conversion</b> box appears. Choose <b>Exchange rate</b> and type the rate, for example 1.15 for \xA31,000 into euros, or choose <b>Amount received</b> and type the figure that arrived, for example \u20AC1,150. The app works out the other one and shows the sum underneath. If you've set exchange rates in Settings, the rate starts filled in from those. Each side of the transfer is recorded in its own currency, and the rate appears next to the transfer in the register.</li>
+<li><b>Payees are remembered.</b> When you type a payee you've used before, the app fills in the last amount, category and type. You can change any of them.</li>
+<li><b>Categories:</b> pick one from the list or choose \u201C\uFF0B New category\u2026\u201D. Use a colon to group them, for example \u201CBills: Energy\u201D and \u201CBills: Water\u201D. Reports then total them under \u201CBills\u201D.</li>
+<li><b>Cleared</b> marks a transaction as having appeared on your statement.</li>
+<li><b>Split</b> (next to Category) divides one payment between several categories, for example a supermarket shop that's partly groceries and partly household. Add a line for each part. The lines must add up to the amount; the box shows what's left to allocate. Reports, budgets and the tax report count each part under its own category.</li>
+<li><b>Repeat this</b> (on a new transaction) turns it into a scheduled payment from the next date onwards.</li>
+<li>Tap any transaction to change or delete it.</li>
+</ul>`},{id:"registers",title:"Registers and years",html:`
+<ul>
+<li>An account's register lists its transactions newest first, with the running balance under each amount. Transactions dated in the future are faded and marked \u201Cdue\u201D.</li>
+<li>The <b>last 12 months</b>, counted back from today, are always shown in full, whatever the calendar year.</li>
+<li>Older transactions are folded into calendar years. Each year shows <b>\uFF0B</b>, the year, the number of transactions, money in and out, and the balance at the end of that year. Tap <b>\uFF0B</b> to open a year and <b>\u2212</b> to close it. The app remembers which years are open until you close it.</li>
+<li>The box under the account details filters that account as you type, across all years. <b>Advanced</b> opens Search set to that account.</li>
+<li>The opening balance is shown at the very bottom.</li>
+<li>A small \u2713 next to the date means the transaction has been reconciled against a statement. Changing a reconciled transaction asks you to confirm first.</li>
+<li>For pension, property and investment accounts, the balance at the top is the account's <b>value</b>: the latest valuation plus money paid in since, or holdings at their latest prices plus cash.</li>
+</ul>`},{id:"scheduled",title:"Scheduled payments",html:`
+<ul>
+<li>Use these for standing orders, direct debits, salary and regular transfers. Tap <b>\uFF0B</b> on the Scheduled screen, or tick \u201CRepeat this\u201D on a new transaction.</li>
+<li>Like Quicken, <b>Scheduled payments</b> lists each one once, with its next date, how often it repeats and how many payments are left (or its end date). Tap one to change anything about it, including the amount, the next date and how often, or tap <b>Delete schedule</b> at the bottom to remove it. Payments already entered stay in the register.</li>
+<li><b>Ends</b>: never, after a number of payments (for example 12 for a year of monthly payments), or on a date. The number counts down each time a payment is entered or skipped, and the schedule moves to \u201CEnded\u201D when it reaches zero.
+<li>Choose how often: weekly, every 2 or 4 weeks, monthly, quarterly, every 6 months or yearly. Monthly payments keep to the same day, and move to the last day in shorter months.</li>
+<li><b>Enter automatically</b> suits fixed amounts. When the app opens on or after the due date, it enters the payment and moves on to the next date, catching up on any it missed.</li>
+<li>Without that, a due payment is highlighted with <b>Enter</b> and <b>Skip</b>. Enter lets you check the amount first, which suits bills that vary.</li>
+<li>Ended schedules are kept under \u201CEnded\u201D at the bottom of the list, where you can still change or delete them.</li>
+</ul>`},{id:"search",title:"Search",html:`
+<ul>
+<li>Search looks across all accounts, or one account if you choose it.</li>
+<li><b>Words</b> match the payee, memo, category, account name or amount. If you type several words, each one must appear.</li>
+<li><b>Payments, Deposits, Transfers</b> limit the kind of transaction.</li>
+<li><b>Category</b> can be a single category, a whole group (for example \u201CBills (all)\u201D), or uncategorised transactions.</li>
+<li><b>When</b> offers the last 30 days, last 12 months, this or last tax year (6 April to 5 April), this or last calendar year, or dates of your choice.</li>
+<li><b>Amount between</b> matches the size of the amount, ignoring whether it is in or out.</li>
+<li>The total in and out is shown above the results. Transfers between your own accounts are left out of it when you search all accounts.</li>
+<li>Tap a result to change it. Your search is remembered while the app is open.</li>
+</ul>`},{id:"reports",title:"Reports",html:`
+<ul>
+<li>Reports has five tabs along the top: Overview, Investments, Budgets, Planning and Tax. The rest of this section is about Overview; the others have their own sections below.</li>
+<li>Choose the period at the top: the last 12 months, or any tax year. It applies to money in and out, spending by category, and category detail.</li>
+<li><b>Net worth</b> shows the total at the end of each month. Use 1Y, 2Y, 5Y or All to change the range. Touch the chart to read a month's value. An account's opening balance counts from its first transaction.</li>
+<li><b>Money in and out</b> compares each month's income with its spending. Transfers between your own accounts aren't counted. Touch a month to see the figures and the net.</li>
+<li><b>Spending by category</b> lists the largest groups with their share of all spending. Tap \u201COther\u201D to list every group.</li>
+<li>Accounts in other currencies are converted to pounds at the rates in Settings. Accounts unticked for net worth are left out of the net worth chart.</li>
+</ul>`},{id:"categories-detail",title:"Category detail",html:`
+<ul>
+<li>Tap a category in \u201CSpending by category\u201D to open its detail for the same period.</li>
+<li>It shows the total, the monthly average and the number of transactions, with a chart of each month's spending.</li>
+<li><b>Breakdown</b> splits the group into its sub-categories, for example Energy, Water and Broadband under Bills.</li>
+<li>Every transaction in the group is listed below, newest first. Tap one to change it, for example to move it to a better category.</li>
+<li><b>Search these</b> opens Search with the same category and dates, so you can narrow it further by account or amount.</li>
+</ul>`},{id:"tax",title:"Tax year report",html:`
+<ul>
+<li>The UK tax year runs from 6 April to 5 April. Use the arrows or the list to move between years. Choosing a tax year as the Reports period also moves this card to that year.</li>
+<li><b>Savings interest</b> totals interest received in accounts included in tax calculations, against your personal savings allowance: \xA31,000 for basic rate, \xA3500 for higher rate and \xA30 for additional rate taxpayers. Set your band here or in Settings.</li>
+<li><b>Dividends</b> totals dividends in those accounts against the dividend allowance for that year (\xA3500 from 2024/25).</li>
+<li><b>Paid into ISAs</b> totals money paid into ISA accounts against the \xA320,000 allowance. Interest, dividends and transfers from one ISA to another aren't counted.</li>
+<li>Green means within the allowance, with the amount left. Red means over, with the amount over.</li>
+<li>A transaction counts as interest or dividends because of its category. A category whose name contains \u201CInterest\u201D or \u201CDividend\u201D counts automatically. You can set any category in <b>More \u203A Categories</b>.</li>
+<li>Choose which accounts are included in <b>Settings</b>. ISAs and pensions are excluded automatically. Untick anything else that's tax-free, such as Premium Bonds.</li>
+<li>Amounts in other currencies use the rates in Settings, not the rate on the day, so treat them as estimates.</li>
+<li>This is a guide, not tax advice. It doesn't cover the starting rate for savings or income held outside the app. Allowances can change in a Budget, so check gov.uk each April.</li>
+</ul>`},{id:"settings",title:"Settings",html:`
+<ul>
+<li><b>Tax band</b> sets your personal savings allowance in the tax report.</li>
+<li><b>Tax</b>, for each account: ticked means its interest and dividends count in the tax report. Untick ISAs, pensions, Premium Bonds and other tax-free accounts.</li>
+<li><b>Net worth</b>, for each account: unticked leaves it out of net worth, group totals and the net worth chart. It still appears in reports of money in and out.</li>
+<li><b>Currency</b>, for each account: the currency the account is held in. Its register, balance and entries use that currency. Changing it doesn't convert existing amounts, so only change it if the account was set up wrongly.</li>
+<li><b>Share and fund prices:</b> an optional Alpha Vantage key for fetching prices (see Investments).</li>
+<li><b>Lock (this device)</b> and <b>Alerts</b>: see their sections below.</li>
+<li><b>Exchange rates</b> appear for each currency in use: how many pounds one unit is worth. Totals, charts and the tax report use them. Type them in, or tap \u201CFill in today's rates\u201D to use the European Central Bank's reference rates.</li>
+</ul>`},{id:"valuations",title:"Valuations: pensions, property and other assets",html:`
+<ul>
+<li>Pensions, your home, a car and similar assets usually have a value rather than a running balance. Open the account and tap <b>\uFF0B Add valuation</b> to record what it was worth on a date, for example from an annual statement or the provider's website.</li>
+<li>The account's value is its latest valuation plus any money paid in or taken out since. So you can keep recording monthly contributions as transfers, and only add a valuation when you get a new figure.</li>
+<li>The chart compares the value with <b>starting value + paid in</b>: the first valuation, plus everything paid in after it. The gap between them is the growth. Earlier history usually isn't recorded, so the first valuation is the starting point.</li>
+<li>Tap \u201CAll valuations\u201D to see, change or delete any of them.</li>
+<li>Valuations count in your net worth, its chart and the Investments report. Accounts not valued for over a year are flagged on the Accounts screen.</li>
+<li><b>Relief at source</b> (pension accounts): tick this if your provider adds basic-rate tax relief to what you pay, as most personal pensions and SIPPs do. The pension allowance then counts your payments plus the 25% added.</li>
+</ul>`},{id:"investments",title:"Investments, holdings and prices",html:`
+<ul>
+<li>For an investment account (or an ISA or pension where you want to track each fund), record what you buy and sell. Open the account and tap <b>Buy</b>, <b>Sell</b>, <b>Dividend</b> or <b>More\u2026</b> for reinvested dividends, interest, shares transferred in or out, and fees.</li>
+<li>The first time, choose <b>\uFF0B New investment\u2026</b> and give its name, and its ticker (such as VWRL.LON) or ISIN if you know them.</li>
+<li><b>Buy</b> takes units, price per unit and fees; the total comes out of the account's cash. <b>Sell</b> puts the proceeds, less fees, into the cash. Pay money into the account as a transfer first, just as you would in Quicken.</li>
+<li><b>Reinvested dividend</b> adds units without any cash moving, and counts as dividend income for tax.</li>
+<li><b>Shares transferred in</b> brings in a holding you already own, with what it originally cost, so gains are worked out properly.</li>
+<li>The <b>Holdings</b> panel shows each investment's units, latest price, value and gain against cost, plus the account's cash. Tap a holding to see its price history and transactions.</li>
+<li><b>Prices</b> (More \u203A Investments and prices): tap \u201CEnter today's prices\u201D to type them in, \u201CImport prices\u201D to paste a list or load a CSV (name, ticker or ISIN, price, and optionally a date), or \u201CFetch prices\u201D if you've added an Alpha Vantage key in Settings. Fetching sends only the ticker. The free key allows 25 look-ups a day and covers London-listed shares and ETFs (ending .LON), but not most UK funds. If a ticker's fetched price is in pence, tick that option on the investment.</li>
+<li>Without a recent price, a holding is valued at the price of its last transaction. Prices over a month old are flagged on the Accounts screen.</li>
+<li>Reports \u203A Investments shows the value of every investment, pension and property account, and your holdings by type.</li>
+</ul>`},{id:"gains",title:"Capital gains",html:`
+<ul>
+<li>Reports \u203A Investments \u203A <b>Capital gains</b> lists every sale in the chosen tax year from accounts included in tax calculations, with proceeds, allowable cost and gain or loss.</li>
+<li>Costs follow HMRC's share matching rules, in this order: shares bought on the same day as the sale; then shares bought in the 30 days after the sale (the \u201Cbed and breakfast\u201D rule); then the average cost of everything else you hold in that investment (the section 104 pool). Each sale shows which rules applied. Holdings of the same investment in different taxable accounts are pooled together, as HMRC requires.</li>
+<li>Fees on purchases add to the cost, and fees on sales reduce the proceeds.</li>
+<li>Gains and losses for the year are totalled and set against the annual exempt amount (\xA33,000 from 2024/25). The Tax tab estimates the tax at 18% or 24%, depending on how much of your basic-rate band is left.</li>
+<li>ISAs, pensions and accounts unticked for tax in Settings are left out. A transfer of shares into an ISA (\u201Cbed and ISA\u201D) is really a sale: record it as a sale in the taxable account and a purchase in the ISA.</li>
+</ul>`},{id:"pensions",title:"Pension annual allowance",html:`
+<ul>
+<li>Reports \u203A Investments \u203A <b>Pension annual allowance</b> totals what was paid into your pension accounts in the tax year, gross, and compares it with the annual allowance: \xA360,000 from 2023/24 (\xA340,000 before).</li>
+<li>What counts: transfers into an account of type Pension (your own payments, grossed up by 25% if \u201Crelief at source\u201D is ticked), plus deposits recorded in it directly, such as employer contributions. Interest, dividends and growth don't count.</li>
+<li><b>Carry forward</b>: unused allowance from the previous three tax years can be added, oldest first. The table shows what's left from each, and the total you could pay in this year. Any unused allowance from three years ago is lost after 5 April, and from January the Accounts screen reminds you.</li>
+<li>Tick <b>I've flexibly accessed a pension</b> if you've started taking taxable income from a pension pot. The money purchase annual allowance of \xA310,000 then applies, with no carry forward.</li>
+<li>The tapered allowance for very high incomes isn't modelled, and the figures only include contributions recorded in the app. Check with your provider before making a large contribution.</li>
+</ul>`},{id:"reconcile",title:"Reconciling with a statement",html:`
+<ul>
+<li>Open an account and tap <b>Reconcile</b> at the top.</li>
+<li>Enter the statement date and closing balance. Use a minus sign for an overdrawn balance or money owed on a card.</li>
+<li>Every transaction up to that date that hasn't been reconciled yet is listed, with those already marked cleared ticked. Tick each one that appears on the statement and untick any that don't.</li>
+<li>The <b>Difference</b> shows how far the ticked transactions are from the statement. When it reaches zero, tap <b>Finish</b>. The ticked transactions get a \u2713 and the account remembers the statement balance and date as the starting point for next time.</li>
+<li>If you can't find the difference, you can add an adjustment for it and finish anyway.</li>
+<li>Once you've reconciled an account, the Accounts screen reminds you if it hasn't been reconciled for six weeks (you can turn this off in Settings \u203A Alerts).</li>
+</ul>`},{id:"bank-import",title:"Importing bank statements and rules",html:`
+<ul>
+<li><b>Statement Inbox (quickest):</b> save statements into <b>OneDrive \u203A Apps \u203A Finance \u203A Inbox</b> from any device: on iPhone or iPad, Share \u203A Save to Files \u203A OneDrive; on Windows, save or drag the file into that folder. A note appears on Accounts. Open <b>More \u203A Statement Inbox</b>, check the account (it's recognised from an account number in the file name, the account number inside an OFX file, or what you chose last time for that bank's format) and tap Import. After you've checked the lines and imported, the file moves to Inbox \u203A Imported, and you go back to the Inbox if there are more. CSV, OFX, QFX, PDF and screenshots all work.</li>
+<li>Or go to <b>More \u203A Import a bank statement</b> and choose the account first. Then pick one of three ways in.</li>
+<li><b>Statement file:</b> download a statement from your bank's website as <b>CSV</b>, or as <b>OFX</b> or <b>QFX</b> (sometimes labelled Quicken or Microsoft Money format), or a <b>PDF</b> statement, and choose it. For CSV files, check which columns hold the date, description and amount. PDFs are read on your device; it works with statements you download (which contain text), not scanned paper, which you can import as an image instead.</li>
+<li><b>Screenshot or scan:</b> choose one or more screenshots of your banking app or website, photos of a paper statement, or a scanned page. On iPhone or iPad you can take a photo there and then. The app reads the text on your device (nothing is sent anywhere) and picks out each line's date, description and amount. When screenshots overlap, lines that appear in more than one are imported once. The first time, it downloads about 7 MB of text-reading data.</li>
+<li><b>Paste text:</b> paste lines copied from a website, a PDF statement, or text picked out of a photo (on iPhone, press and hold the text in a screenshot to copy it).</li>
+<li>For screenshots, scans and pasted text, every line can be corrected before importing: date, description and amount. Whether money went in or out is taken from a minus sign, CR or DR, or the change in the balance column. Where none of those is shown, the direction is guessed and the line is marked <b>check</b>; tap <b>\xB1</b> to flip it. Clear, straight images with one transaction per line work best. Dates without a year are given the most recent matching date.</li>
+<li><b>No duplicates:</b> lines you've already entered, whether by hand, from an earlier import, from a scheduled payment or as a transfer from another account, are spotted (same amount within three days, or the bank's own reference for OFX files), marked \u201CAlready entered\u201D and unticked. If you correct a line, it's checked again.</li>
+<li>Each line gets a category from your <b>rules</b> first, then from payees you've used before, and then from <b>similar transactions</b> you've already entered. For example \u201CCOMPRA EN MERCADONA VALENCIA, CON LA TARJETA\u2026\u201D is matched to earlier Mercadona lines even though the town and card details differ. Lines matched this way say which earlier payee they were matched to. Change any before importing, or tap <b>Rule</b> to create a rule from that line, which is applied to the rest of the statement straight away.</li>
+<li>Excel and Quicken imports also fill in missing categories from similar transactions; the message after importing says how many.</li>
+<li><b>Your bank's format is remembered.</b> The first time you import a CSV file you check which columns are which; after that, files with the same columns go straight to the list. <b>Change columns</b> lets you set it up again.</li>
+<li><b>Scheduled payments are matched.</b> A line that matches a scheduled payment due within a week (similar amount and payee) is entered as that payment, using the bank's date and amount, and the schedule moves on to its next date. If the app already entered an automatic payment and the bank's amount is different (a bill that changed), the entry is updated instead of added again.</li>
+<li><b>Transfers are paired.</b> If the other half of a transfer was entered in another account as an ordinary payment (same amount, within 4 days), the two are linked into one transfer.</li>
+<li><b>Rules</b> (More \u203A Rules for categorising): when a line's description contains the rule's words, it sets the category, or turns the line into a transfer to or from another of your accounts, and can tidy the payee name (for example \u201CTESCO STORES 2231\u201D becomes \u201CTesco\u201D).</li>
+<li>Imported lines are marked as cleared, ready for reconciling.</li>
+</ul>`},{id:"upcoming",title:"Coming up: payments in the next 30 to 90 days",html:`
+<ul>
+<li><b>Coming up</b>, the second tab on the Scheduled screen, lists everything due in the next 30, 60 or 90 days, day by day, from your scheduled payments plus any transactions you've entered with a future date.</li>
+<li>Each line shows what the account's balance will be after it. Payments already due appear at the top with Enter and Skip.</li>
+<li>If a current, savings or cash account is due to go overdrawn, a red warning shows the date and balance, and the Accounts screen warns you up to 30 days ahead.</li>
+<li>Tap any payment in the list to change its schedule, or the transaction if it's already entered.</li>
+<li><b>Changing an amount:</b> when you change the amount of a payment, the app asks whether to use the new amount for later payments to the same payee too: any later ones already entered, and the schedule. Answer \u201Cjust this one\u201D if it was a one-off.</li>
+<li><b>Nothing is counted twice.</b> If you've already entered a scheduled payment with a future date (same account, amount and payee, within 4 days), it appears once, marked <i>entered</i>. Payments due today or overdue appear only under Due now, but still count in the projected balances.</li>
+<li><b>Possible duplicates:</b> if the same payee and amount appear twice within 3 days, for example in two different accounts or from two schedules, both are marked <i>duplicate?</i> and listed in a box at the top with buttons to open each one, so you can delete the one you don't want.</li>
+</ul>`},{id:"budgets",title:"Budgets",html:`
+<ul>
+<li>Reports \u203A <b>Budgets</b>. Tap \u201CSuggest from my last 12 months\u201D to create budgets from your average monthly spending in each group, or add them one at a time.</li>
+<li>A budget can cover a whole group (for example everything under Bills) or a single category, with an amount per month.</li>
+<li>Each bar shows spending so far against the budget: green when there's room, amber at 90% and red when over. In the current month, a marker shows where spending would be if it were spread evenly, so you can see if you're ahead of pace.</li>
+<li>Use \u2039 \u203A to look at other months, or <b>Year to date</b> for January to the chosen month, against the budget for those months.</li>
+<li>Split transactions count each part under its own budget. Transfers between your accounts and investment purchases don't count as spending.</li>
+<li>Tap a budget to change or delete it, or to see the spending behind it. Over-budget categories are listed on the Accounts screen.</li>
+</ul>`},{id:"planning",title:"Cash forecast, goals and retirement",html:`
+<ul>
+<li>Reports \u203A <b>Planning</b> has three cards.</li>
+<li><b>Cash forecast</b> projects your current, savings, cash and credit card accounts together for 3, 6 or 12 months, using scheduled payments and anything already entered with a future date. It shows the lowest point and when it happens. Spending you haven't scheduled isn't included, so add regular bills as scheduled payments for the best picture.</li>
+<li><b>Savings goals</b>: give a name, a target and optionally a date, and tick the accounts you're saving in. Progress is the current value of those accounts, plus anything saved elsewhere that you enter. With a date, it shows how much you need to put away each month.</li>
+<li><b>Retirement</b>: enter your year of birth, when you'd like to retire, your state pension age and amount (the full new state pension is \xA312,547.60 a year in 2026/27; check your own forecast at gov.uk/check-state-pension), how much you pay in each month, and a growth rate above inflation. Choose which accounts count; pensions, ISAs and investment accounts are included at first.</li>
+<li>It shows your pots today, at retirement, the 25% tax-free cash (up to the \xA3268,275 lump sum allowance) if you tick it, and a level yearly income that would last until the age you choose, with and without the state pension. The chart shows the pots growing and then being drawn down.</li>
+<li>All figures are in today's money and before tax. It's a rough guide, not financial advice.</li>
+</ul>`},{id:"tax-estimate",title:"Estimated tax and the tax-year summary",html:`
+<ul>
+<li>Reports \u203A <b>Tax</b> shows your allowances (see \u201CTax year report\u201D above), then <b>Estimated tax</b>.</li>
+<li>Enter your other taxable income for the year, before tax: salary, pensions, rent and so on. That sets your tax band and personal allowance. Each tax year remembers its own figure.</li>
+<li>The estimate works out tax on savings interest (after the starting rate for savings and the personal savings allowance), on dividends (after the dividend allowance) and on capital gains (after the annual exempt amount), in the correct order through the tax bands.</li>
+<li>Rates used: dividends at 10.75%, 35.75% and 39.35% from 2026/27; savings at 20%, 40% and 45% until 2026/27 and 24%, 44% and 49% from 2027/28, as announced at Budget 2026 and still to be legislated; capital gains at 18% and 24%. Bands are for England, Wales and Northern Ireland. Scottish taxpayers' bands differ.</li>
+<li>Tax on your other income is usually collected through PAYE, so the total is the extra tax on savings, dividends and gains.</li>
+<li><b>Tax-year summary for your return</b> (also More \u203A Tax-year summary) gathers what you need for self assessment: interest and dividends by account, capital gains with each disposal, pension contributions (gross), Gift Aid donations, ISA subscriptions and the estimate. Tap <b>Print or save as PDF</b>. On iPhone and iPad, use the share or print sheet to save the PDF to Files.</li>
+<li>For Gift Aid to be included, set the category you use for charity donations to count as Gift Aid in More \u203A Categories.</li>
+<li>It's a guide, not tax advice. Check figures against your statements and tax certificates before filing.</li>
+</ul>`},{id:"lock",title:"Locking the app",html:`
+<ul>
+<li>Settings \u203A <b>Lock (this device)</b>. Turn on Face ID, Touch ID or Windows Hello, set a PIN, or both.</li>
+<li>The app then asks before showing anything when it opens, and again after it's been in the background for the time you choose (immediately, or after 1, 5, 15 or 60 minutes).</li>
+<li>Lock settings are kept on each device, not in OneDrive, so set them up separately on your iPhone, iPad and PC. Face ID and Touch ID use the browser's passkey support, which recent iPhones and iPads offer in Safari and the Home Screen app; Windows Hello works in Edge and Chrome. If your device doesn't offer it, the app says so and you can use a PIN.</li>
+<li>After five wrong PINs, or if you tap \u201CForgotten?\u201D, the lock is removed and you're signed out. Sign in again with your Microsoft account to get back in. Your data isn't affected.</li>
+</ul>`},{id:"backups",title:"Backups",html:`
+<ul>
+<li>Once a week, the first time you open the app 7 days or more after the last backup, a copy of your ledger is saved in OneDrive, in Apps \u203A Finance \u203A Backups, named by date. Choose <b>Only when I ask</b> on the Backups screen to turn this off.</li>
+<li>Every copy from the last 3 months is kept; older ones are thinned to the first of each month, so the folder doesn't keep growing.</li>
+<li>The More screen shows the date of the last backup. It turns gold if it's more than a week old.</li>
+<li>More \u203A <b>Backups</b> lists them. Tap <b>Back up now</b> for an extra copy, for example before a big import.</li>
+<li><b>Restore</b> replaces everything in the app with that copy, on every device, after you type RESTORE. What you had before is still in OneDrive's version history for ledger.json.</li>
+</ul>`},{id:"alerts",title:"Alerts",html:`
+<ul>
+<li>Alerts appear in gold at the top of the Accounts screen. Tap one to go to the right place.</li>
+<li>Always shown: scheduled payments due, accounts maturing within 60 days, accounts due to go overdrawn within 30 days, categories over budget this month, investment prices over a month old, valued accounts not updated for a year, and currencies without an exchange rate.</li>
+<li>Optional, in Settings \u203A Alerts: payments over an amount you choose in the last seven days (\xA31,000 to start with); unused ISA allowance from 1 February to 5 April; pension carry-forward that's about to expire, from January to 5 April; and accounts not reconciled for six weeks.</li>
+</ul>`},{id:"archives",title:"Archives",html:`
+<ul>
+<li>An archive is a separate, read-only copy of old records, such as years of Quicken history, kept in its own file in OneDrive (Apps \u203A Finance \u203A Archives). It isn't linked to your current accounts in any way, so it doesn't change balances, net worth, reports, budgets or tax figures.</li>
+<li>To create one, import a Quicken QIF file and choose <b>Save as a separate archive</b>, then give it a name, such as \u201CQuicken 1999 to 2019\u201D. Everything comes across as it was in Quicken, including investments and prices. You can create as many archives as you like.</li>
+<li><b>More \u203A Archives</b> lists them. Open one to see the dates it covers, its accounts with their final balances, and each account's register by year.</li>
+<li><b>Search</b> inside an archive by words, account, category, dates and amount range.</li>
+<li><b>Export to Excel</b> saves the whole archive as a workbook on your device. <b>Delete archive</b> removes it after you type DELETE; it can be recovered from the OneDrive recycle bin for a while.</li>
+<li>Archives can't be edited. If you later want the history in your current accounts, import the same QIF file again and choose \u201CMerge into my accounts\u201D.</li>
+</ul>`},{id:"custom-reports",title:"Custom reports",html:`
+<p>Reports \u203A <b>Custom</b> builds tables you can save, print or open in Excel.</p>
+<ul>
+<li><b>Month by month:</b> each category down the side, each month across, with totals. Turn on <b>Group</b> to roll sub-categories up into their parent.</li>
+<li><b>Compare two periods:</b> this tax year against last, or any two periods, with the difference in pounds and percent.</li>
+<li><b>By payee:</b> how much you paid to, or received from, each payee, and how many times.</li>
+<li>Choose the period (this or last tax year, this or last calendar year, the last 12 months or your own dates) and, if you like, just some accounts.</li>
+<li><b>Save</b> keeps the settings under a name; they appear as buttons at the top of the tab. To delete a saved report, tap its button twice.</li>
+<li><b>Excel (CSV)</b> downloads the table. <b>Print</b> prints it or saves it as a PDF.</li>
+</ul>`},{id:"tidy",title:"Tidying up: payees, categories and bulk changes",html:`
+<ul>
+<li><b>Change many transactions at once:</b> search for them, tap <b>Select</b>, tick the ones you want (or <b>All</b>), then choose <b>Category</b>, <b>Payee</b>, <b>Find and replace</b> in the payee and memo, <b>Mark cleared</b>, or <b>Delete</b>.</li>
+<li><b>Payees</b> (More \u203A Payees): every payee name with how often it's used. Rename one and every transaction with that name changes. Rename it to a name that already exists and the two are merged. <b>Forget</b> removes a name from the suggestions without changing any transactions.</li>
+<li><b>Merging categories:</b> in More \u203A Categories, tap a category and choose <b>Merge into\u2026</b>. Its transactions, budgets and rules move to the other category and it is removed.</li>
+<li><b>Undo:</b> after any change a dark <b>Undo</b> button appears for a few seconds. The app remembers your last 10 changes made on this device in this session. Undo also works after a bulk change or a merge. It doesn't reach back into changes made on another device.</li>
+</ul>`},{id:"calendar",title:"Reminders in your calendar",html:`
+<ul>
+<li>In <b>Scheduled</b>, tap <b>Add to calendar</b>. The app makes a calendar file of all your scheduled payments, with how often each repeats, and a reminder at 9am the day before.</li>
+<li>On iPhone or iPad, open the file and choose <b>Add All</b>. On Windows it opens in Outlook or the Calendar app. A copy is also saved in OneDrive, in Apps \u203A Finance, as <i>Scheduled payments.ics</i>.</li>
+<li>The calendar gets a copy, so it doesn't change when you change a schedule here. If you change your schedules, delete the old events and add the file again.</li>
+<li>Events show the payee and amount. Your calendar is stored by Apple, Microsoft or Google, so leave this out if you don't want amounts there.</li>
+</ul>`},{id:"loans",title:"Loans and mortgages",html:`
+<ul>
+<li>Set the account's type to <b>Loan</b> and enter what you owe as a negative opening balance.</li>
+<li>Open the account and tap <b>Add loan details</b>: the interest rate, and either the monthly payment or how many months are left (the app works out the payment).</li>
+<li>The account then shows when the loan will be paid off, how much interest is still to come, and how the next payment splits between interest and the balance. <b>Year by year</b> shows the full table.</li>
+<li><b>Overpay each month</b> shows how much sooner you'd finish and the interest you'd save.</li>
+<li><b>Set up monthly interest and payments</b> adds two scheduled items: the month's interest, worked out from the balance on the day, and your payment as a transfer from your current account. Interest goes to the category Mortgage interest or Loan interest.</li>
+<li>The figures assume a fixed rate and monthly interest. Your lender's statement may differ by a few pence; reconcile against it and adjust if needed. Check for early repayment charges before you overpay.</li>
+</ul>`},{id:"attachments",title:"Receipts and statements",html:`
+<ul>
+<li>In any transaction, tap <b>Attach a photo or file</b>. On iPhone or iPad you can take a photo of a receipt there and then. PDFs work too, up to 25 MB.</li>
+<li>Files are saved in your OneDrive, in Apps \u203A Finance \u203A Attachments, in a folder for that transaction. Remember to tap <b>Save</b> on the transaction.</li>
+<li>Transactions with attachments show a paperclip in the register. Tap the file's name to view it; \xD7 deletes it from OneDrive.</li>
+</ul>`},{id:"keyboard",title:"Fast entry on Windows",html:`
+<ul>
+<li>On a wide screen, every register has an entry row at the top: date, payee, category, paid out, paid in and memo. Press <b>Tab</b> to move along and <b>Enter</b> to add it. The cursor goes back to the payee, ready for the next one, and the date is kept.</li>
+<li>Type a payee you've used before and the category and last amount fill in.</li>
+<li>To enter a transfer, pick the other account under <b>Transfer</b> in the category list.</li>
+<li>Shortcuts: <b>N</b> new transaction, <b>/</b> search, <b>Esc</b> close a window, <b>Ctrl+Enter</b> save the open form.</li>
+</ul>`},{id:"pensions",title:"Pensions",html:`
+<p><b>Pensions</b> has its own tab at the bottom, split into three: <b>Pensions</b> (each pension, and the pot growth chart), <b>Income</b> (what they could pay in retirement and where it comes from) and <b>Tax</b> (tax-free cash, payments in against your allowance, and inheritance tax). It keeps all your pensions together, whoever runs them. On the Accounts screen they appear as one line, with pots counting towards net worth at their value and final salary schemes at their transfer value.</p>
+<ul>
+<li><b>Adding a pension:</b> tap \uFF0B and choose <b>Pension pot</b> (personal pension, SIPP or most workplace pensions) or <b>Final salary</b> (defined benefit or career average). Each has its own form. If you set one up as the wrong kind, open it, tap Edit and use the link at the bottom to change it.</li>
+<li><b>Pots:</b> tap <b>Update value</b> on a pot, or <b>Update pot values</b> on the Pensions tab to enter several at once for the same date. Add values as often as you like, for example after a big market move.</li>
+<li><b>Pot growth:</b> the Pensions tab shows a graph of each pot (or all together) over 1, 3 or 5 years or everything, with each pot's value listed underneath. Each pot also has its own graph of value against money paid in, its change since the previous value, and growth a year. Growth allows for money paid in or taken out and when, like a savings rate; payments into a relief-at-source pension count with the 25% the provider adds.</li>
+<li><b>Final salary statements:</b> tap <b>Add statement</b> and enter the statement date, the estimated pension a year and whether it's for the normal pension date, a given age or a given date, plus any lump sum and the transfer value (the pot size). If the statement gives estimates for several ages, add each as its own statement with the same date.</li>
+<li><b>Final salary growth</b> compares estimates on the same basis (for example, always from age 65), and the transfer value's growth is shown separately, each with a graph.</li>
+<li><b>When you can take them:</b> a timeline of each pension's date, with your age once you add your date of birth. For final salary schemes it uses the age or date of the latest estimate. The minimum age for taking a pension pot is 55, rising to 57 on 6 April 2028 unless your scheme gives you a protected pension age.</li>
+<li><b>To do</b> on each pension reminds you when a value is over a year old, when to check your nomination (who gets the pension if you die), and when a date looks too early.</li>
+<li>Payments into a pension are still entered as transfers from your bank account. <b>Payments in and out</b> on each pension opens them.</li>
+</ul>
+<h3>State Pension</h3>
+<ul><li>Add it from the Pensions tab with the weekly forecast and National Insurance years from gov.uk/check-state-pension. The start date is worked out from your date of birth (State Pension age is rising from 66 to 67 for people born on or after 6 April 1960); you can set it yourself in Edit.</li></ul>
+<h3>Retirement income</h3>
+<ul>
+<li>Choose a retirement age, growth, inflation and how long the money should last. The chart shows each year's income from the State Pension, final salary pensions and your pots, with the amount after income tax as a dashed line. <b>Year by year</b> lists the figures.</li>
+<li>Everything is in today's money. Each pot is taken from its own <b>Take from</b> date (set it under <b>Where the money comes from</b>, or in the pot's Edit); pots without one are taken at the retirement age. Until then a pot grows at your growth rate less its charges and inflation, with its typical monthly payment in (the middle month of the last year, so a one-off transfer in isn't counted as regular). From that date it pays a level income until the age you chose, using up the pot. <b>Where the money comes from</b> shows these steps for every pension. Final salary and State Pension are paid for life.</li>
+<li><b>Today's money or with inflation:</b> the switch above the figures shows the income either in today's money (what it would buy now, so a pension rising with inflation stays level) or in the pounds of each year, rising with the inflation rate you set.</li>
+<li><b>How each pension increases:</b> tap a final salary scheme or the State Pension under Where it comes from (or use its Edit) and choose: in line with inflation, with inflation up to a cap (for example CPI capped at 5%), a fixed % each year, or no increases. A cap or fixed rate below inflation makes the pension fall behind in today's money, and the chart shows it sloping down.</li>
+<li><b>Growth for each pot:</b> set a pot's own growth rate under Where it comes from or in its Edit, for example lower for a cautious fund. Leave it blank to use the plan's rate.</li>
+<li><b>Tax-free cash:</b> choose for each pot whether to take it (under Where it comes from, or in the pot's Edit). Take a quarter of a pot at the start, or a quarter of each payment tax-free, up to the lump sum allowance (\xA3268,275 across all pensions). The Tax-free cash card shows how much of the allowance is left; tap <b>Already taken</b> to record any you've had.</li>
+<li>Income tax uses this year's rates for England, Wales and Northern Ireland. It's a guide, not advice.</li>
+</ul>
+<h3>Each pot</h3>
+<ul>
+<li><b>Looking ahead</b> shows the pot's likely value at the date you plan to take it. Set how much goes in each month in Edit, or leave it to use the last year's average.</li>
+<li><b>Charges</b> shows roughly what the yearly charge costs in pounds.</li>
+<li><b>Paid in by tax year</b> splits your payments, tax relief and your employer's. Use <b>Record payment in</b> for money that doesn't pass through your bank (employer payments, ones from your pay); tick \u201Cevery month\u201D to schedule it.</li>
+<li><b>Record a withdrawal</b> enters money taken out, with the tax-free part and the tax deducted. The pot then shows what you've taken this tax year and how long it could last at that rate. Taking taxable money from a pot for the first time triggers the \xA310,000 money purchase annual allowance; the app notes the date and uses the lower allowance in <b>Paid in</b>.</li>
+<li>Attach a statement or screenshot to any value or statement; it's saved in your OneDrive.</li>
+</ul>
+<h3>Final salary extras</h3>
+<ul><li><b>Taking it earlier or later</b> shows the yearly pension and lump sum at different ages, using a cut for each year early and an increase for each year late (4% and 5% unless you set your scheme's figures in Edit). Set the age you plan to take it to use that in your retirement income. The spouse's pension is shown in pounds.</li></ul>
+<h3>Inheritance tax</h3>
+<ul><li>From 6 April 2027 most unused pension pots count as part of your estate. The card adds your pots to everything else you own and compares the total with the nil-rate band (\xA3325,000) and the residence nil-rate band (up to \xA3175,000 when a home goes to children or grandchildren), both frozen until April 2031. It's a rough guide for one person; it leaves out spouse exemptions, gifts and reliefs.</li></ul>`},{id:"receipts-home",title:"Scanning receipts and customising Accounts",html:`
+<ul>
+<li><b>Scan a receipt:</b> in a new transaction, tap <b>Scan a receipt</b> and take or choose a photo. The receipt is read on your device: the shop becomes the payee, and the total and date are filled in. The photo is attached and saved in your OneDrive. Check the figures before saving.</li>
+<li><b>Customise this screen:</b> at the bottom of Accounts. Turn the net worth chart, reminders and closed accounts on or off, choose favourite accounts to show first, and pin saved reports (from Reports \u203A Custom) as buttons at the top.</li>
+</ul>`},{id:"review",title:"Monthly review, regular payments and what if",html:`
+<ul>
+<li><b>Monthly review</b> (More \u203A Monthly review) sums up a month: money in, money spent and what you saved, compared with the month before and the same month last year. It lists spending by category, payments worth a look (a new payee of \xA350 or more, or much more than you usually pay that payee), price rises on regular payments, your biggest payments and the change in net worth. Use the arrows to move between months. Transfers between your own accounts and pension accounts aren't counted.</li>
+<li><b>Year in review</b> (More) does the same for a calendar year: money in, spending and savings against the year before, a month-by-month chart, the best month for saving and the month with most spent, spending by category and the biggest payments. In January a note on Accounts says last year's is ready.</li>
+<li><b>Calendar</b> (Scheduled \u203A Calendar) shows a month of scheduled payments: the ones already entered and the ones still to come. Days with more going out are shaded darker; tap a day to see its payments, and tap one to open it.</li>
+<li><b>Rising faster than prices</b> compares each category over the last 12 months with the 12 before, and lists those that rose by more than inflation plus 2%.</li>
+<li><b>Regular payments</b> finds payments to the same payee from the same account at a weekly, monthly, quarterly or yearly interval with similar amounts, and shows what each costs a year, the next expected date and whether the last payment went up. Ones without a schedule are marked; set one up from Check-up. Tap one to see its payments.</li>
+<li><b>What if\u2026</b> works through four questions: paying extra off a loan or mortgage (from its loan details), retiring earlier or later (using your Pensions settings), a big purchase (what the money might have grown to, using the growth and inflation from your retirement assumptions), and moving savings into an ISA (tax saved at your savings tax rate). The figures are rough guides, not advice.</li>
+<li><b>Savings goals</b> (Reports \u203A Planning) now show how much the goal's accounts have grown each month over the last 6 months, and when you'll reach the target at that rate.</li>
+</ul>`},{id:"devices",title:"Installing, bigger screens, accessibility and set-up",html:`
+<ul>
+<li><b>Install:</b> More \u203A Install the app. On Windows in Edge or Chrome it installs in one tap, with its own window, Start menu entry and taskbar icon. On iPhone and iPad, open it in Safari, tap Share, then Add to Home Screen. The row disappears once you're using the installed app.</li>
+<li><b>iPad and computer:</b> on screens at least 1,024 pixels wide (an iPad held sideways, or a computer), the sections sit in a sidebar and overview screens such as More, Monthly review, What if, Property and Inheritance tax show cards in two columns.</li>
+<li><b>Keyboard and screen readers:</b> Tab moves between rows and buttons, Enter or Space opens them, and Escape closes a pop-up. Pop-ups keep the keyboard inside them and return you to where you were. Charts are described by their titles, and the figures are always in the text beside them. If your device is set to reduce motion, animations are turned off.</li>
+<li><b>More than one person:</b> anyone with a personal Microsoft account can sign in and gets their own, completely separate file in their own OneDrive. On a shared iPad or PC, each person has their own encrypted offline copy and their own lock. Use <b>More \u203A Switch user</b> to change between people; offline, the app asks whose accounts to open. Signing out removes only your own copy and lock.</li>
+<li><b>Guided set-up</b> (More, or on a new file) walks through your date of birth and income, your accounts and today's balances, bringing in history, pensions, and backups and the lock. You can skip any step and come back.</li>
+</ul>`},{id:"records",title:"Activity log, closed tax years and file check",html:`
+<ul>
+<li><b>Activity log</b> (More \u203A Activity log) lists each change: what it was, when, and on which device. It keeps the last 1,000, inside your file in OneDrive. Give each device a name in Settings \u203A This device (it starts as iPhone, iPad, Windows PC and so on). Tap a device to see only its changes.</li>
+<li><b>Closed tax years</b> (Settings): once your return is filed, close the year. Anything dated in a closed year that would be added, changed or deleted asks first. Restoring a backup isn't affected. Reopen at any time.</li>
+<li><b>File check</b> (More \u203A File check) runs when the file opens and before every save. If a change would leave the file damaged, such as an amount that isn't a whole number of pence or a missing date, the save is stopped and you're told why; undo the change or reload. Smaller problems, like transactions for an account that no longer exists or a deleted category, show as a notice and can be tidied in one tap.</li>
+</ul>`},{id:"portfolio",title:"Performance, allocation and dividends",html:`
+<ul>
+<li>These are on <b>Reports \u203A Investments</b>.</li>
+<li><b>Performance</b> shows the gain over 1, 3 and 5 years (the change in value less money paid in), the return on the money at work, and the yearly rate allowing for when money went in or out. Choose all investment accounts and pension pots, or one. An account that started during the period counts its first value as money paid in. Pick an investment to compare with, such as a global tracker; its yearly price change is shown alongside, from the prices you've recorded.</li>
+<li><b>Asset allocation</b> splits your holdings into shares, bonds, property, cash and other. Set what each investment is mostly in with Edit on the investment; money not invested is cash. Set targets to see the drift and how much to move to get back in line. You can choose how pension pots with only a total value are counted.</li>
+<li><b>Dividends to come</b> repeats last year's dividends a year on, scaled to the units you hold now, as a 12-month calendar.</li>
+<li><b>UK fund prices:</b> Alpha Vantage covers shares and ETFs by ticker but not most OEICs and unit trusts. Add a free key from eodhd.com in Settings \u203A Share and fund prices, and give each fund its ISIN; Fetch prices then gets its latest price. Only the ISIN is sent. Tick "prices are in pence" on a fund if its price comes back 100 times too big.</li>
+</ul>`},{id:"sa",title:"Self Assessment and ways to save tax",html:`
+<ul>
+<li><b>Self Assessment</b> (More \u203A Self Assessment, or Reports \u203A Tax) shows the figure from your records for each box on the return, grouped by page: interest and dividends (SA100 page TR 3), pension payments and Gift Aid (TR 4), capital gains on shares and funds (SA108) and UK property (SA105). Tap a figure to copy it, then paste it into HMRC's online return. Choose the tax year at the top.</li>
+<li>Box numbers were checked against HMRC's forms for 2025\u201326. Pay, tax deducted, State Pension and other pensions come from your P60 and other paperwork, so they aren't filled in.</li>
+<li>Pension payments in TR 4 box 1 are the gross amount: what you paid plus the 25% the provider added. Only pensions set to relief at source count.</li>
+<li><b>Ways to save tax</b> (Reports \u203A Tax, this tax year) lists prompts worth acting on before 5 April: unused ISA allowance, taxable savings that could go into an ISA, interest or dividends over the allowances, unused capital gains allowance on investments showing a gain, pension carry-forward about to expire, claiming higher-rate relief on Gift Aid and pension payments, and income between \xA3100,000 and \xA3125,140, where the personal allowance is lost. Some need your other income, entered on the Tax tab.</li>
+</ul>`},{id:"property",title:"Property and rental income",html:`
+<ul>
+<li><b>More \u203A Property</b> shows each property account's value history and equity: its latest value less the mortgage you link to it. Record new values from Values.</li>
+<li>Mark a property as <b>Let out</b> to keep it out of the home allowance for inheritance tax.</li>
+<li><b>Rental income:</b> tap Set up rental categories to add categories for rent, repairs, insurance, fees and mortgage interest, each tied to its box on the UK property pages. Use them on rent and costs as you record them; the app totals them for each tax year and for Self Assessment. You can tie any other category to a box too.</li>
+<li>Mortgage interest on homes you let isn't a cost: it goes in box 44 and gives a 20% tax credit. If your costs come to less than \xA31,000, the \xA31,000 property income allowance is used instead.</li>
+</ul>`},{id:"estate",title:"Estate file, inheritance tax and gifts",html:`
+<ul>
+<li><b>Estate file</b> (More) brings together what your executors would need: where your will is, executors, powers of attorney, advisers, funeral wishes, and where digital accounts are listed, plus every account with its provider and rough value, pension nominations and insurance policies. It has no account numbers or passwords. Print it or save it as a PDF and keep it with your will. What you type is saved in your OneDrive with the rest of your data.</li>
+<li><b>Inheritance tax</b> works out the tax if you died today, as a single person, a couple, or a widow or widower who inherited a late partner's unused bands. For a couple, everything left to the partner is tax-free and both sets of bands are used on the second death; enter what your partner owns outside the app. Pension pots count from 6 April 2027.</li>
+<li><b>Gifts:</b> record gifts with their date and kind. The app applies the \xA33,000 annual exemption (and last year's if unused), wedding gifts, small gifts, and gifts to a spouse, charity or out of income, then shows what still counts and when each gift falls out of the 7-year window. Gifts that count use up the nil-rate band first; tax on gifts made 3 to 7 years before death is reduced by taper relief.</li>
+<li>All of this is a rough guide. A solicitor or tax adviser can check your situation.</li>
+</ul>`},{id:"checkup",title:"Check-up",html:`
+<p><b>More \u203A Check-up</b> looks through all your accounts for things worth a look. A gold notice on the Accounts screen tells you when there's something new.</p>
+<ul>
+<li><b>Transfers entered twice:</b> money out of one account and the same amount into another within 4 days, entered as two payments (common after importing one spreadsheet tab per account). <b>Link as one transfer</b> keeps the outgoing one, makes it a transfer, and deletes the other, so the money isn't counted as spending and income.</li>
+<li><b>Entered twice:</b> the same payee and amount in the same account, a day apart at most. <b>Delete one</b> removes the second; <b>Both are real</b> hides the pair. Lines your bank gave different references, or that are both ticked off on a statement, aren't flagged.</li>
+<li><b>No category:</b> grouped by payee, so you can set a category for all of a payee's transactions at once, and for that payee in future. <b>See them</b> opens them in Search.</li>
+<li><b>Regular payments without a schedule:</b> payments to the same payee from the same account that come round weekly, monthly, quarterly or yearly, with a similar amount (within a quarter) and still happening. <b>Set up schedule</b> opens a new schedule already filled in, with the next date, for you to check and save. Amounts that vary are marked.</li>
+<li><b>Categories to remember:</b> when you've changed a payee to the same category twice, or a payee's history is mostly one category, the app offers a rule. Rules are used first when you import a bank statement. You can also change the odd ones out at the same time.</li>
+<li><b>Not checked against a statement lately:</b> accounts in use that haven't been reconciled for two months.</li>
+<li>Anything you mark as fine stays hidden. The link at the bottom of the Check-up shows it all again. Undo works for every change made here.</li>
+</ul>`},{id:"categories",title:"Categories",html:`
+<ul>
+<li><b>More \u203A Categories</b> lists every category with the number of transactions using it.</li>
+<li>Tap one to rename it, delete it, or choose whether it counts as <b>Savings interest</b>, <b>Dividends</b> or <b>Gift Aid donations</b> in the tax reports.</li>
+<li>Deleting a category leaves its transactions uncategorised. Nothing else is lost.</li>
+<li>Name categories \u201CGroup: Name\u201D to group them in reports.</li>
+</ul>`},{id:"import-excel",title:"Importing from Excel",html:`
+<ul>
+<li>Choose your workbook (.xlsx). On iPhone or iPad, tap Browse and pick it from OneDrive. Each tab becomes an account.</li>
+<li><b>Columns</b> are found from the headings: Date, Description or Payee, an Amount column or separate Paid out and Paid in columns, and optionally Balance, Category and Memo. Change any that are wrong, or the header row number if the table starts lower down.</li>
+<li><b>Account details</b> in the rows above the table, such as the provider, account number, sort code, rate and maturity date, are picked up and shown so you can correct them.</li>
+<li>Rows with no date take the date of the row above. Rows with neither a date nor an amount are skipped and listed so you can check them.</li>
+<li><b>Flip signs</b> is for sheets where spending is shown as a positive number.</li>
+<li><b>Opening balance</b> can be worked out from the Balance column, or typed in.</li>
+<li><b>Balance check:</b> the app compares its running total with your Balance column. If they differ, it shows the first row where they part company and both figures. Usually that row has a missing amount, an amount in the wrong column, or a sign the wrong way round.</li>
+<li><b>Add balance adjustments</b> makes the account match the sheet by adding an adjustment wherever the sheet's balance jumps without a matching amount. This suits investment accounts, where the value changes without a transaction.</li>
+<li><b>Transfers:</b> when you've recorded a transfer in both tabs, the app finds the pairs (the same amount out of one account and into another within three days) and merges each into a single transfer. Untick any that aren't transfers.</li>
+<li>If a tab has the same name as an account you already have, you can just <b>update its details</b> without importing its transactions again.</li>
+</ul>`},{id:"import-quicken",title:"Importing from Quicken",html:`
+<ul>
+<li>Quicken's own data file (.QDF) can't be read by other programs, so export a QIF file instead. In Quicken for Windows: <b>File \u203A Export \u203A QIF File</b>, choose <b>All accounts</b>, tick <b>Transactions</b> and <b>Account list</b>, and save it to OneDrive.</li>
+<li>Then use <b>More \u203A Import Quicken history (QIF)</b> and choose where it goes:</li>
+<li><b>Merge into my accounts</b> makes the history part of your current accounts. Each Quicken account can go into a new account, into one you already have, or be left out.</li>
+<li><b>Save as a separate archive</b> keeps it apart, in its own file, without touching your current accounts, balances or reports (see Archives).</li>
+<li>When going into an existing account, the app only imports transactions dated before that account's first transaction, so nothing is doubled. It checks the Quicken balance at that date against the account's opening balance and, if they differ, adds one adjustment so they join up.</li>
+<li>Categories, sub-categories, splits, memos, cleared marks and transfers come across. A split becomes one transaction for each part.</li>
+<li>For investment accounts, purchases, sales, dividends (including reinvested dividends), interest, shares transferred in and out, fees and cash in and out all come across, with each investment set up for you. If the file includes Quicken's security list and price history, those come across too.</li>
+<li>Dates are read as day/month (UK). If yours are month/day, untick the option at the top.</li>
+</ul>`},{id:"export",title:"Exporting to Excel and Quicken",html:`
+<ul>
+<li><b>Export to Excel</b> creates <i>Finances export.xlsx</i> in OneDrive, in Apps \u203A Finance, replacing the previous one. It has a summary of every account with its details and balances, a tab for each account with running balances, a tab of all transactions, and a tab of interest, dividends and ISA payments for each tax year. You can also save a copy to the device.</li>
+<li><b>Export to Quicken</b> creates <i>Finances export.qif</i> for all accounts or one account, for all history, a tax year, or dates you choose. Each account starts with its balance at the start of the period, so the balances come out right.</li>
+<li>To bring it into Quicken for Windows: <b>File \u203A File Import \u203A QIF File</b>, choose the file and <b>All accounts</b>. Importing into a new, empty Quicken file is safest. Importing into a file that already has those transactions will double them up.</li>
+<li>Transfers are written into both accounts, the way Quicken writes them, and Quicken links them up again.</li>
+<li>Savings, ISA and current accounts are exported as bank accounts, cards as credit card accounts and loans as liabilities. Accounts with holdings are exported as Quicken investment accounts, with each purchase, sale, dividend and reinvestment, the list of investments and their price history. Pension, property and other valued accounts are exported as asset accounts, with a \u201CMarket value change\u201D entry at each valuation so Quicken shows the same value.</li>
+<li>The Excel export also has a Holdings tab (units, price, value, cost and gain) and a Valuations tab.</li>
+</ul>`},{id:"devices",title:"Using it on several devices",html:`
+<ul>
+<li>Every change is saved straight to OneDrive. A small \u201CSaving\u2026\u201D label appears at the top while it saves.</li>
+<li>When you return to the app on another device, it fetches the latest copy. <b>More \u203A Reload from OneDrive</b> does the same on demand.</li>
+<li>If two devices save at the same moment, the app takes the other device's copy and re-applies your change on top, so neither is lost.</li>
+<li><b>No signal?</b> Keep going. The label at the top says <b>Offline</b> and how many changes are waiting. They're kept in the encrypted copy on the device and saved to OneDrive as soon as you're back online, even if you close the app in between. If you changed something on another device in the meantime, both sets of changes are kept.</li>
+<li>Without a signal the app opens from the copy on the device. Bank prices, exchange rates and attachments need a connection.</li>
+</ul>`},{id:"restart",title:"Starting again",html:`
+<ul>
+<li><b>More \u203A Delete all data and start again</b> removes every account, transaction, scheduled payment and category, on every device. Type DELETE to confirm.</li>
+<li>Your tax band and exchange rates are kept.</li>
+<li>The previous ledger can still be restored from OneDrive's version history if you need it.</li>
+</ul>`},{id:"troubleshooting",title:"Troubleshooting",html:`
+<ul>
+<li><b>\u201Cunauthorized_client\u201D when signing in:</b> the Microsoft app registration doesn't allow personal accounts. In entra.microsoft.com, open the registration's Manifest, set <i>requestedAccessTokenVersion</i> to 2 and <i>signInAudience</i> to \u201CAzureADandPersonalMicrosoftAccount\u201D, and save.</li>
+<li><b>Sign-in goes round in a loop:</b> check the redirect address in the registration is exactly <i>https://sonicoax800.github.io/finance/</i>, set up as a Single-page application.</li>
+<li><b>Still seeing an old version:</b> close the Home Screen app fully and open it again. In a browser, reload the page.</li>
+<li><b>A total looks wrong:</b> open the account and check the opening balance at the bottom of the register, and look for transactions dated in the future.</li>
+<li><b>An account in another currency shows no total:</b> set its exchange rate in Settings.</li>
+<li><b>Interest isn't in the tax report:</b> check the transaction's category counts as interest (More \u203A Categories) and that the account is ticked for tax in Settings.</li>
+</ul>`}],t={pensions:"pensions","":"accounts",acct:"registers",bills:"scheduled",search:"search",reports:"reports",more:"about"};export{e as HELP,t as HELP_FOR};

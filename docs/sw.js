@@ -1,8 +1,9 @@
 // Keeps the app's own files available offline. Your financial data is never stored here.
-const CACHE = 'mfs-shell-v2';
+const CACHE = 'mfs-shell-1.37';
 const SHELL = ['./', 'version.json', 'index.html', 'app.js', 'style.css', 'config.js', 'manifest.webmanifest', 'fonts/source-serif-4.woff2',
   'guilloche.svg', 'welcome.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'vendor/exceljs.min.js'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+const CHUNKS = ["chunks/BrowserPerformanceMeasurement-2ZIMID2G.js","chunks/chunk-PV632J6I.js","chunks/chunk-S2EPGVNJ.js","chunks/chunk-VC46IEJQ.js","chunks/chunk-WEU6SNGS.js","chunks/demo-BOAHH4T2.js","chunks/demo-big-DPUWBLFM.js","chunks/help-2E4O3JWO.js","chunks/localcache-BKQFEBZK.js"];
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll([...SHELL, ...CHUNKS])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
