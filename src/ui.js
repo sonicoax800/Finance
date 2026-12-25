@@ -465,7 +465,7 @@ function registerGroups(id, rows, today, searching) {
         <span class="p"><b>${y}${partial}</b><small>${list.length} transaction${list.length === 1 ? "" : "s"} · in ${compact(inn, currencyOf(store.ledger, id))} · out ${compact(out, currencyOf(store.ledger, id))}</small></span>
         <span class="a"><small>Year-end</small><b>${fmt(list[0].balance, currencyOf(store.ledger, id))}</b></span>
       </button>
-      ${isOpen ? `<ul class="list reg yr">${list.map((r) => regRow(r, today)).join('')}</ul>` : ''}`;
+      ${isOpen ? `<ul class="list reg yr">${withMonths(list, (r) => regRow(r, today))}</ul>` : ''}`;
   }
   return html;
 }
@@ -562,7 +562,7 @@ function regRow(r, today) {
   const label = r.other ? `${r.amount < 0 ? '→' : '←'} ${esc(accountById(L, r.other)?.name || '?')}${t.fxRate ? ` @ ${t.fxRate}` : ''}`
     : t.inv ? esc(api.invLabel ? api.invLabel(t) : '') : t.splits?.length ? `Split: ${t.splits.map((p) => esc(categoryName(L, p.category) || 'Uncategorised')).join(', ')}` : esc(categoryName(L, t.category));
   return `<li><a href="#" class="row txn ${t.date > today ? 'future' : ''}" data-act="editTxn" data-id="${t.id}">
-    <span class="d">${fmtDateShort(t.date, today)}${t.rec?.[r.acct] ? '<i class="recd" title="Reconciled">✓</i>' : ''}</span>
+    <span class="d">${fmtDate(t.date).replace(/ \d{4}$/, '')}${t.rec?.[r.acct] ? '<i class="recd" title="Reconciled">✓</i>' : ''}</span>
     <span class="p"><b>${esc(t.payee || (r.other ? 'Transfer' : '—'))}${t.attachments?.length ? ' <svg class="clip" viewBox="0 0 24 24" width="13" height="13" aria-label="Has attachments"><path d="M8 12.5 13.6 7a3 3 0 0 1 4.3 4.2l-7 7a5 5 0 0 1-7-7l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' : ''}</b><small>${label}${t.memo ? ' · ' + esc(t.memo) : ''}</small></span>
     <span class="a"><b class="${r.amount < 0 ? 'neg' : 'pos'}">${fmt(r.amount, r.cur)}</b><small>${fmt(r.balance, r.cur)}</small></span></a></li>`;
 }

@@ -2,6 +2,9 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.48', date: '2026-12-25', items: [
+    'Account registers no longer show a year on each date, such as 2 Jan, because the month headings already show it. Past years now have month headings too.',
+  ] },
   { v: '1.46', date: '2026-12-25', items: [
     'In account registers, "Due" now sits under the date of a future entry instead of running into the payee.',
     'Dates in other years are shortened in lists, such as 2 Jan ’27, so they no longer run into the payee.',
