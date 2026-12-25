@@ -284,11 +284,17 @@ export function compareTake(L, today, dob, id, draft = null) {
     if (P.needDob) return null;
     const y = P.pots.find((p) => p.a.id === id);
     const total = Object.values(y.sim.draw).reduce((s, v) => s + v, 0) + Object.values(y.sim.ann).reduce((s, v) => s + v, 0) + Object.values(y.sim.lump).reduce((s, v) => s + v, 0);
-    // all your retirement income after tax (tax-free lump sums included), and the tax paid on it, to the end of the plan
-    const netAll = P.rows.reduce((s2, r) => s2 + r.net + (r.lump || 0), 0);
-    const taxAll = P.rows.reduce((s2, r) => s2 + r.tax, 0);
-    const grossAll = P.rows.reduce((s2, r) => s2 + r.gross + (r.lump || 0), 0);
-    return { name, mine: !take || take === draft, take: take || y.take, label: y.label, income: ages.map((g) => potOnly(P, g)), totalIncome: ages.map((g) => at(P, g)?.gross || 0), total, left: y.sim.left, runsOut: y.sim.runsOut, rate: y.sim.rate, netAll, taxAll, taxRate: grossAll ? taxAll / grossAll : 0 };
+    // This pot's own figures. Its tax is the extra tax you pay because of it: the tax on all your
+    // income each year, less the tax you'd pay on your other income without this pot.
+    let potGross = 0, potTax = 0, potTaxFree = 0;
+    for (const r of P.rows) {
+      const draw = y.sim.draw[r.age] || 0, ann = y.sim.ann[r.age] || 0, lump = y.sim.lump[r.age] || 0;
+      const free = P.plan.tfc === 'each' && y.tfcOn ? Math.min(Math.round(draw / 4), r.taxFree) : 0;
+      const taxableOther = Math.max(0, r.gross - r.taxFree - (draw + ann - free));
+      const without = Math.round(estimateTax(taxYearOf(today), { other: taxableOther }).other.tax || 0);
+      potGross += draw + ann + lump; potTaxFree += free + lump; potTax += Math.max(0, r.tax - without);
+    }
+    return { name, mine: !take || take === draft, take: take || y.take, label: y.label, income: ages.map((g) => potOnly(P, g)), totalIncome: ages.map((g) => at(P, g)?.gross || 0), total, left: y.sim.left, runsOut: y.sim.runsOut, rate: y.sim.rate, potGross, potTax, potTaxFree, potNet: potGross - potTax, taxRate: potGross ? potTax / potGross : 0, sim: y.sim };
   }) };
 }
 

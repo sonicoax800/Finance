@@ -161,14 +161,37 @@ export function installRetire(api) {
     const l = L(), dob = dobOf();
     const C = compareTake(l, todayISO(), dob, id, draft);
     if (!C) { api.toast('Add your date of birth first'); return; }
-    // ranked by what you keep: all retirement income after tax, to the end of the plan
-    const ranked = C.rows.map((r, i) => ({ ...r, i })).sort((x, y) => y.netAll - x.netAll);
-    const top = ranked[0], leastTax = [...ranked].sort((x, y) => x.taxRate - y.taxRate)[0], mostLeft = [...ranked].sort((x, y) => y.left - x.left)[0];
-    const badge = (r) => [r === top ? '<i class="rk-b best">Most after tax</i>' : '', r === leastTax ? '<i class="rk-b">Least tax</i>' : '', r === mostLeft && r.left > 0 ? '<i class="rk-b">Most left to pass on</i>' : '', r.mine ? '<i class="rk-b mine">Yours</i>' : ''].join('');
+    // ranked by what this pot gives you after the tax it causes, to the end of the plan
+    const plan = planSettings(l);
+    const ranked = C.rows.map((r, i) => ({ ...r, i })).sort((x, y) => y.potNet - x.potNet);
+    const top = ranked[0], mine = ranked.find((r) => r.mine) || ranked[0];
+    const leastTax = [...ranked].sort((x, y) => x.taxRate - y.taxRate)[0], mostLeft = [...ranked].sort((x, y) => y.left - x.left)[0];
+    const years = Math.max(1, C.untilAge - C.startAge);
+    const badge = (r) => [r === top ? '<i class="rk-b best">Most for you</i>' : '', r === leastTax ? '<i class="rk-b">Least tax</i>' : '', r === mostLeft && r.left > 0 ? '<i class="rk-b">Most left to pass on</i>' : '', r.mine ? `<i class="rk-b mine">${draft ? 'Your changes' : 'Your plan'}</i>` : ''].join('');
+    // why the top option comes out best, in plain words
+    const why = [];
+    if (top.take.mode === 'annuity' || top.take.mode === 'mix') {
+      why.push(`At ${top.rate}% a year, the annuity pays more than the pot can safely give through drawdown at ${plan.growth}% growth, and it carries on for life however long you live.`);
+      if (top.take.annuityType === 'level') {
+        const rising = ranked.find((r) => r.take.mode === 'annuity' && r.take.annuityType === 'rpi');
+        const cross = rising && Object.keys(rising.sim.ann).map(Number).sort((m, n) => m - n).find((g) => (rising.sim.ann[g] || 0) > (top.sim.ann[g] || 0));
+        if (cross) why.push(`Being level, it buys less each year as prices rise. An annuity that rises with inflation starts lower and pays more each year from age ${cross}; level still comes out ahead by ${C.untilAge}, but rising would pull ahead if you live longer.`);
+      }
+    } else {
+      why.push(`Keeping the pot invested at ${plan.growth}% growth pays more over the plan than an annuity at today's rates${top.left > 0 ? `, and leaves ${whole(top.left)} to pass on` : ''}.`);
+    }
+    if (leastTax !== top && leastTax.taxRate < top.taxRate - 0.003) why.push(`${leastTax.name} pays the least tax (${Math.round(leastTax.taxRate * 100)}% of what the pot pays, against ${Math.round(top.taxRate * 100)}%), because it takes more in the years before your State Pension, when your other income is lower, but it gives less overall.`);
+    const lead = `<b>${esc(top.name)}</b> gives you the most from this pot: about <b>${whole(top.potNet)}</b> after tax by age ${C.untilAge}, an average of ${whole(Math.round(top.potNet / years))} a year.${top === mine ? ` That's ${draft ? 'your changes' : 'your current plan'}.` : ` That's ${whole(top.potNet - mine.potNet)} more than ${draft ? 'your changes' : 'your current plan'} (${esc(mine.label.charAt(0).toLowerCase() + mine.label.slice(1))}).`}`;
     const w = api.modal(`Ways to take ${C.a.name}`, `<div class="form cmp">
-      <p class="small">Ranked by your whole retirement income after tax to age ${C.untilAge}, including tax-free cash and your other pensions, since taking this pot one way or another changes the tax on everything. The figures under each option are this pot's own income a year, in today's money.</p>
+      <div class="cmp-story"><p>${lead}</p>${why.map((x) => `<p>${x}</p>`).join('')}<p class="small">The catch with annuities: once bought they can't be changed, and they usually leave nothing to pass on. Drawdown stays flexible, but it can run out if markets do badly or you live longer than planned.</p></div>
+      <details class="cmp-help"><summary>What the numbers mean</summary><ul>
+        <li><b>After tax, in all</b>: everything this pot pays you to age ${C.untilAge}, including tax-free cash, less the extra income tax you pay because of it. In today's money.</li>
+        <li><b>Tax, in all</b>: that extra income tax, on top of the tax on your State Pension and other pensions, and what share of the pot's income it is.</li>
+        <li><b>Left at ${C.untilAge}</b>: what's still in the pot at the end of your plan, which could pass to your family. An annuity leaves nothing.</li>
+        <li><b>This pot at ${C.ages[0]}</b> and so on: what the pot pays you in that year, before tax.</li>
+        <li>Options are ranked by <b>After tax, in all</b>. The best is in green.</li></ul></details>
       <ol class="cmp-list">${ranked.map((r, k) => `<li class="${r === top ? 'best' : ''} ${r.mine ? 'mine' : ''}"><div class="cmp-h"><span class="rk">${k + 1}</span><span class="cmp-t"><b>${esc(r.name)}</b><small>${esc(r.label)}${r.runsOut ? ` · <span class="neg">runs out at ${r.runsOut}</span>` : ''}</small><span class="rk-bs">${badge(r)}</span></span>${!r.mine ? `<button class="link" data-use="${r.i}">Use this</button>` : ''}</div>
-        <div class="cmp-key"><span><small>After tax, in all</small><b>${whole(r.netAll)}</b>${r !== top ? `<small class="neg">${whole(r.netAll - top.netAll)}</small>` : '<small>&nbsp;</small>'}</span><span><small>Tax, in all</small><b>${whole(r.taxAll)}</b><small>${Math.round(r.taxRate * 100)}% of income</small></span><span><small>Left at ${C.untilAge}</small><b>${r.left ? whole(r.left) : '—'}</b><small>&nbsp;</small></span></div>
+        <div class="cmp-key"><span><small>After tax, in all</small><b>${whole(r.potNet)}</b>${r !== top ? `<small class="neg">${whole(r.potNet - top.potNet)}</small>` : '<small>best</small>'}</span><span><small>Tax, in all</small><b>${whole(r.potTax)}</b><small>${Math.round(r.taxRate * 100)}% of its income</small></span><span><small>Left at ${C.untilAge}</small><b>${r.left ? whole(r.left) : '—'}</b><small>&nbsp;</small></span></div>
         <div class="cmp-figs">${C.ages.map((g, j) => `<span><small>This pot at ${g}</small><b>${whole(r.income[j])}</b></span>`).join('')}</div></li>`).join('')}</ol>
       <p class="foot">Annuity rates are ${ANNUITY_RATES_NOTE}. Drawdown assumes your growth and inflation figures every year; real returns go up and down, and a pot can run out sooner. An annuity gives certainty for life but nothing to pass on unless you choose a guarantee or joint life. A guide to compare, not advice: Pension Wise (free, from MoneyHelper) can talk it through.</p></div>`);
     $$('[data-use]', w).forEach((btn) => btn.addEventListener('click', () => { const r = C.rows[+btn.dataset.use]; setPen(id, { take: r.take }); api.closeModal(); api.toast(`Using: ${r.name}`); }));
