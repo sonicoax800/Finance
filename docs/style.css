@@ -831,3 +831,22 @@ h3.sub { font-size: 14px; margin: 14px 0 4px; }
 .ib-top small { color: var(--muted); font-size: 12px; }
 .ib-go { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; margin-top: 8px; }
 .ib-go select { font: inherit; font-size: 15px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); min-width: 0; }
+/* bill calendar */
+.rtabs.three-tabs button { flex: 1; }
+.cal-nav { margin-top: 8px; }
+.cal-nav b { color: var(--ink); }
+.cal-head, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-head { margin: 12px 0 4px; font-size: 11px; color: var(--muted); text-align: center; font-weight: 600; }
+.cd { aspect-ratio: 1 / 1.05; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; padding: 5px 1px 2px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; min-width: 0; cursor: pointer; }
+.cd.pad { border: 0; background: none; cursor: default; }
+.cd b { font-size: 13px; font-weight: 600; }
+.cd small { font-size: 9.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; max-width: 100%; color: var(--ink-2, var(--ink)); }
+.cd.h1 { background: color-mix(in srgb, var(--neg) 10%, var(--card)); }
+.cd.h2 { background: color-mix(in srgb, var(--neg) 20%, var(--card)); }
+.cd.h3 { background: color-mix(in srgb, var(--neg) 32%, var(--card)); }
+.cd.h4 { background: color-mix(in srgb, var(--neg) 46%, var(--card)); }
+.cd.past { opacity: .62; }
+.cd.today b { background: var(--brand); color: #fff; border-radius: 99px; padding: 0 6px; }
+.cd.sel { outline: 2px solid var(--brand); outline-offset: 1px; }
+@media (max-width: 360px) { .cd small { display: none; } }
+.cal-nav a { color: var(--pos); font-weight: 600; }

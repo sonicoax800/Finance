@@ -1,6 +1,7 @@
 // Screens for the monthly review, subscriptions and what-if sums.
 import { fmt, fmtDate, todayISO, accountById, FREQUENCIES, balanceOf } from './ledger.js';
-import { monthlyReview, subscriptions, categoryTrends, prevMonth, whatIfLoan, whatIfPurchase, whatIfIsa, netWorthOn } from './insights.js';
+import { monthlyReview, subscriptions, categoryTrends, prevMonth, whatIfLoan, whatIfPurchase, whatIfIsa, netWorthOn, yearReview } from './insights.js';
+import { pairedBars, monthLabel } from './charts.js';
 import { incomePlan, planSettings } from './retire.js';
 
 export function installInsights(api) {
@@ -51,6 +52,38 @@ export function installInsights(api) {
       <section class="card"><div class="report-head"><h2>Biggest payments</h2></div><ul class="kv">${r.biggest.map((t) => `<li data-act="editTxn" data-id="${t.id}"><span>${esc(t.payee || '—')}<small> ${fmtDate(t.date)}</small></span><b>${whole(-t.amount)}</b></li>`).join('') || '<li>None</li>'}</ul></section>
       ${up.length ? `<section class="card"><div class="report-head"><h2>Rising faster than prices</h2></div><p class="small">The last 12 months against the 12 before.</p>
         <ul class="kv">${up.map((x) => `<li><span>${esc(x.name)}<small> ${whole(x.before)} to ${whole(x.now)} a year</small></span><b class="neg">${pct(x.change)}</b></li>`).join('')}</ul></section>` : ''}`;
+  };
+
+  // ---------------- year in review
+  api.notices.push(() => {
+    const today = todayISO(); if (today.slice(5, 7) !== '01') return '';
+    const y = +today.slice(0, 4) - 1;
+    let seen = null; try { seen = localStorage.getItem('mfs-year-seen'); } catch { /* */ }
+    if (seen === String(y) || !L().transactions.some((t) => t.date.startsWith(String(y)))) return '';
+    return `<a class="notice" href="#/year/${y}" data-act="yearSeen" data-y="${y}"><b>Your ${y} in review is ready</b><span>Open</span></a>`;
+  });
+  actions.yearSeen = (el) => { try { localStorage.setItem('mfs-year-seen', el.dataset.y); } catch { /* */ } location.hash = '#/year/' + el.dataset.y; };
+  views.year = (arg) => {
+    const l = L(), today = todayISO();
+    const y = /^\d{4}$/.test(arg || '') ? +arg : (today.slice(5, 7) === '01' ? +today.slice(0, 4) - 1 : +today.slice(0, 4));
+    const r = yearReview(l, y, today);
+    const ch = (now, then, goodUp) => { if (!then) return ''; const x = (now - then) / then; if (Math.abs(x) < 0.005) return `<small>same as ${y - 1}</small>`; return `<small class="${(x > 0) === !!goodUp ? 'pos' : 'neg'}">${pct(x)} on ${y - 1}</small>`; };
+    const mName = (k) => new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+    return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/review">Help</a></header>
+      <h1 class="pad">${y} in review</h1>
+      <nav class="rev-nav"><a href="#/year/${y - 1}">‹ ${y - 1}</a><b>${y}${r.partial ? ' so far' : ''}</b>${y < +today.slice(0, 4) ? `<a href="#/year/${y + 1}">${y + 1} ›</a>` : '<span></span>'}</nav>
+      <section class="card wide"><div class="stat-row">
+        <div><span>Money in</span><b>${whole(r.cur.in)}</b>${ch(r.cur.in, r.prev.in, true)}</div>
+        <div><span>Spent</span><b>${whole(r.cur.out)}</b>${ch(r.cur.out, r.prev.out, false)}</div>
+        <div><span>${r.cur.net >= 0 ? 'Saved' : 'Overspent'}</span><b class="${r.cur.net >= 0 ? 'pos' : 'neg'}">${whole(Math.abs(r.cur.net))}</b>${r.rate != null ? `<small>${Math.round(r.rate * 100)}% of money in</small>` : ''}</div></div>
+        ${r.netWorthChange != null ? `<p class="small">Net worth ${r.netWorthChange >= 0 ? 'grew' : 'fell'} by <b>${whole(Math.abs(r.netWorthChange))}</b> over the year, to ${whole(r.netWorth)}.</p>` : ''}
+        ${r.months.length > 1 ? api.chart((h) => pairedBars(h, r.months.map((m) => ({ label: monthLabel(m.month, false), tip: monthLabel(m.month), a: m.in, b: m.out })), { names: ['In', 'Out'], height: 190 })) : ''}
+        ${r.best && r.worst ? `<p class="small">Best month for saving: <b>${mName(r.best.month)}</b> (${whole(r.best.net)}). Most spent: <b>${mName(r.worst.month)}</b> (${whole(r.worst.out)}).</p>` : ''}</section>
+      ${r.catRows.length ? `<section class="card"><div class="report-head"><h2>Where it went</h2></div>
+        <ul class="kv">${r.catRows.slice(0, 10).map((c) => `<li><span>${esc(c.name)}${c.prev ? ` <small class="${c.v > c.prev ? 'neg' : 'pos'}">${pct((c.v - c.prev) / c.prev)}</small>` : ' <small>new</small>'}</span><b>${whole(c.v)}</b></li>`).join('')}</ul></section>` : ''}
+      <section class="card"><div class="report-head"><h2>Biggest payments</h2></div><ul class="kv">${r.big.map((t) => `<li data-act="editTxn" data-id="${t.id}"><span>${esc(t.payee || '—')}<small> ${fmtDate(t.date)}</small></span><b>${whole(-t.amount)}</b></li>`).join('') || '<li>None</li>'}</ul>
+        ${r.subsCount ? `<p class="small">Regular payments now cost <b>${whole(r.subsYearly)}</b> a year across ${r.subsCount}. <a href="#/subscriptions">See them</a></p>` : ''}</section>
+      <p class="foot pad">Calendar year. Transfers between your own accounts and pension accounts aren't counted. For tax years, see Reports › Tax.</p>`;
   };
 
   // ---------------- subscriptions

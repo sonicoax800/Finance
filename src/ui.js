@@ -30,6 +30,7 @@ import { installPortfolio } from './ui-portfolio.js';
 import { installRecords } from './ui-records.js';
 import { installSetup } from './ui-setup.js';
 import { installInbox } from './ui-inbox.js';
+import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
 // Extension points used by the feature modules (ui-*.js).
@@ -63,7 +64,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -181,7 +182,7 @@ function navLabel(h) {
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
     import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
-    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', whatsnew: "What's new" };
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new" };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -249,7 +250,7 @@ actions.installApp = async () => {
   modal(isIOS() ? 'Add to Home Screen' : 'Install the app', `<div class="form">${steps}</div>`);
 };
 window.addEventListener('mfs-installable', () => { if (location.hash.startsWith('#/more')) render(); });
-const COLS = new Set(['review', 'whatif', 'gifts', 'property', 'more']);
+const COLS = new Set(['review', 'year', 'whatif', 'gifts', 'property', 'more']);
 const NATIVE = new Set(['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'FORM', 'LABEL']);
 function bind(root) {
   $$('[data-act]', root).forEach((el) => {
@@ -1004,7 +1005,8 @@ function billsView() {
     </li>`;
   };
   const mode = sessionStorage.getItem('billsMode') || 'list';
-  const seg = `<div class="rtabs two-tabs"><button class="${mode === 'list' ? 'on' : ''}" data-act="billsMode" data-v="list">Scheduled payments</button><button class="${mode === 'upcoming' ? 'on' : ''}" data-act="billsMode" data-v="upcoming">Coming up</button></div>`;
+  const seg = `<div class="rtabs three-tabs"><button class="${mode === 'list' ? 'on' : ''}" data-act="billsMode" data-v="list">Payments</button><button class="${mode === 'upcoming' ? 'on' : ''}" data-act="billsMode" data-v="upcoming">Coming up</button><button class="${mode === 'cal' ? 'on' : ''}" data-act="billsMode" data-v="cal">Calendar</button></div>`;
+  if (mode === 'cal' && api.billCalendar) return `<header class="top"><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>${seg}${api.billCalendar()}`;
   if (mode === 'upcoming' && api.upcomingView) return `<header class="top"><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>${seg}${api.upcomingView()}`;
   return `<header class="top"><h1>Scheduled</h1><button class="icon" data-act="newSchedule" aria-label="New scheduled payment">＋</button></header>
     ${seg}
@@ -1245,6 +1247,7 @@ function moreView() {
     ${installRow()}
     ${group('Understand it', [
       row('#/review', 'review', 'g', 'Monthly review'),
+      row(`#/year/${todayISO().slice(5, 7) === '01' ? +todayISO().slice(0, 4) - 1 : todayISO().slice(0, 4)}`, 'review', 'g', 'Year in review'),
       row('#/subscriptions', 'repeat', 'g', 'Regular payments'),
       row('#/whatif', 'whatif', 'g', 'What if…'),
     ])}

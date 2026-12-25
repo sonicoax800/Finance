@@ -10,7 +10,7 @@ export const prevMonth = (k, n = 1) => { const [y, m] = k.split('-').map(Number)
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0; };
 
 // Money in and out of your accounts (transfers between them don't count), by category
-function totals(L, from, to) {
+export function totals(L, from, to) {
   let inn = 0, out = 0;
   const cats = new Map();
   for (const t of L.transactions) {
@@ -149,3 +149,28 @@ export function goalPace(L, g, today) {
   return { perMonth, eta, onTrack: !g.date || eta <= g.date };
 }
 export const netWorthOn = (L, date) => netWorthSeries(L, date).at(-1)?.value ?? 0;
+
+// ---------- year in review (calendar year) ----------
+export function yearReview(L, year, today) {
+  const from = `${year}-01-01`, to = `${year}-12-31` < today ? `${year}-12-31` : today;
+  const cur = totals(L, from, to), prev = totals(L, `${year - 1}-01-01`, `${year - 1}-12-31`);
+  const months = [];
+  for (let m = 1; m <= 12; m++) {
+    const k = `${year}-${String(m).padStart(2, '0')}`;
+    if (`${k}-01` > to) break;
+    const t = totals(L, `${k}-01`, monthEnd(k) < to ? monthEnd(k) : to);
+    months.push({ month: k, in: t.in, out: t.out, net: t.net });
+  }
+  const catRows = [...cur.cats].map(([name, v]) => ({ name, v, prev: prev.cats.get(name) || 0 })).sort((a, b) => b.v - a.v);
+  const big = L.transactions.filter((t) => !t.to && !t.inv && t.amount < 0 && t.date >= from && t.date <= to && accountById(L, t.account)?.type !== 'pension').sort((a, b) => a.amount - b.amount).slice(0, 5);
+  const nw = netWorthSeries(L, to);
+  const nwEnd = nw.find((p) => p.month === to.slice(0, 7))?.value ?? nw.at(-1)?.value ?? null;
+  const nwStart = nw.find((p) => p.month === `${year - 1}-12`)?.value ?? null;
+  const withMoney = months.filter((m) => m.in || m.out);
+  const best = withMoney.length ? withMoney.reduce((a, b) => (b.net > a.net ? b : a)) : null;
+  const worst = withMoney.length ? withMoney.reduce((a, b) => (b.out > a.out ? b : a)) : null;
+  const subs = subscriptions(L, to);
+  return { year, from, to, partial: to < `${year}-12-31`, cur, prev, months, catRows, big, best, worst,
+    netWorth: nwEnd, netWorthChange: nwEnd != null && nwStart != null ? nwEnd - nwStart : null,
+    rate: cur.in > 0 ? cur.net / cur.in : null, subsYearly: subs.reduce((s, x) => s + x.yearly, 0), subsCount: subs.length };
+}
