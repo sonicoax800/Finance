@@ -5,7 +5,7 @@ import { estimateTax } from './tax.js';
 import { statements, kindOf, dbGrowth, ageOn, spaDate } from './pension.js';
 import {
   incomePlan, planSettings, taxFreeCash, estate, allowanceSummary, contributionsByYear, projectPot, chargeCost, drawdown, dbAt,
-  stateFull, LSA, NRB, RNRB, INCREASE_MODES, increaseLabel, potGrowthRate, takeOf, annuityRate, ANNUITY_TYPES, ANNUITY_RATES_NOTE, compareTake,
+  stateFull, LSA, NRB, RNRB, INCREASE_MODES, increaseLabel, potGrowthRate, tfcValue, takeOf, annuityRate, ANNUITY_TYPES, ANNUITY_RATES_NOTE, compareTake,
 } from './retire.js';
 import { taxYearOf } from './ledger.js';
 
@@ -72,9 +72,9 @@ export function installRetire(api) {
       <p class="foot">${nom ? `In the pounds of each year, with prices rising ${p.inflation}% a year.` : "In today's money: what each year's income would buy now. A pension that rises with inflation stays level; one with a cap below inflation slopes down."} A guide only: investments can fall as well as rise.</p></section>
     <section class="card"><div class="report-head"><h2>Where it comes from</h2></div><p class="small">Tap one to see how it's worked out, or to change when you take it.</p>
       <div class="srcs">${sources.map((x) => x.html).join('')}</div>
-      <details class="yby"><summary>Year by year</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>State</th><th>Final sal.</th><th>Pots</th><th>Tax-free</th><th>Tax</th><th>After tax</th></tr></thead><tbody>
-        ${P.rows.map((r) => `<tr><td>${r.age}</td><td>${whole(r.state)}</td><td>${whole(r.db)}</td><td>${whole(r.pots + r.taxFree)}</td><td>${whole(r.taxFree + (r.lump || 0))}${r.lump ? '*' : ''}</td><td>${whole(r.tax)}</td><td>${whole(r.net)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="foot">Tax-free: the part of pot payments that isn't taxed. * includes a tax-free lump sum that year. Your personal allowance is taken off before tax is worked out.</p></details>
+      <details class="yby"><summary>Year by year</summary><div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Age</th><th>State</th><th>Final sal.</th><th>Pots</th><th>Tax-free</th><th>Tax</th><th>Tax saved</th><th>After tax</th></tr></thead><tbody>
+        ${P.rows.map((r) => `<tr><td>${r.age}</td><td>${whole(r.state)}</td><td>${whole(r.db)}</td><td>${whole(r.pots + r.taxFree)}</td><td>${whole(r.taxFree + (r.lump || 0))}${r.lump ? '*' : ''}</td><td>${whole(r.tax)}</td><td>${r.taxSaved ? whole(r.taxSaved) : '—'}</td><td>${whole(r.net)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="foot">Tax-free: the part of pot payments that isn't taxed. Tax saved: the income tax you'd pay that year if that part were taxed too. * includes a tax-free lump sum that year. Your personal allowance is taken off before tax is worked out.</p></details>
       <p class="foot">Growth is after each pot's charges and inflation. Final salary and State Pension are assumed to keep up with prices. Tax uses this year's rates for England, Wales and Northern Ireland.</p></section>`;
   };
   actions.planEdit = () => {
@@ -230,6 +230,20 @@ export function installRetire(api) {
       <ul class="kv">${t.pots.map((x) => `<li><span>${esc(x.a.name)}</span><b>${x.off ? '<small>not taking</small>' : whole(x.quarter)}</b></li>`).join('')}${t.finals.filter((x) => x.lump).map((x) => `<li><span>${esc(x.a.name)} lump sum</span><b>${whole(x.lump)}</b></li>`).join('')}</ul>
       ${t.capped ? `<p class="notice-inline">Together these are more than the ${whole(t.left)} you have left; the rest would be taxed as income.</p>` : `<p class="foot">Final salary lump sums use part of the same allowance.</p>`}
       ${how ? `<h3 class="sub">How your plan uses it</h3>${seg}${how}` : ''}</section>`;
+  };
+  // What the tax-free quarter is worth, three ways
+  R.tfcValueCard = () => {
+    const dob = dobOf(); if (!dob) return '';
+    const v = tfcValue(L(), todayISO(), dob); if (!v || !v.each.P.pots.length) return '';
+    const p = planSettings(L()), years = Math.max(1, v.each.P.rows.length);
+    const rows = [['No lump sum (a quarter of each payment tax-free)', v.each, 'each'], ['Lump sum at the start', v.upfront, 'upfront'], ['No tax-free cash at all', v.none, null]];
+    const best = Math.max(v.each.kept, v.upfront.kept);
+    const diff = v.each.kept - v.upfront.kept;
+    return `<section class="card"><div class="report-head"><h2>What tax-free cash saves you</h2></div>
+      <p>Taking a quarter of your pots tax-free saves about <b>${whole(v.savedEach)}</b> in income tax over your retirement, to age ${p.untilAge}: around ${whole(Math.round(v.savedEach / years))} a year, in today's money.</p>
+      <ul class="kv tfv">${rows.map(([name, x, mode]) => `<li class="${x.kept === best ? 'best' : ''}"><span>${name}${mode === p.tfc ? ' <i class="rk-b mine">Your plan</i>' : ''}<small>Tax ${whole(x.tax)} · kept after tax ${whole(x.kept)}</small></span>${mode && mode !== p.tfc ? `<button class="link" data-act="tfcMode" data-v="${mode}">Use</button>` : ''}</li>`).join('')}</ul>
+      <p class="small">${Math.abs(v.savedEach - v.savedUpfront) < 50000 ? 'A lump sum and no lump sum save about the same tax, because a quarter is tax-free either way. ' : ''}${diff > 0 ? `With no lump sum the money stays invested and keeps growing, so you keep about ${whole(diff)} more over the plan. A lump sum gives you cash at the start, for example to clear a mortgage; these figures assume it's spent or kept as cash, and invested elsewhere it could grow too.` : diff < 0 ? `Here a lump sum leaves you ${whole(-diff)} better off.` : ''}</p>
+      <p class="foot">Income tax only, at this year's rates for England, Wales and Northern Ireland. There's no National Insurance on pension income: State Pension, workplace and personal pensions and annuities are all free of it.</p></section>`;
   };
   actions.tfcMode = (el) => api.store.apply({ type: 'setSettings', settings: { penPlan: { ...(L().settings?.penPlan || {}), tfc: el.dataset.v } } });
   actions.tfcEdit = () => {

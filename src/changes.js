@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.45', date: '2026-12-25', items: [
+    'What tax-free cash saves you: income tax and money kept to the end of your plan with no lump sum, with a lump sum at the start, and with no tax-free cash, on Pensions › Income and Pensions › Tax.',
+    'The year-by-year retirement table has a Tax saved column, showing what the tax-free quarter saves each year.',
+  ] },
   { v: '1.44', date: '2026-12-25', items: [
     'Clearer tax-free cash: choose a lump sum at the start, or no lump sum with a quarter of every payment tax-free on top of your personal allowance. Retirement income now says how much is tax-free each year, the year-by-year table has a Tax-free column, and Pensions › Tax explains how your plan uses the £268,275 allowance.',
   ] },

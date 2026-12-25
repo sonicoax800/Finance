@@ -91,9 +91,9 @@ export function installPension(api) {
     let body;
     if (tab === 'income') {
       const eaNote = ea ? `<p class="foot pad">${ea.date <= today ? `You've been able to take a pension pot since ${fmtDate(ea.date)} (age ${ea.age}).` : `You can usually take a pension pot from ${fmtDate(ea.date)} (age ${ea.age}).`}${ea.window ? ' The minimum age rises from 55 to 57 on 6 April 2028, unless a scheme gives you a protected pension age.' : ''}</p>` : '';
-      body = `${dobBit}${R.incomeCard(s)}${eaNote}`;
+      body = `${dobBit}${R.incomeCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${eaNote}`;
     } else if (tab === 'tax') {
-      body = `${R.tfcCard(s)}${R.allowanceCard(s)}${R.estateCard(s)}`;
+      body = `${R.tfcCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${R.allowanceCard(s)}${R.estateCard(s)}`;
     } else {
       body = `${dobBit}${R.stateCta(s)}
         ${s.pots.length ? `<div class="group-head"><h2>Pots</h2><span>${whole(s.potTotal)}</span></div><ul class="list accts">${s.pots.map(potRow).join('')}</ul>` : ''}

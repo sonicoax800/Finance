@@ -194,7 +194,7 @@ export function incomePlan(L, today, dob, override = {}) {
       const p = projectPot(L, a.id, today, from, plan);
       const atStart = toBase(L, p.real, currencyOf(L, a.id));
       let lump = 0;
-      const tfcOn = a.pension?.tfc !== false;
+      const tfcOn = a.pension?.tfc !== false && !plan.noTfc;
       if (plan.tfc === 'upfront' && tfcOn) { lump = Math.min(Math.round(atStart / 4), tfcLeft0); tfcLeft0 -= lump; }
       const rest = atStart - lump;
       const years = Math.max(1, Math.round((Date.parse(end) - Date.parse(from)) / YEAR));
@@ -249,10 +249,12 @@ export function incomePlan(L, today, dob, override = {}) {
     }
     const taxable = state + db + fromPots - taxFree;
     const tax = Math.round(estimateTax(taxYearOf(today), { other: taxable }).other.tax || 0);
+    // what the tax-free quarter saves this year: the tax if that part were taxed too
+    const taxSaved = taxFree ? Math.round(estimateTax(taxYearOf(today), { other: taxable + taxFree }).other.tax || 0) - tax : 0;
     const potLump = pots.reduce((s, x) => s + (x.sim.lump[age] || 0), 0);
     const potsLeft = pots.reduce((s, x) => s + (x.sim.potAt[age + 1] ?? 0), 0);
     const nominal = Math.pow(1 + plan.inflation / 100, Math.max(0, (Date.parse(d0) - Date.parse(today)) / YEAR));
-    rows.push({ nominal, age, from: d0, state, db, pots: fromPots - taxFree, annuity, taxFree, lump: potLump + dbLump, gross: state + db + fromPots, tax, net: state + db + fromPots - tax, potsLeft });
+    rows.push({ nominal, age, from: d0, state, db, pots: fromPots - taxFree, annuity, taxFree, lump: potLump + dbLump, gross: state + db + fromPots, tax, taxSaved, net: state + db + fromPots - tax, potsLeft });
   }
   const first = rows[0], full = rows.find((x) => x.state > 0 && rows.indexOf(x) > 0 && x.state === Math.max(...rows.map((y) => y.state)));
   const leftAtEnd = pots.reduce((s, x) => s + x.sim.left, 0);
@@ -373,4 +375,20 @@ export function estate(L, today) {
   const bands = NRB + rnrb;
   const iht = (v) => Math.max(0, Math.round((v - bands) * 0.4));
   return { other, home, pots, before: other, after: total, bands, rnrb, ihtBefore: iht(other), ihtAfter: iht(total), from: PENSIONS_IN_IHT, applies: today >= PENSIONS_IN_IHT };
+}
+
+// What tax-free cash is worth: total tax and money kept to the end of the plan with no lump sum,
+// with a lump sum at the start, and with no tax-free cash at all. Income tax only: there is no
+// National Insurance on pension income.
+export function tfcValue(L, today, dob) {
+  const run = (o) => {
+    const P = incomePlan(L, today, dob, o);
+    if (P.needDob) return null;
+    const tax = P.rows.reduce((s, r) => s + r.tax, 0), lumps = P.rows.reduce((s, r) => s + (r.lump || 0), 0);
+    return { tax, kept: P.rows.reduce((s, r) => s + r.net, 0) + lumps, lumps, gross: P.rows.reduce((s, r) => s + r.gross, 0) + lumps, P };
+  };
+  const each = run({ tfc: 'each' }), upfront = run({ tfc: 'upfront' }), none = run({ noTfc: true, tfc: 'upfront' });
+  if (!each) return null;
+  const db = each.P.finals.reduce((s, x) => s + (x.lump || 0), 0);
+  return { each, upfront, none, savedEach: none.tax - each.tax, savedUpfront: none.tax - upfront.tax, dbLump: db, mode: planSettings(L).tfc };
 }
