@@ -4,6 +4,7 @@ export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 Octobe
 export const CHANGES = [
   { v: '1.46', date: '2026-12-25', items: [
     'In account registers, "Due" now sits under the date of a future entry instead of running into the payee.',
+    'Dates in other years are shortened in lists, such as 2 Jan ’27, so they no longer run into the payee.',
     'A switch in each register shows all future entries or just the next 7 days. Your choice applies to every account and every device.',
   ] },
   { v: '1.45', date: '2026-12-25', items: [
