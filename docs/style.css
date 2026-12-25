@@ -115,7 +115,7 @@ details .list { margin-top: 6px; }
 .a { text-align: right; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; flex: none; }
 .a b { font: 600 16px var(--serif); font-variant-numeric: lining-nums tabular-nums; }
 .future { opacity: .55; }
-.future .d::after { content: " · due"; }
+.future .d::after { content: "Due"; display: block; font-size: 11px; font-weight: 600; margin-top: 2px; letter-spacing: .02em; }
 .opening { color: var(--muted); font-size: 14px; }
 
 /* navigation */
@@ -976,3 +976,6 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .tfv li > span { display: flex; flex-direction: column; gap: 2px; }
 .tfv li small { color: var(--muted); font-size: 12.5px; }
 .tfv li.best { background: color-mix(in srgb, var(--pos) 12%, var(--card)); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+.reg-future { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 16px 8px; }
+.reg-future .seg { margin: 0; }
+.reg-hidden { margin-top: 0; }

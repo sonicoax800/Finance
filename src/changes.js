@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.46', date: '2026-12-25', items: [
+    'In account registers, "Due" now sits under the date of a future entry instead of running into the payee.',
+    'A switch in each register shows all future entries or just the next 7 days. Your choice applies to every account and every device.',
+  ] },
   { v: '1.45', date: '2026-12-25', items: [
     'What tax-free cash saves you: income tax and money kept to the end of your plan with no lump sum, with a lump sum at the start, and with no tax-free cash, on Pensions › Income and Pensions › Tax.',
     'The year-by-year retirement table has a Tax saved column, showing what the tax-free quarter saves each year.',

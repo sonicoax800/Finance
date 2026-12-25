@@ -439,15 +439,23 @@ function registerView(id) {
 }
 // Last 12 months always in full; older transactions folded into calendar years.
 function registerGroups(id, rows, today, searching) {
+  // (rows may be trimmed to the next 7 days of future entries below)
   if (!rows.length) return '<ul class="list reg"><li class="empty">No transactions</li></ul>';
   const d = new Date(Date.parse(today)); d.setUTCFullYear(d.getUTCFullYear() - 1); d.setUTCDate(d.getUTCDate() + 1);
   const cutoff = d.toISOString().slice(0, 10);
+  // future-dated entries: all of them, or only the next 7 days
+  const mode = store.ledger.settings?.regFuture || 'all';
+  const week = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+  const future = rows.filter((r) => r.txn.date > today);
+  const hidden = mode === 'week' && !searching ? future.filter((r) => r.txn.date > week).length : 0;
+  if (hidden) rows = rows.filter((r) => r.txn.date <= week);
   const recent = rows.filter((r) => r.txn.date >= cutoff);
+  const futureSeg = future.length ? `<div class="reg-future"><span class="small">Future entries</span><div class="seg small"><button class="${mode === 'week' ? 'on' : ''}" data-act="regFuture" data-v="week">Next 7 days</button><button class="${mode !== 'week' ? 'on' : ''}" data-act="regFuture" data-v="all">All</button></div></div>` : '';
   const years = new Map();
   for (const r of rows) if (r.txn.date < cutoff) { const y = r.txn.date.slice(0, 4); if (!years.has(y)) years.set(y, []); years.get(y).push(r); }
   const open = new Set(JSON.parse(sessionStorage.getItem('open:' + id) || '[]'));
-  let html = recent.length ? `<div class="period-head"><h2>Last 12 months</h2><span>${recent.length} transaction${recent.length > 1 ? 's' : ''}</span></div>
-    <ul class="list reg">${withMonths(recent, (r) => regRow(r, today))}</ul>` : '';
+  let html = futureSeg + (hidden ? `<p class="small pad reg-hidden">${hidden} later future entr${hidden === 1 ? 'y is' : 'ies are'} hidden. <button class="link" data-act="regFuture" data-v="all">Show all</button></p>` : '') + (recent.length ? `<div class="period-head"><h2>Last 12 months</h2><span>${recent.length} transaction${recent.length > 1 ? 's' : ''}</span></div>
+    <ul class="list reg">${withMonths(recent, (r) => regRow(r, today))}</ul>` : '');
   for (const [y, list] of years) {
     const isOpen = searching || open.has(y);
     const inn = list.reduce((s, r) => s + (r.amount > 0 ? r.amount : 0), 0), out = list.reduce((s, r) => s + (r.amount < 0 ? -r.amount : 0), 0);
@@ -540,6 +548,7 @@ function detailsList(a) {
 actions.reveal = (el) => { el.textContent = el.textContent.startsWith('•') ? el.dataset.full : '•••• ' + el.dataset.full.replace(/\s/g, '').slice(-4); };
 
 // Month headings between rows in a register
+actions.regFuture = (el) => store.apply({ type: 'setSettings', settings: { regFuture: el.dataset.v }, noUndo: true, noAudit: true });
 function withMonths(rows, render) {
   let last = '';
   return rows.map((r) => {

@@ -77,6 +77,7 @@ export const HELP = [
   {
     id: 'registers', title: 'Registers and years', html: `
 <ul>
+<li><b>Future entries</b> (dated after today, such as scheduled payments entered early) are greyed and marked Due under the date. Use <b>Next 7 days</b> or <b>All</b> above the list to choose how far ahead they're shown; the balance including future-dated entries stays at the top.</li>
 <li>An account's register lists its transactions newest first, with the running balance under each amount. Transactions dated in the future are faded and marked “due”.</li>
 <li>The <b>last 12 months</b>, counted back from today, are always shown in full, whatever the calendar year.</li>
 <li>Older transactions are folded into calendar years. Each year shows <b>＋</b>, the year, the number of transactions, money in and out, and the balance at the end of that year. Tap <b>＋</b> to open a year and <b>−</b> to close it. The app remembers which years are open until you close it.</li>
