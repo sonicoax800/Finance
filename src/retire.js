@@ -256,8 +256,16 @@ export function incomePlan(L, today, dob, override = {}) {
   }
   const first = rows[0], full = rows.find((x) => x.state > 0 && rows.indexOf(x) > 0 && x.state === Math.max(...rows.map((y) => y.state)));
   const leftAtEnd = pots.reduce((s, x) => s + x.sim.left, 0);
+  // how the tax-free allowance is used in this plan: lump sums, or a quarter of each payment
+  const freeRows = rows.filter((r) => r.taxFree > 0);
+  const tfcUse = {
+    lumps: rows.reduce((s, r) => s + (r.lump || 0), 0), withPayments: rows.reduce((s, r) => s + r.taxFree, 0),
+    fromAge: freeRows[0]?.age ?? null, toAge: freeRows.length ? freeRows[freeRows.length - 1].age : null,
+    perYear: freeRows.length ? Math.round(freeRows.reduce((s, r) => s + r.taxFree, 0) / freeRows.length) : 0,
+    unused: Math.max(0, tfcLeft), allowanceLeft: tfcInfo.left,
+  };
   const runsOut = pots.filter((x) => x.sim.runsOut).map((x) => ({ a: x.a, age: x.sim.runsOut }));
-  return { plan, retire, start, pots, potAtRetire, lump, drawPerYear: Math.round(draw), finals, states, rows, first, full, realRate: r, leftAtEnd, runsOut };
+  return { plan, retire, start, pots, potAtRetire, lump, drawPerYear: Math.round(draw), finals, states, rows, first, full, realRate: r, leftAtEnd, runsOut, tfcUse };
 }
 
 // Ways of taking one pot, side by side: your plan, all drawdown, all annuity, half and half, and a bridge to the State Pension

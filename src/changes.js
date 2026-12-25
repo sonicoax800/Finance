@@ -2,6 +2,9 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.44', date: '2026-12-25', items: [
+    'Clearer tax-free cash: choose a lump sum at the start, or no lump sum with a quarter of every payment tax-free on top of your personal allowance. Retirement income now says how much is tax-free each year, the year-by-year table has a Tax-free column, and Pensions › Tax explains how your plan uses the £268,275 allowance.',
+  ] },
   { v: '1.43', date: '2026-12-25', items: [
     'Compare options now shows each pot on its own: what that pot pays you to the end of your plan after the extra tax it adds, rather than all your pensions together.',
     'A summary at the top says which option gives you the most from the pot, by how much compared with your plan, and why, with the trade-offs. "What the numbers mean" explains each figure.',
