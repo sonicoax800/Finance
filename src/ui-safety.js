@@ -151,7 +151,7 @@ export function installSafety(api) {
       <h1 class="pad">Backups</h1>
       <section class="card">
         <div class="stat-row"><div><span>Last backup</span><b>${L().settings?.lastBackupAt ? fmtDate(L().settings.lastBackupAt) : 'None yet'}</b></div>
-        <div><span>Next automatic one</span><b>${freq() === 'weekly' ? (L().settings?.lastBackupAt ? fmtDate(new Date(Date.parse(L().settings.lastBackupAt) + 7 * 86400000).toISOString().slice(0, 10)) : 'next time you open the app') : 'Off'}</b></div></div>
+        <div><span>Next automatic one</span><b>${freq() === 'weekly' ? (L().settings?.lastBackupAt ? fmtDate(new Date(Date.parse(L().settings.lastBackupAt) + 7 * 86400000).toISOString().slice(0, 10)) : '<span class="wrap">When you next open the app</span>') : 'Off'}</b></div></div>
         <div class="seg small center-seg"><button class="${freq() === 'weekly' ? 'on' : ''}" data-act="backupFreq" data-v="weekly">Every week</button><button class="${freq() === 'manual' ? 'on' : ''}" data-act="backupFreq" data-v="manual">Only when I ask</button></div>
         <p class="small">Copies of your ledger are saved in OneDrive, in Apps › ${esc(api.ctx.appFolderName)} › Backups. Every copy from the last 3 months is kept, then one a month. OneDrive's own version history is there too.</p>
         <button class="primary wide" data-act="backupNow">Back up now</button></section>${body}`;
