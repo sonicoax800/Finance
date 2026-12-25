@@ -284,7 +284,11 @@ export function compareTake(L, today, dob, id, draft = null) {
     if (P.needDob) return null;
     const y = P.pots.find((p) => p.a.id === id);
     const total = Object.values(y.sim.draw).reduce((s, v) => s + v, 0) + Object.values(y.sim.ann).reduce((s, v) => s + v, 0) + Object.values(y.sim.lump).reduce((s, v) => s + v, 0);
-    return { name, take: take || y.take, label: y.label, income: ages.map((g) => potOnly(P, g)), totalIncome: ages.map((g) => at(P, g)?.gross || 0), total, left: y.sim.left, runsOut: y.sim.runsOut, rate: y.sim.rate };
+    // all your retirement income after tax (tax-free lump sums included), and the tax paid on it, to the end of the plan
+    const netAll = P.rows.reduce((s2, r) => s2 + r.net + (r.lump || 0), 0);
+    const taxAll = P.rows.reduce((s2, r) => s2 + r.tax, 0);
+    const grossAll = P.rows.reduce((s2, r) => s2 + r.gross + (r.lump || 0), 0);
+    return { name, mine: !take || take === draft, take: take || y.take, label: y.label, income: ages.map((g) => potOnly(P, g)), totalIncome: ages.map((g) => at(P, g)?.gross || 0), total, left: y.sim.left, runsOut: y.sim.runsOut, rate: y.sim.rate, netAll, taxAll, taxRate: grossAll ? taxAll / grossAll : 0 };
   }) };
 }
 

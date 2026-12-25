@@ -6,6 +6,7 @@ export const CHANGES = [
     'Annuity or drawdown for each pension pot, or a mix: part of the pot buys an annuity (level, rising with inflation or rising 3%) at the age you choose, and the rest is drawn down.',
     'Drawdown phases: take a percentage or a set amount for a few years, such as 6% a year from 60 to 67 to bridge the gap before the State Pension, with a warning if a pot would run out.',
     'Compare options for any pot: income at different ages, everything it pays and what is left, for your plan, all drawdown, all annuity, half and half, and a State Pension bridge. Tap Use this to adopt one.',
+    'The options are ranked by your whole retirement income after tax, with the best one highlighted in green and labels for the least tax and the most left to pass on.',
   ] },
   { v: '1.40', date: '2026-12-25', items: [
     'Retirement income can now last a number of years from your retirement age (20 to 45 years), as well as until an age. Change it under Pensions › Income › Change.',

@@ -161,13 +161,17 @@ export function installRetire(api) {
     const l = L(), dob = dobOf();
     const C = compareTake(l, todayISO(), dob, id, draft);
     if (!C) { api.toast('Add your date of birth first'); return; }
-    const best = (k) => Math.max(...C.rows.map((r) => r[k]));
+    // ranked by what you keep: all retirement income after tax, to the end of the plan
+    const ranked = C.rows.map((r, i) => ({ ...r, i })).sort((x, y) => y.netAll - x.netAll);
+    const top = ranked[0], leastTax = [...ranked].sort((x, y) => x.taxRate - y.taxRate)[0], mostLeft = [...ranked].sort((x, y) => y.left - x.left)[0];
+    const badge = (r) => [r === top ? '<i class="rk-b best">Most after tax</i>' : '', r === leastTax ? '<i class="rk-b">Least tax</i>' : '', r === mostLeft && r.left > 0 ? '<i class="rk-b">Most left to pass on</i>' : '', r.mine ? '<i class="rk-b mine">Yours</i>' : ''].join('');
     const w = api.modal(`Ways to take ${C.a.name}`, `<div class="form cmp">
-      <p class="small">Income from this pot alone, a year in today's money, before tax. "In all" adds everything it pays to age ${C.untilAge}, including tax-free cash; an annuity keeps paying after that.</p>
-      <ul class="cmp-list">${C.rows.map((r, i) => `<li class="${i === 0 ? 'mine' : ''}"><div class="cmp-h"><span><b>${esc(r.name)}</b><small>${esc(r.label)}${r.runsOut ? ` · <span class="neg">runs out at ${r.runsOut}</span>` : ''}</small></span>${i ? `<button class="link" data-use="${i}">Use this</button>` : ''}</div>
-        <div class="cmp-figs">${C.ages.map((g, k) => `<span><small>At ${g}</small><b>${whole(r.income[k])}</b></span>`).join('')}<span><small>In all to ${C.untilAge}</small><b class="${r.total === best('total') ? 'pos' : ''}">${whole(r.total)}</b></span><span><small>Left at ${C.untilAge}</small><b>${r.left ? whole(r.left) : '—'}</b></span></div></li>`).join('')}</ul>
+      <p class="small">Ranked by your whole retirement income after tax to age ${C.untilAge}, including tax-free cash and your other pensions, since taking this pot one way or another changes the tax on everything. The figures under each option are this pot's own income a year, in today's money.</p>
+      <ol class="cmp-list">${ranked.map((r, k) => `<li class="${r === top ? 'best' : ''} ${r.mine ? 'mine' : ''}"><div class="cmp-h"><span class="rk">${k + 1}</span><span class="cmp-t"><b>${esc(r.name)}</b><small>${esc(r.label)}${r.runsOut ? ` · <span class="neg">runs out at ${r.runsOut}</span>` : ''}</small><span class="rk-bs">${badge(r)}</span></span>${!r.mine ? `<button class="link" data-use="${r.i}">Use this</button>` : ''}</div>
+        <div class="cmp-key"><span><small>After tax, in all</small><b>${whole(r.netAll)}</b>${r !== top ? `<small class="neg">${whole(r.netAll - top.netAll)}</small>` : '<small>&nbsp;</small>'}</span><span><small>Tax, in all</small><b>${whole(r.taxAll)}</b><small>${Math.round(r.taxRate * 100)}% of income</small></span><span><small>Left at ${C.untilAge}</small><b>${r.left ? whole(r.left) : '—'}</b><small>&nbsp;</small></span></div>
+        <div class="cmp-figs">${C.ages.map((g, j) => `<span><small>This pot at ${g}</small><b>${whole(r.income[j])}</b></span>`).join('')}</div></li>`).join('')}</ol>
       <p class="foot">Annuity rates are ${ANNUITY_RATES_NOTE}. Drawdown assumes your growth and inflation figures every year; real returns go up and down, and a pot can run out sooner. An annuity gives certainty for life but nothing to pass on unless you choose a guarantee or joint life. A guide to compare, not advice: Pension Wise (free, from MoneyHelper) can talk it through.</p></div>`);
-    $$('[data-use]', w).forEach((b) => b.addEventListener('click', () => { const r = C.rows[+b.dataset.use]; setPen(id, { take: r.take }); api.closeModal(); api.toast(`Using: ${r.name}`); }));
+    $$('[data-use]', w).forEach((btn) => btn.addEventListener('click', () => { const r = C.rows[+btn.dataset.use]; setPen(id, { take: r.take }); api.closeModal(); api.toast(`Using: ${r.name}`); }));
   }
   const setPen = (id, patch) => { const a = accountById(L(), id); if (a) api.store.apply({ type: 'upsertAccount', account: { ...a, pension: { ...a.pension, ...patch } } }); };
   actions.planMoney = (el) => api.store.apply({ type: 'setSettings', settings: { penPlan: { ...planSettings(L()), money: el.dataset.v } } });
