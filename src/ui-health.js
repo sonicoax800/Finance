@@ -28,7 +28,13 @@ export function installHealth(api) {
 
   api.views.health = () => {
     const l = L(), r = run();
-    const sec = (title, intro, items, body) => (items ? `<section class="card hc"><h2>${title}</h2>${intro ? `<p class="small">${intro}</p>` : ''}${body}</section>` : '');
+    // each kind of issue is a section showing its count; the first one with anything in it starts open
+    let firstOpen = true;
+    const sec = (title, intro, items, body) => {
+      if (!items) return '';
+      const open = firstOpen; firstOpen = false;
+      return `<details class="card hc" ${open ? 'open' : ''}><summary><h2>${title.replace(/ \(\d+\)$/, '')}</h2><i class="count">${items}</i></summary>${intro ? `<p class="small">${intro}</p>` : ''}${body}</details>`;
+    };
 
     const xfers = sec('Transfers entered twice', 'Money leaves one of your accounts and the same amount arrives in another, but they were entered as two separate payments. Linking them makes one transfer, so it isn\'t counted as spending and income.', r.oneSided.length,
       `<ul class="hc-list">${r.oneSided.slice(0, SHOW).map((p) => `<li><b>${money(p.out)}</b> from ${acc(p.out.account)} to ${acc(p.in.account)}
@@ -71,6 +77,7 @@ export function installHealth(api) {
     const hidden = (l.dismissed || []).length;
     return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/checkup">Help</a></header>
       <h1 class="pad">Check-up</h1>
+      ${api.fileStatusLine ? api.fileStatusLine() : ''}
       ${all ? '' : '<section class="card empty-ok"><p><b>All clear.</b> Nothing needs a look.</p></section>'}
       ${xfers}${dups}${unc}${broken}${recur}${rules}${rec}
       ${hidden ? `<p class="foot pad">${hidden} item${hidden === 1 ? '' : 's'} you marked as fine ${hidden === 1 ? 'is' : 'are'} hidden. <button class="link" data-act="hcReset">Show ${hidden === 1 ? 'it' : 'them'} again</button></p>` : ''}`;

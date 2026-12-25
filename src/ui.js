@@ -4,14 +4,14 @@ import {
   findTransferPairs, mergePair, emptyLedger, applyOp, isTaxFree, categoryTax, TAX_TAGS, taxYearOf, taxYearLabel, taxYearRange,
   taxYearReport, taxYearsWithData, PSA, dividendAllowance, ISA_ALLOWANCE, cashflow, spendingByCategory, parts,
   monthsBetween, CURRENCIES, BASE, currencyOf, rateOf, toBase, missingRates, received, inNetWorth, categoryDetail, searchTransactions,
-  payeeKey,
+  payeeKey, fmtWhole, fmtDateShort,
 } from './ledger.js';
 import { readWorkbook, guessMapping, headerLabels, buildAccountImport, buildExport, detectDetails } from './excel.js';
 import { parseQIF, buildQifImport, exportQIF, toWindows1252 } from './qif.js';
 import { BRAND, seal } from './brand.js';
 // Help text is loaded the first time Help is opened
-let HELP = null;
-const HELP_FOR = { pensions: 'pensions', '': 'accounts', acct: 'registers', bills: 'scheduled', search: 'search', reports: 'reports', more: 'about' };
+let HELP = null, TOPICS = [], GOOD_TO_KNOW = '';
+const HELP_FOR = { pensions: 'pensions', '': 'accounts', acct: 'registers', bills: 'scheduled', search: 'search', reports: 'reports', more: 'start' };
 import { lineChart, pairedBars, sparkline, compact, monthLabel, bars, symbol } from './charts.js';
 import { netWorthSeries, valueOf, isValued, hasHoldings } from './invest.js';
 import { installInvest } from './ui-invest.js';
@@ -159,6 +159,23 @@ const icon = (n) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none"
 // ---- Back: every screen you drill into gets a back button to where you came from.
 // The trail is kept for this session; the tab bar starts a fresh one.
 const NAV_KEY = 'mfs-nav';
+// Several notes on Accounts become one "To look at" card, one line each
+// The same empty state everywhere: what goes here, and a button to add the first one
+export function emptyState(text, label = '', attrs = '') {
+  return `<div class="empty-state"><p>${text}</p>${label ? `<button class="primary" ${attrs}>${label}</button>` : ''}</div>`;
+}
+api.emptyState = emptyState;
+// A card that folds away, showing its title and one-line headline when closed
+export function fold(title, headline, body, { open = false, action = '', id = '' } = {}) {
+  return `<details class="card fold" ${open ? 'open' : ''} ${id ? `data-fold="${id}"` : ''}><summary><span class="fold-t"><h2>${title}</h2>${headline ? `<small>${headline}</small>` : ''}</span>${action}</summary><div class="fold-b">${body}</div></details>`;
+}
+api.fold = fold;
+function todoCard(items) {
+  if (!items.length) return '';
+  if (items.length === 1) return items[0];
+  return `<section class="card todo" aria-label="To look at"><h2>To look at <i class="count">${items.length}</i></h2>${items.join('')}</section>`;
+}
+const TAB_VIEWS = new Set(['', 'bills', 'search', 'reports', 'more', 'pensions']);
 const navScroll = new Map();
 let navFromTab = false;
 const navGet = () => { try { return JSON.parse(sessionStorage.getItem(NAV_KEY)) || []; } catch { return []; } };
@@ -184,7 +201,7 @@ function navLabel(h) {
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
     import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
-    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new" };
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new" };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -200,6 +217,8 @@ function navDecorate(app) {
   const main = $('main', app); if (!main) return;
   const backLink = $('a.back', main);
   if (backLink) { backLink.href = prev; backLink.textContent = '‹ ' + navLabel(prev); return; }
+  // the six bottom tabs are starting points: no back link of their own
+  if (TAB_VIEWS.has(viewOf(location.hash))) return;
   const head = $('header', main);
   const html = `<a href="${esc(prev)}" class="back nav-back">‹ ${label}</a>`;
   if (head) head.insertAdjacentHTML('beforebegin', `<div class="nav-back-row">${html}</div>`);
@@ -328,12 +347,15 @@ function accountsView() {
       ${change !== null ? `<div class="hero-sub">${change >= 0 ? '▲' : '▼'} ${fmt(Math.abs(change))} over 12 months</div>` : `<div class="hero-sub">${open.length} account${open.length > 1 ? 's' : ''}</div>`}
       ${spark.length > 2 && !hide.has('chart') ? chart((h) => sparkline(h, spark, { color: 'var(--brass)' })) : ''}
     </section>
-    ${hide.has('notices') ? '' : notices.map((fn) => { try { return fn() || ''; } catch (e) { return ''; } }).join('')}
+    ${hide.has('notices') ? '' : todoCard([
+      ...notices.map((fn) => { try { return fn() || ''; } catch (e) { return ''; } }),
+      noRate.length ? `<a class="notice" href="#/settings"><b>Set an exchange rate for ${noRate.join(', ')}</b><span>Settings</span></a>` : '',
+      due.length ? `<a class="notice" href="#/bills"><b>${due.length} scheduled payment${due.length > 1 ? 's' : ''} due</b><span>Review</span></a>` : '',
+      ...maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`),
+    ].filter(Boolean))}
     ${pinnedReports.length ? `<div class="home-reps">${pinnedReports.map((r) => `<button class="chip-btn" data-act="homeRep" data-id="${r.id}">${esc(r.name)}</button>`).join('')}</div>` : ''}
     ${pins.length ? `<div class="group-head"><h2>Favourites</h2><span></span></div><ul class="list accts">${pins.map((a) => acctRow(a, today)).join('')}</ul>` : ''}
-    ${noRate.length ? `<a class="notice" href="#/settings"><b>Set an exchange rate for ${noRate.join(', ')}</b><span>Settings</span></a>` : ''}
-    ${due.length ? `<a class="notice" href="#/bills"><b>${due.length} scheduled payment${due.length > 1 ? 's' : ''} due</b><span>Review</span></a>` : ''}
-    ${maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`).join('')}
+
     ${Object.keys(ACCOUNT_TYPES).filter((t) => groups[t]).map((t) => {
       const sub = groups[t].filter(inNetWorth).reduce((s, a) => s + baseBal(a), 0);
       if (t === 'pension') return api.pensionRow ? api.pensionRow(sub) : '';
@@ -425,7 +447,7 @@ function registerGroups(id, rows, today, searching) {
   for (const r of rows) if (r.txn.date < cutoff) { const y = r.txn.date.slice(0, 4); if (!years.has(y)) years.set(y, []); years.get(y).push(r); }
   const open = new Set(JSON.parse(sessionStorage.getItem('open:' + id) || '[]'));
   let html = recent.length ? `<div class="period-head"><h2>Last 12 months</h2><span>${recent.length} transaction${recent.length > 1 ? 's' : ''}</span></div>
-    <ul class="list reg">${recent.map((r) => regRow(r, today)).join('')}</ul>` : '';
+    <ul class="list reg">${withMonths(recent, (r) => regRow(r, today))}</ul>` : '';
   for (const [y, list] of years) {
     const isOpen = searching || open.has(y);
     const inn = list.reduce((s, r) => s + (r.amount > 0 ? r.amount : 0), 0), out = list.reduce((s, r) => s + (r.amount < 0 ? -r.amount : 0), 0);
@@ -511,16 +533,27 @@ function detailsList(a) {
   ].filter(Boolean);
   const notes = a.notes ? `<p class="notes">${esc(a.notes)}</p>` : '';
   if (!items.length && !notes) return '';
-  return `<dl class="details">${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${notes}`;
+  // one line under the name; the full details open on tap
+  const line = [a.accountNumber && esc(masked(a.accountNumber)), a.sortCode && esc(a.sortCode), a.rate && esc(a.rate), a.maturity && daysUntil(a.maturity) <= 60 && `matures ${fmtDate(a.maturity)}`].filter(Boolean).join(' · ') || 'Details';
+  return `<details class="acct-details"><summary>${line}</summary><dl class="details">${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${notes}</details>`;
 }
 actions.reveal = (el) => { el.textContent = el.textContent.startsWith('•') ? el.dataset.full : '•••• ' + el.dataset.full.replace(/\s/g, '').slice(-4); };
 
+// Month headings between rows in a register
+function withMonths(rows, render) {
+  let last = '';
+  return rows.map((r) => {
+    const m = (r.txn?.date || r.date || '').slice(0, 7);
+    const head = m && m !== last ? `<li class="mhead" aria-hidden="false"><span>${monthLabel(m)}</span></li>` : '';
+    last = m; return head + render(r);
+  }).join('');
+}
 function regRow(r, today) {
   const L = store.ledger, t = r.txn;
   const label = r.other ? `${r.amount < 0 ? '→' : '←'} ${esc(accountById(L, r.other)?.name || '?')}${t.fxRate ? ` @ ${t.fxRate}` : ''}`
     : t.inv ? esc(api.invLabel ? api.invLabel(t) : '') : t.splits?.length ? `Split: ${t.splits.map((p) => esc(categoryName(L, p.category) || 'Uncategorised')).join(', ')}` : esc(categoryName(L, t.category));
   return `<li><a href="#" class="row txn ${t.date > today ? 'future' : ''}" data-act="editTxn" data-id="${t.id}">
-    <span class="d">${fmtDate(t.date)}${t.rec?.[r.acct] ? '<i class="recd" title="Reconciled">✓</i>' : ''}</span>
+    <span class="d">${fmtDateShort(t.date, today)}${t.rec?.[r.acct] ? '<i class="recd" title="Reconciled">✓</i>' : ''}</span>
     <span class="p"><b>${esc(t.payee || (r.other ? 'Transfer' : '—'))}${t.attachments?.length ? ' <svg class="clip" viewBox="0 0 24 24" width="13" height="13" aria-label="Has attachments"><path d="M8 12.5 13.6 7a3 3 0 0 1 4.3 4.2l-7 7a5 5 0 0 1-7-7l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' : ''}</b><small>${label}${t.memo ? ' · ' + esc(t.memo) : ''}</small></span>
     <span class="a"><b class="${r.amount < 0 ? 'neg' : 'pos'}">${fmt(r.amount, r.cur)}</b><small>${fmt(r.balance, r.cur)}</small></span></a></li>`;
 }
@@ -961,7 +994,9 @@ function openAccount(id) {
     <label><span>Notes</span><textarea name="notes" rows="2">${esc(a.notes)}</textarea></label>
     <label><span>Opening balance £</span><input name="opening" inputmode="decimal" value="${((a.opening || 0) / 100).toFixed(2)}"></label>
     <p class="hint">Use a minus sign for money owed, such as a credit card balance.</p>
+    <label><span>Currency</span><select name="currency">${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${k === (a.currency || BASE) ? 'selected' : ''}>${k} · ${v}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" name="taxFree" ${tf ? 'checked' : ''}> Tax-free (ISA, pension, Premium Bonds), so its interest and dividends are left out of tax reports</label>
+    <label class="check"><input type="checkbox" name="inNW" ${a.excludeNW ? '' : 'checked'}> Count in net worth (untick for money you hold for someone else)</label>
     ${id ? `<label class="check"><input type="checkbox" name="closed" ${a.closed ? 'checked' : ''}> Account closed (hide it)</label>` : ''}
     <div class="buttons">${id ? '<button type="button" class="danger" data-del>Delete</button>' : ''}<button class="primary">Save</button></div>
   </form>`);
@@ -975,11 +1010,14 @@ function openAccount(id) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = (n) => form[n].value.trim();
+    const cur = form.currency.value, oldCur = a.currency || BASE;
+    if (id && cur !== oldCur && store.ledger.transactions.some((t) => t.account === id || t.to === id) && !confirm(`Change ${a.name} to ${cur}? Its amounts stay as they are (they aren't converted), so only do this if the account was set up in the wrong currency.`)) return;
     store.apply({ type: 'upsertAccount', account: {
       ...a, name: v('name'), type: form.type.value, opening: parseMoney(form.opening.value) || 0,
       institution: v('institution'), accountNumber: v('accountNumber'), sortCode: v('sortCode'), rate: v('rate'),
       maturity: form.maturity.value || '', reference: v('reference'), notes: v('notes'),
       taxFree: form.taxFree.checked, closed: form.closed ? form.closed.checked : false,
+      currency: cur === BASE && !a.currency ? a.currency : cur, excludeNW: !form.inNW.checked,
     } });
     closeModal();
     if (!id) location.hash = '#/acct/' + a.id;
@@ -1071,7 +1109,7 @@ function reportsView() {
   const tabs = [{ id: 'overview', label: 'Overview' }, ...reportTabs];
   let cur = sessionStorage.getItem('rtab') || 'overview';
   if (!tabs.some((t) => t.id === cur)) cur = 'overview';
-  const seg = `<div class="rtabs" role="tablist">${tabs.map((t) => `<button role="tab" aria-selected="${t.id === cur}" class="${t.id === cur ? 'on' : ''}" data-act="rtab" data-v="${t.id}">${t.label}</button>`).join('')}</div>`;
+  const seg = `<div class="rtabs rep-tabs" role="tablist">${tabs.map((t) => `<button role="tab" aria-selected="${t.id === cur}" class="${t.id === cur ? 'on' : ''}" data-act="rtab" data-v="${t.id}">${t.label}</button>`).join('')}</div>`;
   const body = cur === 'overview' ? overviewReport() : tabs.find((t) => t.id === cur).render();
   return `<header class="top"><h1>Reports</h1></header>${seg}${body}`;
 }
@@ -1110,16 +1148,16 @@ function overviewReport() {
     <section class="card report">
       <div class="report-head"><h2>Net worth</h2>
         <div class="seg small">${[['1y', '1Y'], ['2y', '2Y'], ['5y', '5Y'], ['all', 'All']].map(([k, l]) => `<button class="${range === k ? 'on' : ''}" data-act="nwRange" data-v="${k}">${l}</button>`).join('')}</div></div>
-      <div class="stat-row"><div><span>Now</span><b>${fmt(lastV)}</b></div><div><span>Change</span><b class="${lastV - first < 0 ? 'neg' : 'pos'}">${lastV - first >= 0 ? '+' : ''}${fmt(lastV - first)}</b></div></div>
+      <div class="stat-row"><div><span>Now</span><b>${fmtWhole(lastV)}</b></div><div><span>Change</span><b class="${lastV - first < 0 ? 'neg' : 'pos'}">${lastV - first >= 0 ? '+' : ''}${fmtWhole(lastV - first)}</b></div></div>
       ${chart((h) => lineChart(h, nwPts))}
     </section>
 
     <section class="card report">
       <div class="report-head"><h2>Money in and out</h2><span class="small">${esc(P.label)}</span></div>
       <div class="stat-row">
-        <div><span><i class="key in"></i>In</span><b>${fmt(tin)}</b></div>
-        <div><span><i class="key out"></i>Out</span><b>${fmt(tout)}</b></div>
-        <div><span>Net</span><b class="${tin - tout < 0 ? 'neg' : 'pos'}">${tin - tout >= 0 ? '+' : ''}${fmt(tin - tout)}</b></div>
+        <div><span><i class="key in"></i>In</span><b>${fmtWhole(tin)}</b></div>
+        <div><span><i class="key out"></i>Out</span><b>${fmtWhole(tout)}</b></div>
+        <div><span>Net</span><b class="${tin - tout < 0 ? 'neg' : 'pos'}">${tin - tout >= 0 ? '+' : ''}${fmtWhole(tin - tout)}</b></div>
       </div>
       ${chart((h) => pairedBars(h, cfRows, { names: ['In', 'Out'] }))}
       <p class="foot">Transfers between your own accounts aren't counted.</p>
@@ -1127,7 +1165,7 @@ function overviewReport() {
 
     <section class="card report">
       <div class="report-head"><h2>Spending by category</h2><span class="small">${esc(P.label)}</span></div>
-      ${top.length ? `<ul class="hbars">${top.map((c) => `<li><a class="hb" ${c.other ? 'href="#" data-act="allCats"' : `href="#/cat/${encodeURIComponent(c.name)}"`}><span class="hb-name">${esc(c.name)} <i aria-hidden="true">›</i></span><span class="hb-val">${fmt(c.value)}</span>
+      ${top.length ? `<ul class="hbars">${top.map((c) => `<li><a class="hb" ${c.other ? 'href="#" data-act="allCats"' : `href="#/cat/${encodeURIComponent(c.name)}"`}><span class="hb-name">${esc(c.name)} <i aria-hidden="true">›</i></span><span class="hb-val">${fmtWhole(c.value)}</span>
         <span class="hb-pct">${tout ? Math.round((c.value / tout) * 100) : 0}%</span>
         <span class="hb-track"><span class="hb-bar ${c.other ? 'other' : ''}" style="width:${Math.max(1.5, (c.value / maxCat) * 100).toFixed(1)}%"></span></span></a></li>`).join('')}</ul>` : '<p class="chart-empty">No spending in this period.</p>'}
       <p class="foot">Tap a category to see its sub-categories, month by month totals and every transaction. Categories are grouped by the part before a colon, so “Bills: Energy” counts under Bills.</p>
@@ -1247,59 +1285,73 @@ function moreView() {
       ${tile({ t: `Version ${esc(window.MFS_VERSION || '')}`, s: (window.MFS_BUILD || '').slice(0, 10) ? fmtDate((window.MFS_BUILD || '').slice(0, 10)) + ' · check' : 'check for update', tone: 'n' }, null, 'checkUpdate')}
     </div>
     ${installRow()}
-    ${group('Understand it', [
+    ${group('Day to day', [
+      row('#/data', 'down', 'b', 'Data in and out', api.inboxCount?.() ? `<i class="count">${api.inboxCount()}</i>` : '<small>statements, Excel, Quicken</small>'),
+      row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),
+      row('#', 'plus', 'g', 'Add an account', '', 'newAccount'),
+    ])}
+    ${group('Understand my money', [
       row('#/review', 'review', 'g', 'Monthly review'),
       row(`#/year/${todayISO().slice(5, 7) === '01' ? +todayISO().slice(0, 4) - 1 : todayISO().slice(0, 4)}`, 'review', 'g', 'Year in review'),
       row('#/subscriptions', 'repeat', 'g', 'Regular payments'),
       row('#/whatif', 'whatif', 'g', 'What if…'),
     ])}
-    ${group('Tax and plan ahead', [
+    ${group('Plan ahead', [
       row(`#/sa/${taxYearOf(todayISO()) - 1}`, 'receipt', 'g', 'Self Assessment', `<small>${taxYearLabel(taxYearOf(todayISO()) - 1)}</small>`),
       row('#/property', 'house', 'g', 'Property'),
       row('#/gifts', 'gift', 'g', 'Inheritance tax and gifts'),
       row('#/estate', 'will', 'g', 'Estate file'),
     ])}
-    ${group('Your money', [
-      row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),
-      row('#/pensions', 'pension', 'g', 'Pensions'),
-      row('#/securities', 'invest', 'g', 'Investments and prices', L.securities.length ? `<small>${L.securities.length}</small>` : ''),
-      row('#/payees', 'payees', 'g', 'Payees'),
-      row('#/categories', 'tag', 'g', 'Categories', `<small>${L.categories.length}</small>`),
-      row('#/rules', 'rules', 'g', 'Rules for categorising', L.rules.length ? `<small>${L.rules.length}</small>` : ''),
+    ${group('Set-up', [
+      row('#/categories', 'tag', 'n', 'Categories', `<small>${L.categories.length}</small>`),
+      row('#/payees', 'payees', 'n', 'Payees'),
+      row('#/rules', 'rules', 'n', 'Rules for categorising', L.rules.length ? `<small>${L.rules.length}</small>` : ''),
+      row('#/securities', 'invest', 'n', 'Investments and prices', L.securities.length ? `<small>${L.securities.length}</small>` : ''),
+      row('#/settings', 'gear', 'n', 'Settings'),
+      row('#/setup', 'plus', 'n', 'Guided set-up'),
     ])}
-    ${group('Bring data in', [
-      row('#/inbox', 'down', 'b', 'Statement Inbox', '<small>files saved to OneDrive</small>'),
-      row('#/bank', 'bank', 'b', 'Bank statement', '<small>file, screenshot, scan</small>'),
-      row('#/import', 'sheet', 'b', 'Excel workbook'),
-      row('#/qif', 'file', 'b', 'Quicken history'),
-    ])}
-    ${group('Send data out', [
-      row('#', 'down', 'b', 'Export to Excel', '', 'export'),
-      row('#', 'down', 'b', 'Export to Quicken', '', 'exportQif'),
-      row(`#/taxsummary/${api.chosenTaxYear ? api.chosenTaxYear() : ''}`, 'pdf', 'b', 'Tax-year summary'),
-    ])}
-    ${group('Safety', [
+    ${group('Safety and help', [
       row('#/backups', 'shield', 'n', 'Backups', lastBackup ? `<small>${fmtDate(lastBackup)}</small>` : backupMonth ? `<small>${fmtDate(backupMonth + '-01').replace(/^\d+ /, '')}</small>` : ''),
-      row('#/archives', 'archive', 'n', 'Archives'),
       row('#/activity', 'review', 'n', 'Activity log'),
-      row('#/filecheck', 'shield', 'n', 'File check'),
+      row('#/archives', 'archive', 'n', 'Archives'),
       row('#', 'sync', 'n', 'Reload from OneDrive', '', 'reload'),
       row('#', 'lock', 'n', 'Privacy and your data', '', 'privacy'),
-    ])}
-    ${group('App', [
-      row('#/settings', 'gear', 'n', 'Settings', '<small>tax, currencies, this device</small>'),
-      row('#', 'plus', 'n', 'Add an account', '', 'newAccount'),
-      row('#/setup', 'plus', 'n', 'Guided set-up'),
-      row('#/whatsnew', 'file', 'n', "What's new", `<small>${esc(window.MFS_VERSION || '')}</small>`),
       row('#/help', 'help', 'n', 'Help'),
+      row('#/whatsnew', 'file', 'n', "What's new", `<small>${esc(window.MFS_VERSION || '')}</small>`),
     ])}
     ${acct || ctx.switchUser ? `<div class="btn-row user-btns">${ctx.switchUser && !ctx.demo ? '<button class="wide" data-act="switchUser">Switch user</button>' : ''}${acct ? '<button class="wide signout" data-act="signOut">Sign out</button>' : ''}</div>` : ''}
     <p class="center small version">Version ${esc(window.MFS_VERSION || '')} · ${esc(window.MFS_BUILD ? fmtDate(window.MFS_BUILD.slice(0, 10)) + ', ' + window.MFS_BUILD.slice(11) : '')}</p>`;
 }
-views.whatsnew = () => `<header><a href="#/more" class="back">‹ More</a></header>
+views.data = () => {
+  const row = (href, icon, tone, label, sub, act = '') => `<li><a class="row mrow" href="${href}" ${act ? `data-act="${act}"` : ''}>${mi(icon, tone)}<span class="ml">${label}<small class="msub">${sub}</small></span><span class="mx"><span class="chev">›</span></span></a></li>`;
+  const n = api.inboxCount?.() || 0;
+  return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/bank-import">Help</a></header>
+    <h1 class="pad">Data in and out</h1>
+    <section class="card data-card"><h2>Bring data in</h2>
+    <ul class="list mlist">
+      ${row('#/inbox', 'down', 'b', `Statement Inbox${n ? ` <i class="count">${n}</i>` : ''}`, 'Statements you save to OneDrive › Apps › Finance › Inbox')}
+      ${row('#/bank', 'bank', 'b', 'Bank statement', 'Choose a CSV, OFX, PDF, screenshot or scan, or paste text')}
+      ${row('#/import', 'sheet', 'b', 'Excel workbook', 'A workbook with one tab per account')}
+      ${row('#/qif', 'file', 'b', 'Quicken history', 'A QIF export from Quicken')}
+    </ul></section>
+    <section class="card data-card"><h2>Send data out</h2>
+    <ul class="list mlist">
+      ${row('#', 'down', 'b', 'Export to Excel', 'Every account on its own tab, saved to your OneDrive', 'export')}
+      ${row('#', 'down', 'b', 'Export to Quicken', 'A QIF file of the accounts and dates you choose', 'exportQif')}
+      ${row(`#/taxsummary/${api.chosenTaxYear ? api.chosenTaxYear() : ''}`, 'pdf', 'b', 'Tax-year summary', 'Printable, for your return or your accountant')}
+    </ul></section>`;
+};
+views.whatsnew = () => {
+  const card = (c) => `<section class="card wn${c.v === window.MFS_VERSION ? ' latest' : ''}"><div class="wn-head"><b>Version ${c.v}${c.v === window.MFS_VERSION ? ' <i class="chip">yours</i>' : ''}</b><span>${fmtDate(c.date)}</span></div><ul>${c.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>`;
+  const [latest, ...rest] = CHANGES;
+  const months = [];
+  for (const c of rest) { const k = c.date.slice(0, 7); const g = months.find((m) => m.k === k); if (g) g.list.push(c); else months.push({ k, list: [c] }); }
+  return `<header><a href="#/more" class="back">‹ More</a></header>
   <h1 class="pad">What's new</h1>
-  ${CHANGES.map((c, i) => `<section class="card wn${c.v === window.MFS_VERSION ? ' latest' : ''}"><div class="wn-head"><b>Version ${c.v}${c.v === window.MFS_VERSION ? ' <i class="chip">yours</i>' : ''}</b><span>${fmtDate(c.date)}</span></div><ul>${c.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}
+  ${latest ? card(latest) : ''}
+  ${months.map((m) => `<details class="card fold wn-month"><summary><span class="fold-t"><h2>${monthLabel(m.k)}</h2><small>${m.list.length} earlier version${m.list.length === 1 ? '' : 's'}, ${m.list[m.list.length - 1].v} to ${m.list[0].v}</small></span></summary><div class="fold-b">${m.list.map((c) => `<div class="wn-sub"><div class="wn-head"><b>Version ${c.v}</b><span>${fmtDate(c.date)}</span></div><ul>${c.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div></details>`).join('')}
   <p class="foot pad">Each update adds one to the version number. Small fixes are included in the next version listed.</p>`;
+};
 // After an update, a one-off note on the Accounts screen
 notices.push(() => {
   const v = window.MFS_VERSION; if (!v) return '';
@@ -1762,33 +1814,14 @@ function settingsView() {
   const sorted = [...L.accounts].sort((a, b) => (a.closed - b.closed) || a.name.localeCompare(b.name));
   return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/settings">Help</a></header>
     <h1 class="pad">Settings</h1>
-    <section class="card">
-      <h2>Tax</h2>
-      <label class="taxband"><span>Your income tax band</span><select data-act="taxBand">
-        ${[['basic', 'Basic rate'], ['higher', 'Higher rate'], ['additional', 'Additional rate']].map(([k, l]) => `<option value="${k}" ${k === band ? 'selected' : ''}>${l}</option>`).join('')}
-      </select></label>
-      <p class="foot">Sets your personal savings allowance in the tax-year report. Choose below which accounts count towards it.</p>
-    </section>
-    <section class="card">
-      <h2>Accounts</h2>
-      <p class="foot">Untick <b>Tax</b> for ISAs, pensions, Premium Bonds and anything else whose interest or dividends aren't taxable. Untick <b>Net worth</b> to leave an account out of totals and charts, for example one you hold for someone else.</p>
-      <div class="acct-settings">
-        <div class="as-head"><span>Account</span><span>Tax</span><span>Net worth</span></div>
-        ${sorted.map((a) => `<div class="as-row ${a.closed ? 'closed' : ''}">
-          <div class="as-name"><b>${esc(a.name)}</b><small>${ACCOUNT_TYPES[a.type] || ''}${a.closed ? ' · closed' : ''}</small>
-            <select class="as-cur" data-act="setCurrency" data-id="${a.id}" aria-label="Currency for ${esc(a.name)}">${curOpts(a.currency || BASE)}</select></div>
-          <label class="tog"><input type="checkbox" data-act="setTax" data-id="${a.id}" ${isTaxFree(a) ? '' : 'checked'}><span class="sr">Include ${esc(a.name)} in tax calculations</span></label>
-          <label class="tog"><input type="checkbox" data-act="setNW" data-id="${a.id}" ${inNetWorth(a) ? 'checked' : ''}><span class="sr">Count ${esc(a.name)} in net worth</span></label>
-        </div>`).join('') || '<p class="small">No accounts yet.</p>'}
-      </div>
-    </section>
+    <section class="card"><p class="small">Each account's currency, tax-free setting and whether it counts in net worth are in that account's Edit. Your tax band is on Reports › Tax.</p></section>
     <section class="card">
       <h2>Exchange rates</h2>
       ${used.length ? `<p class="foot">Accounts in other currencies show their own currency. Totals, charts and the tax report convert them to pounds at these rates.</p>
         <div class="rates">${used.map((c) => `<label><span>1 ${c} =</span><span class="rate-in">£<input inputmode="decimal" data-act="setRate" data-c="${c}" value="${rates[c] ?? ''}" placeholder="0.0000"></span></label>`).join('')}</div>
         <button data-act="fetchRates">Fill in today's rates</button>
         <p class="foot">${L.settings?.ratesDate ? `Rates last set ${fmtDate(L.settings.ratesDate)}. ` : ''}“Fill in today's rates” asks the European Central Bank's published reference rates (via frankfurter.app) for the currencies above. Only the currency codes are sent, never your figures.</p>`
-        : '<p class="foot">All your accounts are in pounds. To use another currency, choose it for an account above.</p>'}
+        : '<p class="foot">All your accounts are in pounds. To use another currency, choose it in the account\'s Edit.</p>'}
     </section>
     ${settingsSections.map((fn) => fn()).join('')}
     <section class="card"><h2>UK tax figures</h2><p class="small">Tax rates, allowances and pension limits were last checked against ${esc(TAX_CHECKED.label)}, and cover tax years up to ${TAX_CHECKED.lastYear}/${String(TAX_CHECKED.lastYear + 1).slice(2)}. After each Budget, or when a new tax year starts, ask for them to be updated.</p></section>
@@ -1903,7 +1936,7 @@ let selected = null, lastResults = [];
 function selectRow(r) {
   const t = r.txn, L = store.ledger;
   return `<li><label class="row txn sel-row"><input type="checkbox" data-act="selOne" data-id="${t.id}" ${selected.has(t.id) ? 'checked' : ''}>
-    <span class="d">${fmtDate(t.date)}</span><span class="p"><b>${esc(t.payee || (t.to ? 'Transfer' : '—'))}</b><small>${esc(accountById(L, r.account)?.name || '')} · ${esc(t.to ? 'Transfer' : t.splits?.length ? 'Split' : categoryName(L, t.category) || 'Uncategorised')}</small></span>
+    <span class="d">${fmtDateShort(t.date)}</span><span class="p"><b>${esc(t.payee || (t.to ? 'Transfer' : '—'))}</b><small>${esc(accountById(L, r.account)?.name || '')} · ${esc(t.to ? 'Transfer' : t.splits?.length ? 'Split' : categoryName(L, t.category) || 'Uncategorised')}</small></span>
     <span class="a"><b class="${r.amount < 0 ? 'neg' : 'pos'}">${fmt(r.amount, currencyOf(L, r.account))}</b></span></label></li>`;
 }
 function selBar() {
@@ -2065,15 +2098,30 @@ actions.exportQif = () => {
 
 // ---------------------------------------------------------------- help
 function helpView(section) {
-  if (!HELP) { import('./help.js').then((m) => { HELP = m.HELP; render(); }).catch(() => toast("Couldn't load Help. Check your connection.")); return '<header><a href="#/more" class="back">‹ More</a></header><h1 class="pad">Help</h1><p class="pad small">Loading…</p>'; }
-  if (section) setTimeout(() => { document.getElementById('h-' + section)?.scrollIntoView({ block: 'start' }); window.scrollBy(0, -10); }, 0);
+  if (!HELP) { import('./help.js').then((m) => { HELP = m.HELP; TOPICS = m.TOPICS; GOOD_TO_KNOW = m.GOOD_TO_KNOW; render(); }).catch(() => toast("Couldn't load Help. Check your connection.")); return '<header><a href="#/more" class="back">‹ More</a></header><h1 class="pad">Help</h1><p class="pad small">Loading…</p>'; }
+  const byId = new Map(HELP.map((h) => [h.id, h]));
+  if (section) setTimeout(() => { const d = document.getElementById('h-' + section); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); window.scrollBy(0, -10); } }, 0);
   return `<header><a href="#/more" class="back">‹ More</a></header>
     <h1 class="pad">Help</h1>
-    <nav class="card help-toc" aria-label="Help contents"><h2>Contents</h2>
-      <ol>${HELP.map((h) => `<li><a href="#/help/${h.id}">${h.title}</a></li>`).join('')}</ol></nav>
-    ${HELP.map((h) => `<section class="card help" id="h-${h.id}"><h2>${h.title}</h2>${h.html}</section>`).join('')}
+    <div class="help-search card"><input type="search" class="hs-in" placeholder="Search help, e.g. inbox, ISA, backup" data-act="helpSearch" aria-label="Search help"><p class="small hs-none" hidden>Nothing found. Try another word.</p></div>
+    <section class="card help-good"><h2>Good to know</h2>${GOOD_TO_KNOW}</section>
+    ${TOPICS.map((t) => `<section class="help-topic"><h2 class="more-h pad">${t.title}</h2>
+      ${t.items.map(([id, q]) => { const h = byId.get(id); return h ? `<details class="card help-q" id="h-${id}" ${section === id ? 'open' : ''}><summary>${esc(q)}</summary><div class="help-a">${h.html}</div></details>` : ''; }).join('')}</section>`).join('')}
     <p class="foot pad center">${BRAND.name}</p>`;
 }
+// Filters the questions as you type, without redrawing the screen
+actions.helpSearch = (el) => {
+  const q = el.value.trim().toLowerCase();
+  let shown = 0;
+  $$('.help-q').forEach((d) => {
+    const hit = !q || d.textContent.toLowerCase().includes(q);
+    d.hidden = !hit; if (hit) shown++;
+    if (q && hit && !d.dataset.was) { d.dataset.was = d.open ? '1' : '0'; } if (q && hit) d.open = q.length > 2 && shown <= 3;
+    if (!q && d.dataset.was) { d.open = d.dataset.was === '1'; delete d.dataset.was; }
+  });
+  $$('.help-topic').forEach((t) => { t.hidden = !$$('.help-q', t).some((d) => !d.hidden); });
+  const none = $('.hs-none'); if (none) none.hidden = shown > 0;
+};
 
 // ---------------------------------------------------------------- toast
 export function toast(msg) {

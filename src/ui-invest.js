@@ -1,6 +1,6 @@
 // Investments and valuations: holdings, securities, prices, capital gains, pension allowance.
 import {
-  uid, fmt, fmtDate, todayISO, parseMoney, accountById, currencyOf, toBase, ACCOUNT_TYPES, taxYearOf, taxYearLabel,
+  uid, fmt, fmtWhole, fmtDate, todayISO, parseMoney, accountById, currencyOf, toBase, ACCOUNT_TYPES, taxYearOf, taxYearLabel,
   taxYearsWithData, isTaxFree, categoryTax,
 } from './ledger.js';
 import {
@@ -54,7 +54,7 @@ export function installInvest(api) {
     const last = series[series.length - 1];
     const growth = last ? last.value - last.paid : 0;
     return `<section class="card panel">
-      <div class="report-head"><h2>Valuations</h2><button class="link" data-act="valNew" data-id="${a.id}">＋ Add valuation</button></div>
+      <div class="report-head"><h2>Valuations</h2><button class="link" data-act="valNew" data-id="${a.id}">＋ Add</button></div>
       ${lv ? `<div class="stat-row"><div><span>Latest valuation</span><b>${fmt(lv.value, cur)}</b><small class="small">${fmtDate(lv.date)}</small></div>
         <div><span>${vals.length ? 'Starting value + paid in' : 'Paid in'}</span><b>${fmt(last?.paid || 0, cur)}</b></div><div><span>Growth</span><b class="${growth < 0 ? 'neg' : 'pos'}">${fmt(growth, cur)}</b></div></div>
         ${series.length > 1 ? `<div class="legend"><span><i style="background:var(--series-in)"></i>Value</span><span><i style="background:var(--series-out)"></i>Starting value + paid in</span></div>
@@ -340,9 +340,9 @@ export function installInvest(api) {
     const pa = pensionAllowance(l, y, { mpaa });
     const contrib = pensionContributions(l, y);
     const max = Math.max(1, ...vals.map((x) => x.v));
-    const hbar = (name, v, m, href, of = total) => `<li>${href ? `<a class="hb" href="${href}">` : ''}<span class="hb-name">${esc(name)}</span><span class="hb-val">${fmt(v)}</span><span class="hb-pct">${of ? Math.round((v / of) * 100) : 0}%</span><span class="hb-track"><span class="hb-bar" style="width:${Math.max(1.5, (v / m) * 100).toFixed(1)}%"></span></span>${href ? '</a>' : ''}</li>`;
+    const hbar = (name, v, m, href, of = total) => `<li>${href ? `<a class="hb" href="${href}">` : ''}<span class="hb-name">${esc(name)}</span><span class="hb-val">${fmtWhole(v)}</span><span class="hb-pct">${of ? Math.round((v / of) * 100) : 0}%</span><span class="hb-track"><span class="hb-bar" style="width:${Math.max(1.5, (v / m) * 100).toFixed(1)}%"></span></span>${href ? '</a>' : ''}</li>`;
     return `<section class="card report"><div class="report-head"><h2>Investments and pensions</h2></div>
-        <div class="stat-row"><div><span>Total value</span><b>${fmt(total)}</b></div><div><span>Accounts</span><b>${vals.length}</b></div></div>
+        <div class="stat-row"><div><span>Total value</span><b>${fmtWhole(total)}</b></div><div><span>Accounts</span><b>${vals.length}</b></div></div>
         ${vals.length ? `<ul class="hbars">${vals.map((x) => hbar(x.a.name, x.v, max, '#/acct/' + x.a.id)).join('')}</ul>` : '<p class="small">Add valuations to pension and property accounts, or record purchases in investment accounts, to see them here.</p>'}
       </section>
       ${api.portfolioCards ? api.portfolioCards() : ''}
@@ -350,19 +350,19 @@ export function installInvest(api) {
       <div class="ty-pick pad-row"><span class="small">Tax year</span>
         <select data-act="taxYear" aria-label="Tax year">${years.map((x) => `<option value="${x}" ${x === y ? 'selected' : ''}>${taxYearLabel(x)}</option>`).join('')}</select></div>
       <section class="card report"><div class="report-head"><h2>Capital gains</h2><span class="small">${taxYearLabel(y)}</span></div>
-        ${cg.disposals.length ? `<div class="stat-row"><div><span>Gains</span><b>${fmt(cg.gains)}</b></div><div><span>Losses</span><b>${fmt(cg.losses)}</b></div><div><span>Taxable after ${fmt(cg.aea)} exemption</span><b>${fmt(cg.taxable)}</b></div></div>
+        ${cg.disposals.length ? `<div class="stat-row"><div><span>Gains</span><b>${fmtWhole(cg.gains)}</b></div><div><span>Losses</span><b>${fmtWhole(cg.losses)}</b></div><div><span>Taxable after ${fmtWhole(cg.aea)} exemption</span><b>${fmtWhole(cg.taxable)}</b></div></div>
           <table class="tbl"><thead><tr><th>Sale</th><th>Proceeds</th><th>Cost</th><th>Gain</th></tr></thead><tbody>
-          ${cg.disposals.map((d) => `<tr><td>${esc(d.security?.name || '?')}<small>${fmtDate(d.date)} · ${units(d.units)} units · ${d.rules.join(', ')}${d.unmatched ? ' · more sold than held' : ''}</small></td><td>${fmt(d.proceeds)}</td><td>${fmt(d.cost)}</td><td class="${d.gain < 0 ? 'neg' : 'pos'}">${fmt(d.gain)}</td></tr>`).join('')}</tbody></table>`
+          ${cg.disposals.map((d) => `<tr><td>${esc(d.security?.name || '?')}<small>${fmtDate(d.date)} · ${units(d.units)} units · ${d.rules.join(', ')}${d.unmatched ? ' · more sold than held' : ''}</small></td><td>${fmtWhole(d.proceeds)}</td><td>${fmtWhole(d.cost)}</td><td class="${d.gain < 0 ? 'neg' : 'pos'}">${fmtWhole(d.gain)}</td></tr>`).join('')}</tbody></table>`
           : '<p class="small">No sales in accounts included in tax calculations this tax year.</p>'}
-        <p class="foot">Uses HMRC's share matching rules: units bought the same day first, then units bought in the next 30 days, then the average cost of the rest (the section 104 pool). ISAs, pensions and accounts unticked for tax in Settings are left out.</p>
+        <p class="foot">Uses HMRC's share matching rules: units bought the same day first, then units bought in the next 30 days, then the average cost of the rest (the section 104 pool). ISAs, pensions and accounts marked tax-free are left out.</p>
       </section>
       <section class="card report"><div class="report-head"><h2>Pension annual allowance</h2><span class="small">${taxYearLabel(y)}</span></div>
         ${api.meter('Paid into pensions (gross)', contrib.total, pa.current.allowance, { unit: 'Annual allowance' })}
-        ${contrib.rows.length ? `<table class="tbl"><tbody>${contrib.rows.map((r) => `<tr><td>${esc(r.account.name)}${r.ras ? '<small>Your payments plus 25% basic-rate relief</small>' : ''}</td><td>${fmt(r.gross)}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${contrib.rows.length ? `<table class="tbl"><tbody>${contrib.rows.map((r) => `<tr><td>${esc(r.account.name)}${r.ras ? '<small>Your payments plus 25% basic-rate relief</small>' : ''}</td><td>${fmtWhole(r.gross)}</td></tr>`).join('')}</tbody></table>` : ''}
         ${mpaa ? '<p class="small">Money purchase annual allowance applies: £10,000, with no carry forward.</p>' : `<h3>Unused allowance you can carry forward</h3><table class="tbl"><thead><tr><th>Tax year</th><th>Paid in</th><th>Unused</th></tr></thead><tbody>
-          ${pa.previous.map((r) => `<tr><td>${taxYearLabel(r.year)}</td><td>${fmt(r.contributions)}</td><td>${fmt(r.unused)}</td></tr>`).join('')}
-          <tr class="tot"><td>Available in ${taxYearLabel(y)}</td><td></td><td>${fmt(pa.available)}</td></tr></tbody></table>
-          ${pa.expiring > 0 ? `<p class="notice-inline">${fmt(pa.expiring)} unused from ${taxYearLabel(y - 3)} can only be used until 5 April ${y + 1}.</p>` : ''}`}
+          ${pa.previous.map((r) => `<tr><td>${taxYearLabel(r.year)}</td><td>${fmtWhole(r.contributions)}</td><td>${fmtWhole(r.unused)}</td></tr>`).join('')}
+          <tr class="tot"><td>Available in ${taxYearLabel(y)}</td><td></td><td>${fmtWhole(pa.available)}</td></tr></tbody></table>
+          ${pa.expiring > 0 ? `<p class="notice-inline">${fmtWhole(pa.expiring)} unused from ${taxYearLabel(y - 3)} can only be used until 5 April ${y + 1}.</p>` : ''}`}
         <label class="check"><input type="checkbox" data-act="setMpaa" ${mpaa ? 'checked' : ''}> I've flexibly accessed a pension (money purchase annual allowance applies)</label>
         <p class="foot">Counts money paid into accounts of type Pension. The annual allowance is £60,000 from 2023/24 (£40,000 before). Carry forward needs you to have been in a pension scheme in those years. The tapered allowance for high earners isn't modelled. Pension values and contributions only count if they're recorded here.</p>
       </section>`;

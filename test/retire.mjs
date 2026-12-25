@@ -28,3 +28,15 @@ assert.equal(R.incomePlan(L, today, dob).rows.find((r) => r.age === 75).db, R.in
 L.accounts.find((a) => a.id === 'sipp').pension.growth = '7';
 assert.equal(R.projectPot(L, 'sipp', today, '2035-05-12').growth, 7);
 console.log('INCREASES OK');
+{
+  const { demoLedger } = await import('../src/demo.js');
+  const { incomePlan } = await import('../src/retire.js');
+  const L = demoLedger();
+  L.settings.penPlan = { retireAge: 65, lastsBy: 'years', lastYears: 25 };
+  const P = incomePlan(L, '2026-12-24', L.settings.dob);
+  if (P.plan.untilAge !== 90) throw new Error('years: end age ' + P.plan.untilAge);
+  if (P.rows.at(-1).age !== 89) throw new Error('years: last row age ' + P.rows.at(-1).age);
+  const P2 = incomePlan(L, '2026-12-24', L.settings.dob, { retireAge: 60 });
+  if (P2.plan.untilAge !== 85) throw new Error('years with what-if retire age: ' + P2.plan.untilAge);
+  console.log('LASTS YEARS OK');
+}

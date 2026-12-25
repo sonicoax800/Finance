@@ -29,7 +29,7 @@ export function installTax(api) {
     const y = chosenYear();
     const { est, other } = estimateFor(y);
     const R = taxRates(y);
-    return `${api.taxCard(l, y, today)}${api.taxPromptsCard ? api.taxPromptsCard(y) : ''}
+    return `${api.taxPromptsCard ? api.taxPromptsCard(y) : ''}${api.taxCard(l, y, today)}
       <section class="card report tax-est"><div class="report-head"><h2>Estimated tax</h2><span class="small">${taxYearLabel(y)}</span></div>
         <label class="taxband"><span>Other taxable income for the year (salary, pensions, rent), before tax</span>
           <input class="inc-in" inputmode="decimal" data-on="change" data-act="taxIncome" data-y="${y}" value="${other != null ? (other / 100).toFixed(0) : ''}" placeholder="£"></label>

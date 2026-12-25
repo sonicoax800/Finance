@@ -1,7 +1,8 @@
 // Budgets, forecast, goals and retirement planner (Reports tabs).
-import { uid, fmt, fmtDate, todayISO, parseMoney, accountById, currencyOf, toBase, categoryName, monthsBetween } from './ledger.js';
+import { uid, fmt, fmtWhole, fmtDate, todayISO, parseMoney, accountById, currencyOf, toBase, categoryName, monthsBetween } from './ledger.js';
 import { goalPace } from './insights.js';
-import { budgetStatus, budgetLabel, suggestBudgets, forecast, goalStatus, retirementDefaults, retirementPlan, FULL_STATE_PENSION, LSA } from './plan.js';
+import { incomePlan } from './retire.js';
+import { budgetStatus, budgetLabel, suggestBudgets, forecast, goalStatus } from './plan.js';
 import { valueOf } from './invest.js';
 import { multiLine, monthLabel } from './charts.js';
 
@@ -32,12 +33,12 @@ export function installPlan(api) {
         <button class="step" data-act="budgetMonth" data-v="${shiftMonth(k, 1)}" ${k >= today.slice(0, 7) ? 'disabled' : ''} aria-label="Next month">›</button></div>
       <div class="seg small center-seg"><button class="${!ytd ? 'on' : ''}" data-act="budgetYtd" data-v="0">Month</button><button class="${ytd ? 'on' : ''}" data-act="budgetYtd" data-v="1">Year to date</button></div>
       <section class="card report">
-        <div class="stat-row"><div><span>Budgeted</span><b>${fmt(tot.limit)}</b></div><div><span>Spent</span><b>${fmt(tot.spent)}</b></div><div><span>${tot.limit - tot.spent >= 0 ? 'Left' : 'Over'}</span><b class="${tot.limit - tot.spent < 0 ? 'neg' : 'pos'}">${fmt(Math.abs(tot.limit - tot.spent))}</b></div></div>
+        <div class="stat-row"><div><span>Budgeted</span><b>${fmtWhole(tot.limit)}</b></div><div><span>Spent</span><b>${fmtWhole(tot.spent)}</b></div><div><span>${tot.limit - tot.spent >= 0 ? 'Left' : 'Over'}</span><b class="${tot.limit - tot.spent < 0 ? 'neg' : 'pos'}">${fmtWhole(Math.abs(tot.limit - tot.spent))}</b></div></div>
         ${dayFrac ? `<p class="foot">${Math.round(dayFrac * 100)}% of the month has gone. The marker on each bar shows where spending would be if it were even through the month.</p>` : ''}
         <ul class="budgets">${st.map((x) => `<li><a href="#" data-act="budgetEdit" data-id="${x.budget.id}">
-          <div class="b-top"><span>${esc(x.label)}</span><span><b>${fmt(x.spent)}</b> of ${fmt(x.limit)}</span></div>
+          <div class="b-top"><span>${esc(x.label)}</span><span><b>${fmtWhole(x.spent)}</b> of ${fmtWhole(x.limit)}</span></div>
           <div class="meter-track"><span class="meter-fill ${statusOf(x.pct)}" style="width:${Math.min(100, x.pct * 100).toFixed(1)}%"></span>${dayFrac ? `<i class="pace" style="left:${(dayFrac * 100).toFixed(1)}%"></i>` : ''}</div>
-          <div class="meter-foot"><span>${x.left >= 0 ? `${fmt(x.left)} left` : `${fmt(-x.left)} over`}</span>${x.pct > 1 ? '<span class="status bad">Over budget</span>' : x.pct >= 0.9 ? '<span class="status mid">Nearly used</span>' : ''}</div></a></li>`).join('')}</ul>
+          <div class="meter-foot"><span>${x.left >= 0 ? `${fmtWhole(x.left)} left` : `${fmtWhole(-x.left)} over`}</span>${x.pct > 1 ? '<span class="status bad">Over budget</span>' : x.pct >= 0.9 ? '<span class="status mid">Nearly used</span>' : ''}</div></a></li>`).join('')}</ul>
         <button class="wide" data-act="budgetNew">＋ Add a budget</button>
       </section>`;
   } });
@@ -89,7 +90,7 @@ export function installPlan(api) {
     const pts = f.points;
     return `<section class="card report"><div class="report-head"><h2>Cash forecast</h2>
         <div class="seg small">${[3, 6, 12].map((x) => `<button class="${x === m ? 'on' : ''}" data-act="fcMonths" data-v="${x}">${x}M</button>`).join('')}</div></div>
-      <div class="stat-row"><div><span>Today</span><b>${fmt(f.start)}</b></div><div><span>Lowest</span><b class="${f.lowest.value < 0 ? 'neg' : ''}">${fmt(f.lowest.value)}</b><small class="small">${fmtDate(f.lowest.date)}</small></div><div><span>In ${m} months</span><b>${fmt(f.end)}</b></div></div>
+      <div class="stat-row"><div><span>Today</span><b>${fmtWhole(f.start)}</b></div><div><span>Lowest</span><b class="${f.lowest.value < 0 ? 'neg' : ''}">${fmtWhole(f.lowest.value)}</b><small class="small">${fmtDate(f.lowest.date)}</small></div><div><span>In ${m} months</span><b>${fmtWhole(f.end)}</b></div></div>
       ${api.chart((h) => multiLine(h, pts.map((p) => fmtDate(p.date).replace(/ \d{4}$/, '')), [{ name: 'Cash', color: 'var(--series-line)', values: pts.map((p) => p.value) }], { tips: pts.map((p) => 'Week to ' + fmtDate(p.date)) }))}
       <p class="foot">Current, savings, cash and credit card accounts together, moved forward by your scheduled payments and anything already entered with a future date. Spending you haven't scheduled isn't included.</p></section>`;
   }
@@ -100,16 +101,16 @@ export function installPlan(api) {
     const gs = l.goals.map((g) => goalStatus(l, g, today));
     return `<section class="card report"><div class="report-head"><h2>Savings goals</h2><button class="link" data-act="goalNew">＋ Add</button></div>
       ${gs.length ? `<ul class="budgets">${gs.map((x) => `<li><a href="#" data-act="goalEdit" data-id="${x.goal.id}">
-        <div class="b-top"><span>${esc(x.goal.name)}</span><span><b>${fmt(x.saved)}</b> of ${fmt(x.goal.target)}</span></div>
+        <div class="b-top"><span>${esc(x.goal.name)}</span><span><b>${fmtWhole(x.saved)}</b> of ${fmtWhole(x.goal.target)}</span></div>
         <div class="meter-track"><span class="meter-fill ${x.done ? 'ok' : ''}" style="width:${(x.pct * 100).toFixed(1)}%"></span></div>
-        <div class="meter-foot"><span>${x.done ? 'Reached' : `${fmt(x.left)} to go`}</span><span>${x.goal.date ? (x.done ? fmtDate(x.goal.date) : x.perMonth ? `${fmt(x.perMonth)} a month to ${fmtDate(x.goal.date)}` : 'Date passed') : ''}</span></div>
+        <div class="meter-foot"><span>${x.done ? 'Reached' : `${fmtWhole(x.left)} to go`}</span><span>${x.goal.date ? (x.done ? fmtDate(x.goal.date) : x.perMonth ? `${fmtWhole(x.perMonth)} a month to ${fmtDate(x.goal.date)}` : 'Date passed') : ''}</span></div>
         ${x.done ? '' : paceLine(goalPace(l, x.goal, today))}</a></li>`).join('')}</ul>`
         : '<p class="small">Save towards something specific, such as a car, a holiday or a house deposit. Link the accounts you\'re saving in, and the app tracks progress and how much you need to put away each month.</p>'}
     </section>`;
   }
   function paceLine(p) {
     if (p.perMonth <= 0) return '<div class="meter-foot pace"><span class="neg">Not growing over the last 6 months</span></div>';
-    return `<div class="meter-foot pace"><span>Saving about ${fmt(p.perMonth)} a month</span><span class="${p.onTrack ? 'pos' : 'neg'}">${p.onTrack ? 'On track' : 'Behind'}: there by ${fmtDate(p.eta)}</span></div>`;
+    return `<div class="meter-foot pace"><span>Saving about ${fmtWhole(p.perMonth)} a month</span><span class="${p.onTrack ? 'pos' : 'neg'}">${p.onTrack ? 'On track' : 'Behind'}: there by ${fmtDate(p.eta)}</span></div>`;
   }
   function goalForm(g, isNew) {
     const l = L();
@@ -131,41 +132,13 @@ export function installPlan(api) {
   actions.goalNew = () => goalForm({ id: uid('g'), accounts: [] }, true);
   actions.goalEdit = (el) => goalForm({ ...L().goals.find((g) => g.id === el.dataset.id) }, false);
 
+  // Retirement is worked out in one place: Pensions › Income. This card points there.
   function retireCard() {
-    const l = L(), today = todayISO();
-    const cfg = { ...retirementDefaults(l), ...(l.settings?.retire || {}) };
-    const set = !!l.settings?.retire;
-    const r = retirementPlan(l, cfg, today);
-    const inputs = `<div class="grid">
-        <label><span>Year of birth</span><input inputmode="numeric" data-on="change" data-act="rt" data-f="birthYear" value="${cfg.birthYear}"></label>
-        <label><span>Retire at age</span><input inputmode="numeric" data-on="change" data-act="rt" data-f="retireAge" value="${cfg.retireAge}"></label>
-        <label><span>State pension age</span><input inputmode="numeric" data-on="change" data-act="rt" data-f="spa" value="${cfg.spa}"></label>
-        <label><span>State pension £ a year</span><input inputmode="decimal" data-on="change" data-act="rt" data-f="statePension" data-money="1" value="${(cfg.statePension / 100).toFixed(0)}"></label>
-        <label><span>Paying in £ a month</span><input inputmode="decimal" data-on="change" data-act="rt" data-f="monthly" data-money="1" value="${(cfg.monthly / 100).toFixed(0)}"></label>
-        <label><span>Growth above inflation %</span><input inputmode="decimal" data-on="change" data-act="rt" data-f="growth" value="${cfg.growth}"></label>
-        <label><span>Income lasts until age</span><input inputmode="numeric" data-on="change" data-act="rt" data-f="endAge" value="${cfg.endAge}"></label>
-        <label class="check rt-lump"><input type="checkbox" data-act="rtLump" ${cfg.lumpSum ? 'checked' : ''}> Take 25% tax-free cash</label>
-      </div>
-      <details><summary>Accounts included (${cfg.accounts.length})</summary><div class="acct-pick">${l.accounts.filter((a) => !a.closed).map((a) => `<label class="check"><input type="checkbox" data-act="rtAcct" value="${a.id}" ${cfg.accounts.includes(a.id) ? 'checked' : ''}> ${esc(a.name)}</label>`).join('')}</div></details>`;
-    const pts = r.series;
-    return `<section class="card report"><div class="report-head"><h2>Retirement</h2></div>
-      ${!set ? '<p class="small">Fill in your details below. The figures are in today\'s money, so a 4% growth rate means 4% more than inflation.</p>' : ''}
-      <div class="stat-row"><div><span>Pot today</span><b>${fmt(r.potNow)}</b></div><div><span>At ${cfg.retireAge}</span><b>${fmt(r.atRetire)}</b></div>${cfg.lumpSum ? `<div><span>Tax-free cash</span><b>${fmt(r.lump)}</b></div>` : ''}</div>
-      <div class="stat-row"><div><span>Income from your pots</span><b>${fmt(r.income)}</b><small class="small">a year</small></div><div><span>From ${cfg.spa}, with state pension</span><b>${fmt(r.totalAfterSpa)}</b><small class="small">a year</small></div></div>
-      ${r.runOut ? `<p class="notice-inline">At this level your pots run out at age ${r.runOut}.</p>` : ''}
-      ${pts.length > 1 ? api.chart((h) => multiLine(h, pts.map((p) => String(p.age)), [{ name: 'Pots', color: 'var(--series-in)', values: pts.map((p) => p.pot) }], { tips: pts.map((p) => `Age ${p.age}${p.phase === 'drawing' ? ' (drawing income)' : ''}`) })) : ''}
-      ${inputs}
-      <p class="foot">A rough guide, not advice. It grows today's value of the chosen accounts and your monthly payments at a steady rate, then pays a level income (before tax) that runs the pots down by the age you choose. Tax-free cash is capped at the ${fmt(LSA)} lump sum allowance. The full new state pension is ${fmt(FULL_STATE_PENSION)} a year in 2026/27; check yours at gov.uk/check-state-pension. Income from pensions is taxable.</p>
-    </section>`;
-  }
-  const saveRetire = (patch) => {
     const l = L();
-    api.store.apply({ type: 'setSettings', settings: { retire: { ...retirementDefaults(l), ...(l.settings?.retire || {}), ...patch } } });
-  };
-  actions.rt = (el) => {
-    const v = el.dataset.money ? Math.round(parseFloat(el.value || '0') * 100) : parseFloat(el.value);
-    if (Number.isFinite(v)) saveRetire({ [el.dataset.f]: v });
-  };
-  actions.rtLump = (el) => saveRetire({ lumpSum: el.checked });
-  actions.rtAcct = () => saveRetire({ accounts: $$('[data-act=rtAcct]:checked').map((i) => i.value) });
+    const P = l.settings?.dob ? incomePlan(l, todayISO(), l.settings.dob) : null;
+    const first = P && !P.needDob ? P.rows[0] : null;
+    return `<section class="card report"><div class="report-head"><h2>Retirement</h2><a class="link" href="#/pensions/income">Open</a></div>
+      ${first ? `<p>From age ${first.age}, about <b>${fmt(Math.round(first.gross / 100) * 100).replace(/\.00$/, '')}</b> a year before tax, in today's money.</p>` : '<p class="small">Add your pensions and date of birth to see your retirement income.</p>'}
+      <p class="small">Your retirement income, pots, final salary schemes and State Pension are worked out on the Pensions tab.</p></section>`;
+  }
 }

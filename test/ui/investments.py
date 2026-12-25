@@ -14,8 +14,8 @@ async def main():
             errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto('http://localhost:8814/?demo#/reports/invest'); await asyncio.sleep(0.8)
             if not dark:
-                await pg.select_option('[data-f=benchmark]', 'vwrl'); await asyncio.sleep(0.4)
-                await pg.click('[data-act=pfTargets]'); await asyncio.sleep(0.3); await pg.click('.modal button.primary'); await asyncio.sleep(0.4)
+                await pg.click('details.fold summary:has-text("Performance")'); await asyncio.sleep(0.2); await pg.select_option('[data-f=benchmark]', 'vwrl'); await asyncio.sleep(0.4)
+                await pg.click('details.fold summary:has-text("Asset allocation")'); await asyncio.sleep(0.2); await pg.click('[data-act=pfTargets]'); await asyncio.sleep(0.3); await pg.click('.modal button.primary'); await asyncio.sleep(0.4)
                 print((await pg.inner_text('#app'))[:1800].replace('\n',' | '))
             await pg.screenshot(path=os.path.join(TMP, f'p_inv{'_d' if dark else ''}.png'), full_page=True)
             print('errors', errs)

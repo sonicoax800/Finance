@@ -146,7 +146,7 @@ export function installSafety(api) {
     }
     const body = backupList === 'loading' ? '<p class="pad small">Loading…</p>'
       : backupList.error ? `<p class="pad warn">${esc(backupList.error)}</p>`
-        : `<ul class="list">${backupList.map((b) => `<li><div class="row"><span class="p"><b>${esc(backupLabel(b.name))}</b><small>${fmtDate(b.modified.slice(0, 10))} · ${Math.round(b.size / 1024)} KB</small></span><button data-act="restore" data-n="${esc(b.name)}">Restore</button></div></li>`).join('') || '<li class="empty">No backups yet</li>'}</ul>`;
+        : `<ul class="list">${backupList.map((b) => `<li><div class="row"><span class="p"><b>${esc(backupLabel(b.name))}</b><small>${fmtDate(b.modified.slice(0, 10))} · ${Math.round(b.size / 1024)} KB</small></span><button data-act="restore" data-n="${esc(b.name)}">Restore</button></div></li>`).join('') || `<li class="empty-li">${api.emptyState('Copies of your file appear here once the first backup is made.', 'Back up now', 'data-act="backupNow"')}</li>`}</ul>`;
     return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/backups">Help</a></header>
       <h1 class="pad">Backups</h1>
       <section class="card">

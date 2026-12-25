@@ -89,7 +89,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li><b>Net worth</b> shows the total at the end of each month. Use 1Y, 2Y, 5Y or All to change the range. Touch the chart to read a month's value. An account's opening balance counts from its first transaction.</li>
 <li><b>Money in and out</b> compares each month's income with its spending. Transfers between your own accounts aren't counted. Touch a month to see the figures and the net.</li>
 <li><b>Spending by category</b> lists the largest groups with their share of all spending. Tap \u201COther\u201D to list every group.</li>
-<li>Accounts in other currencies are converted to pounds at the rates in Settings. Accounts unticked for net worth are left out of the net worth chart.</li>
+<li>Accounts in other currencies are converted to pounds at the rates in Settings. Accounts not counted in net worth (in their Edit) are left out of the net worth chart.</li>
 </ul>`},{id:"categories-detail",title:"Category detail",html:`
 <ul>
 <li>Tap a category in \u201CSpending by category\u201D to open its detail for the same period.</li>
@@ -99,24 +99,21 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li><b>Search these</b> opens Search with the same category and dates, so you can narrow it further by account or amount.</li>
 </ul>`},{id:"tax",title:"Tax year report",html:`
 <ul>
-<li>The UK tax year runs from 6 April to 5 April. Use the arrows or the list to move between years. Choosing a tax year as the Reports period also moves this card to that year.</li>
-<li><b>Savings interest</b> totals interest received in accounts included in tax calculations, against your personal savings allowance: \xA31,000 for basic rate, \xA3500 for higher rate and \xA30 for additional rate taxpayers. Set your band here or in Settings.</li>
+<li>Use the arrows or the list to move between years. Choosing a tax year as the Reports period also moves this card to that year.</li>
+<li><b>Savings interest</b> totals interest received in accounts included in tax calculations, against your personal savings allowance: \xA31,000 for basic rate, \xA3500 for higher rate and \xA30 for additional rate taxpayers. Set your band on this card.</li>
 <li><b>Dividends</b> totals dividends in those accounts against the dividend allowance for that year (\xA3500 from 2024/25).</li>
 <li><b>Paid into ISAs</b> totals money paid into ISA accounts against the \xA320,000 allowance. Interest, dividends and transfers from one ISA to another aren't counted.</li>
 <li>Green means within the allowance, with the amount left. Red means over, with the amount over.</li>
 <li>A transaction counts as interest or dividends because of its category. A category whose name contains \u201CInterest\u201D or \u201CDividend\u201D counts automatically. You can set any category in <b>More \u203A Categories</b>.</li>
-<li>Choose which accounts are included in <b>Settings</b>. ISAs and pensions are excluded automatically. Untick anything else that's tax-free, such as Premium Bonds.</li>
+<li>ISAs and pensions are left out automatically. For anything else that's tax-free, such as Premium Bonds, tick Tax-free in the account's Edit.</li>
 <li>Amounts in other currencies use the rates in Settings, not the rate on the day, so treat them as estimates.</li>
-<li>This is a guide, not tax advice. It doesn't cover the starting rate for savings or income held outside the app. Allowances can change in a Budget, so check gov.uk each April.</li>
+<li>It doesn't cover the starting rate for savings or income held outside the app. Allowances can change in a Budget, so check gov.uk each April.</li>
 </ul>`},{id:"settings",title:"Settings",html:`
 <ul>
-<li><b>Tax band</b> sets your personal savings allowance in the tax report.</li>
-<li><b>Tax</b>, for each account: ticked means its interest and dividends count in the tax report. Untick ISAs, pensions, Premium Bonds and other tax-free accounts.</li>
-<li><b>Net worth</b>, for each account: unticked leaves it out of net worth, group totals and the net worth chart. It still appears in reports of money in and out.</li>
-<li><b>Currency</b>, for each account: the currency the account is held in. Its register, balance and entries use that currency. Changing it doesn't convert existing amounts, so only change it if the account was set up wrongly.</li>
-<li><b>Share and fund prices:</b> an optional Alpha Vantage key for fetching prices (see Investments).</li>
-<li><b>Lock (this device)</b> and <b>Alerts</b>: see their sections below.</li>
-<li><b>Exchange rates</b> appear for each currency in use: how many pounds one unit is worth. Totals, charts and the tax report use them. Type them in, or tap \u201CFill in today's rates\u201D to use the European Central Bank's reference rates.</li>
+<li><b>Each account's settings</b> are in its Edit: the currency it's held in, whether it's <b>tax-free</b> (ISAs, pensions, Premium Bonds, so its interest and dividends are left out of the tax report) and whether it <b>counts in net worth</b> (untick for money you hold for someone else; it still appears in money in and out). Changing the currency doesn't convert existing amounts, so only do it if the account was set up wrongly.</li>
+<li><b>Your income tax band</b> is set on Reports \u203A Tax.</li>
+<li><b>Exchange rates</b> appear for each currency in use: how many pounds one unit is worth. Totals, charts and the tax report use them. Type them in, or tap \u201CFill in today's rates\u201D for the European Central Bank's reference rates.</li>
+<li><b>Share and fund prices</b>, <b>Lock</b>, <b>Alerts</b>, <b>Closed tax years</b> and <b>This device</b> are explained in their own sections.</li>
 </ul>`},{id:"valuations",title:"Valuations: pensions, property and other assets",html:`
 <ul>
 <li>Pensions, your home, a car and similar assets usually have a value rather than a running balance. Open the account and tap <b>\uFF0B Add valuation</b> to record what it was worth on a date, for example from an annual statement or the provider's website.</li>
@@ -142,8 +139,8 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li>Costs follow HMRC's share matching rules, in this order: shares bought on the same day as the sale; then shares bought in the 30 days after the sale (the \u201Cbed and breakfast\u201D rule); then the average cost of everything else you hold in that investment (the section 104 pool). Each sale shows which rules applied. Holdings of the same investment in different taxable accounts are pooled together, as HMRC requires.</li>
 <li>Fees on purchases add to the cost, and fees on sales reduce the proceeds.</li>
 <li>Gains and losses for the year are totalled and set against the annual exempt amount (\xA33,000 from 2024/25). The Tax tab estimates the tax at 18% or 24%, depending on how much of your basic-rate band is left.</li>
-<li>ISAs, pensions and accounts unticked for tax in Settings are left out. A transfer of shares into an ISA (\u201Cbed and ISA\u201D) is really a sale: record it as a sale in the taxable account and a purchase in the ISA.</li>
-</ul>`},{id:"pensions",title:"Pension annual allowance",html:`
+<li>ISAs, pensions and accounts marked tax-free in their Edit are left out. A transfer of shares into an ISA (\u201Cbed and ISA\u201D) is really a sale: record it as a sale in the taxable account and a purchase in the ISA.</li>
+</ul>`},{id:"annual-allowance",title:"Pension annual allowance",html:`
 <ul>
 <li>Reports \u203A Investments \u203A <b>Pension annual allowance</b> totals what was paid into your pension accounts in the tax year, gross, and compares it with the annual allowance: \xA360,000 from 2023/24 (\xA340,000 before).</li>
 <li>What counts: transfers into an account of type Pension (your own payments, grossed up by 25% if \u201Crelief at source\u201D is ticked), plus deposits recorded in it directly, such as employer contributions. Interest, dividends and growth don't count.</li>
@@ -191,14 +188,11 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li>Use \u2039 \u203A to look at other months, or <b>Year to date</b> for January to the chosen month, against the budget for those months.</li>
 <li>Split transactions count each part under its own budget. Transfers between your accounts and investment purchases don't count as spending.</li>
 <li>Tap a budget to change or delete it, or to see the spending behind it. Over-budget categories are listed on the Accounts screen.</li>
-</ul>`},{id:"planning",title:"Cash forecast, goals and retirement",html:`
+</ul>`},{id:"planning",title:"Cash forecast and savings goals",html:`
 <ul>
-<li>Reports \u203A <b>Planning</b> has three cards.</li>
-<li><b>Cash forecast</b> projects your current, savings, cash and credit card accounts together for 3, 6 or 12 months, using scheduled payments and anything already entered with a future date. It shows the lowest point and when it happens. Spending you haven't scheduled isn't included, so add regular bills as scheduled payments for the best picture.</li>
-<li><b>Savings goals</b>: give a name, a target and optionally a date, and tick the accounts you're saving in. Progress is the current value of those accounts, plus anything saved elsewhere that you enter. With a date, it shows how much you need to put away each month.</li>
-<li><b>Retirement</b>: enter your year of birth, when you'd like to retire, your state pension age and amount (the full new state pension is \xA312,547.60 a year in 2026/27; check your own forecast at gov.uk/check-state-pension), how much you pay in each month, and a growth rate above inflation. Choose which accounts count; pensions, ISAs and investment accounts are included at first.</li>
-<li>It shows your pots today, at retirement, the 25% tax-free cash (up to the \xA3268,275 lump sum allowance) if you tick it, and a level yearly income that would last until the age you choose, with and without the state pension. The chart shows the pots growing and then being drawn down.</li>
-<li>All figures are in today's money and before tax. It's a rough guide, not financial advice.</li>
+<li><b>Cash forecast</b> (Reports \u203A Planning) projects your current, savings, cash and credit card accounts together for 3, 6 or 12 months, using scheduled payments and anything already entered with a future date. It shows the lowest point and when it happens. Spending you haven't scheduled isn't included, so add regular bills as scheduled payments for the best picture.</li>
+<li><b>Savings goals</b>: give a name, a target and optionally a date, and tick the accounts you're saving in. Progress is the current value of those accounts, plus anything saved elsewhere that you enter. With a date, it shows how much you need to put away each month, and how fast you've actually been saving over the last 6 months.</li>
+<li><b>Retirement</b> is worked out on the Pensions tab, under Income; the Planning tab shows its headline and a link.</li>
 </ul>`},{id:"tax-estimate",title:"Estimated tax and the tax-year summary",html:`
 <ul>
 <li>Reports \u203A <b>Tax</b> shows your allowances (see \u201CTax year report\u201D above), then <b>Estimated tax</b>.</li>
@@ -208,7 +202,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li>Tax on your other income is usually collected through PAYE, so the total is the extra tax on savings, dividends and gains.</li>
 <li><b>Tax-year summary for your return</b> (also More \u203A Tax-year summary) gathers what you need for self assessment: interest and dividends by account, capital gains with each disposal, pension contributions (gross), Gift Aid donations, ISA subscriptions and the estimate. Tap <b>Print or save as PDF</b>. On iPhone and iPad, use the share or print sheet to save the PDF to Files.</li>
 <li>For Gift Aid to be included, set the category you use for charity donations to count as Gift Aid in More \u203A Categories.</li>
-<li>It's a guide, not tax advice. Check figures against your statements and tax certificates before filing.</li>
+<li>Check figures against your statements and tax certificates before filing.</li>
 </ul>`},{id:"lock",title:"Locking the app",html:`
 <ul>
 <li>Settings \u203A <b>Lock (this device)</b>. Turn on Face ID, Touch ID or Windows Hello, set a PIN, or both.</li>
@@ -297,7 +291,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li><b>How each pension increases:</b> tap a final salary scheme or the State Pension under Where it comes from (or use its Edit) and choose: in line with inflation, with inflation up to a cap (for example CPI capped at 5%), a fixed % each year, or no increases. A cap or fixed rate below inflation makes the pension fall behind in today's money, and the chart shows it sloping down.</li>
 <li><b>Growth for each pot:</b> set a pot's own growth rate under Where it comes from or in its Edit, for example lower for a cautious fund. Leave it blank to use the plan's rate.</li>
 <li><b>Tax-free cash:</b> choose for each pot whether to take it (under Where it comes from, or in the pot's Edit). Take a quarter of a pot at the start, or a quarter of each payment tax-free, up to the lump sum allowance (\xA3268,275 across all pensions). The Tax-free cash card shows how much of the allowance is left; tap <b>Already taken</b> to record any you've had.</li>
-<li>Income tax uses this year's rates for England, Wales and Northern Ireland. It's a guide, not advice.</li>
+<li>Income tax uses this year's rates for England, Wales and Northern Ireland.</li>
 </ul>
 <h3>Each pot</h3>
 <ul>
@@ -321,7 +315,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li><b>Calendar</b> (Scheduled \u203A Calendar) shows a month of scheduled payments: the ones already entered and the ones still to come. Days with more going out are shaded darker; tap a day to see its payments, and tap one to open it.</li>
 <li><b>Rising faster than prices</b> compares each category over the last 12 months with the 12 before, and lists those that rose by more than inflation plus 2%.</li>
 <li><b>Regular payments</b> finds payments to the same payee from the same account at a weekly, monthly, quarterly or yearly interval with similar amounts, and shows what each costs a year, the next expected date and whether the last payment went up. Ones without a schedule are marked; set one up from Check-up. Tap one to see its payments.</li>
-<li><b>What if\u2026</b> works through four questions: paying extra off a loan or mortgage (from its loan details), retiring earlier or later (using your Pensions settings), a big purchase (what the money might have grown to, using the growth and inflation from your retirement assumptions), and moving savings into an ISA (tax saved at your savings tax rate). The figures are rough guides, not advice.</li>
+<li><b>What if\u2026</b> works through four questions: paying extra off a loan or mortgage (from its loan details), retiring earlier or later (using your Pensions settings), a big purchase (what the money might have grown to, using the growth and inflation from your retirement assumptions), and moving savings into an ISA (tax saved at your savings tax rate).</li>
 <li><b>Savings goals</b> (Reports \u203A Planning) now show how much the goal's accounts have grown each month over the last 6 months, and when you'll reach the target at that rate.</li>
 </ul>`},{id:"devices",title:"Installing, bigger screens, accessibility and set-up",html:`
 <ul>
@@ -359,7 +353,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li><b>Estate file</b> (More) brings together what your executors would need: where your will is, executors, powers of attorney, advisers, funeral wishes, and where digital accounts are listed, plus every account with its provider and rough value, pension nominations and insurance policies. It has no account numbers or passwords. Print it or save it as a PDF and keep it with your will. What you type is saved in your OneDrive with the rest of your data.</li>
 <li><b>Inheritance tax</b> works out the tax if you died today, as a single person, a couple, or a widow or widower who inherited a late partner's unused bands. For a couple, everything left to the partner is tax-free and both sets of bands are used on the second death; enter what your partner owns outside the app. Pension pots count from 6 April 2027.</li>
 <li><b>Gifts:</b> record gifts with their date and kind. The app applies the \xA33,000 annual exemption (and last year's if unused), wedding gifts, small gifts, and gifts to a spouse, charity or out of income, then shows what still counts and when each gift falls out of the 7-year window. Gifts that count use up the nil-rate band first; tax on gifts made 3 to 7 years before death is reduced by taper relief.</li>
-<li>All of this is a rough guide. A solicitor or tax adviser can check your situation.</li>
+<li>A solicitor or tax adviser can check your situation.</li>
 </ul>`},{id:"checkup",title:"Check-up",html:`
 <p><b>More \u203A Check-up</b> looks through all your accounts for things worth a look. A gold notice on the Accounts screen tells you when there's something new.</p>
 <ul>
@@ -406,7 +400,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li>Transfers are written into both accounts, the way Quicken writes them, and Quicken links them up again.</li>
 <li>Savings, ISA and current accounts are exported as bank accounts, cards as credit card accounts and loans as liabilities. Accounts with holdings are exported as Quicken investment accounts, with each purchase, sale, dividend and reinvestment, the list of investments and their price history. Pension, property and other valued accounts are exported as asset accounts, with a \u201CMarket value change\u201D entry at each valuation so Quicken shows the same value.</li>
 <li>The Excel export also has a Holdings tab (units, price, value, cost and gain) and a Valuations tab.</li>
-</ul>`},{id:"devices",title:"Using it on several devices",html:`
+</ul>`},{id:"several-devices",title:"Using it on several devices",html:`
 <ul>
 <li>Every change is saved straight to OneDrive. A small \u201CSaving\u2026\u201D label appears at the top while it saves.</li>
 <li>When you return to the app on another device, it fetches the latest copy. <b>More \u203A Reload from OneDrive</b> does the same on demand.</li>
@@ -425,5 +419,5 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li><b>Still seeing an old version:</b> close the Home Screen app fully and open it again. In a browser, reload the page.</li>
 <li><b>A total looks wrong:</b> open the account and check the opening balance at the bottom of the register, and look for transactions dated in the future.</li>
 <li><b>An account in another currency shows no total:</b> set its exchange rate in Settings.</li>
-<li><b>Interest isn't in the tax report:</b> check the transaction's category counts as interest (More \u203A Categories) and that the account is ticked for tax in Settings.</li>
-</ul>`}],t={pensions:"pensions","":"accounts",acct:"registers",bills:"scheduled",search:"search",reports:"reports",more:"about"};export{e as HELP,t as HELP_FOR};
+<li><b>Interest isn't in the tax report:</b> check the transaction's category counts as interest (More \u203A Categories) and that the account isn't marked tax-free in its Edit.</li>
+</ul>`}],t={pensions:"pensions","":"accounts",acct:"registers",bills:"scheduled",search:"search",reports:"reports",more:"about"},a=[{title:"Getting started",items:[["about","What does this app do?"],["privacy","Where is my data kept?"],["start","How do I get started?"],["several-devices","How do I use it on my phone, iPad and PC?"],["devices","How do I install it, use a bigger screen or a screen reader?"]]},{title:"Day to day",items:[["accounts","How do accounts and net worth work?"],["details","Where do I keep account numbers and rates?"],["transactions","How do I enter a payment or a transfer?"],["registers","How do I read an account register?"],["scheduled","How do I set up a standing order or direct debit?"],["upcoming","What's coming up, and the calendar?"],["search","How do I find a transaction?"],["reconcile","How do I check an account against a statement?"],["loans","How do I track a loan or mortgage?"],["attachments","How do I keep receipts and statements?"],["receipts-home","How do I scan a receipt or change the Accounts screen?"],["keyboard","Are there keyboard shortcuts?"]]},{title:"Bringing data in",items:[["bank-import","How do I import a bank statement, or use the Inbox?"],["import-excel","How do I import my Excel workbook?"],["import-quicken","How do I import from Quicken?"],["export","How do I export to Excel or Quicken?"]]},{title:"Reports and reviews",items:[["reports","What do the reports show?"],["categories-detail","How do I see one category in detail?"],["budgets","How do budgets work?"],["custom-reports","How do I make a custom report?"],["review","What are the monthly and yearly reviews, regular payments and What if?"],["planning","How do the cash forecast and savings goals work?"],["portfolio","How do performance, allocation and dividends work?"],["investments","How do I track investments and prices?"],["valuations","How do I record the value of a house or other asset?"]]},{title:"Pensions and retirement",items:[["pensions","How do I add pensions and see my retirement income?"],["annual-allowance","How much can I pay into pensions?"]]},{title:"Tax",items:[["tax","What does the tax year report show?"],["sa","How do I fill in Self Assessment, and save tax?"],["tax-estimate","How is my tax estimated?"],["gains","How are capital gains worked out?"]]},{title:"Planning ahead",items:[["property","How do I track property and rental income?"],["estate","How do the estate file, inheritance tax and gifts work?"]]},{title:"Safety, tidying and settings",items:[["backups","How do backups work?"],["lock","How do I lock the app?"],["records","What are the activity log, closed tax years and file check?"],["checkup","What does Check-up look for?"],["categories","How do I manage categories?"],["tidy","How do I tidy payees and make bulk changes?"],["settings","What can I change in Settings?"],["alerts","How do alerts work?"],["calendar","How do I put payments in my calendar?"],["archives","What are archives?"],["restart","How do I start again?"],["troubleshooting","Something looks wrong: what can I do?"]]}],n="<ul><li>Your data is kept only in your own OneDrive, plus an encrypted copy on each device you use. Nothing is sent anywhere else.</li><li>The UK tax year runs from 6 April to 5 April. Tax figures use the rates for England, Wales and Northern Ireland.</li><li>Tax, pension and inheritance figures are guides to help you think things through, not financial or tax advice.</li></ul>";export{n as GOOD_TO_KNOW,e as HELP,t as HELP_FOR,a as TOPICS};

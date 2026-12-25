@@ -35,7 +35,8 @@ export function installInsights(api) {
     };
     const trends = categoryTrends(l, today, planSettings(l).inflation + 1).filter((x) => x.change != null);
     const up = trends.filter((x) => x.aboveInflation).slice(0, 5);
-    const nav = `<nav class="rev-nav"><a href="#/review/${prevMonth(k)}">‹ ${monthName(prevMonth(k)).split(' ')[0]}</a><b>${monthName(k)}</b>${k < today.slice(0, 7) ? `<a href="#/review/${prevMonth(k, -1)}">${monthName(prevMonth(k, -1)).split(' ')[0]} ›</a>` : '<span></span>'}</nav>`;
+    const short = (m) => monthName(m).split(' ')[0].slice(0, 3);
+    const nav = `<nav class="rev-nav"><a href="#/review/${prevMonth(k)}" aria-label="${monthName(prevMonth(k))}">‹ ${short(prevMonth(k))}</a><b>${monthName(k)}</b>${k < today.slice(0, 7) ? `<a href="#/review/${prevMonth(k, -1)}" aria-label="${monthName(prevMonth(k, -1))}">${short(prevMonth(k, -1))} ›</a>` : '<span></span>'}</nav>`;
     return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/review">Help</a></header>
       <h1 class="pad">Monthly review</h1>
       ${nav}
@@ -97,7 +98,7 @@ export function installInsights(api) {
       ${subs.length ? `<ul class="list accts">${subs.map((x) => `<li><a class="row acct" href="#" data-act="subOpen" data-p="${esc(x.payee)}"><span class="p"><b>${esc(x.payee)}${x.rise ? ` <i class="chip warn">up ${pct(x.rise.pct)}</i>` : ''}</b>
         <small>${whole(x.amount)} ${FREQUENCIES[x.freq].toLowerCase()} · next about ${fmtDate(x.next)}</small>
         <small>${esc(accountById(l, x.account)?.name || '')}${x.scheduled ? '' : ' · not scheduled'}${x.yearRise ? ` · ${pct(x.yearRise)} on a year ago` : ''}</small></span>
-        <span class="amt">${whole(x.yearly)}<small class="per">a year</small></span></a></li>`).join('')}</ul>` : '<p class="pad small">No regular payments found yet. They appear once a payee has been paid about the same amount three times at a regular interval.</p>'}
+        <span class="amt">${whole(x.yearly)}<small class="per">a year</small></span></a></li>`).join('')}</ul>` : api.emptyState('No regular payments found yet. They appear once a payee has been paid about the same amount three times at a regular interval.')}
       <p class="foot pad">Found from payments to the same payee at regular intervals with similar amounts. Bills that change a lot, like energy, may not show. Renewals for yearly ones are estimated from the last payment.</p>`;
   };
   actions.subOpen = (el) => { api.saveSearch({ preset: 'any', kind: 'all', text: el.dataset.p }); location.hash = '#/search'; };

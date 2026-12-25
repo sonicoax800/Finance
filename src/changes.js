@@ -2,6 +2,15 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.40', date: '2026-12-25', items: [
+    'Retirement income can now last a number of years from your retirement age (20 to 45 years), as well as until an age. Change it under Pensions › Income › Change.',
+    'Tidier screens: the main tabs no longer show a back link; More is in five groups, with all importing and exporting on one Data in and out screen; File check is part of Check-up; all Reports tabs fit on a phone.',
+    'One place for each thing: retirement on the Pensions tab (the old planner in Reports is gone), inheritance tax on its own screen, your tax band on Reports › Tax, and each account\'s currency, tax-free and net worth settings in its Edit.',
+    'Consistent money and dates: whole pounds in summaries, plans and reviews, pence wherever money moves; "25 Dec" for this year, with month headings in registers.',
+    'Accounts shows one "To look at" card instead of a stack of banners. Empty screens say what goes there, with a button to add the first one.',
+    'Busy screens fold away: account details, Check-up sections, a pension pot\'s projection, charges and payments, and the investment performance, allocation and dividends. Tax shows its money-saving prompts first. What\'s new folds earlier versions by month.',
+    'Help is now searchable, in eight topics of short "How do I…" answers, with the essentials said once at the top.',
+  ] },
   { v: '1.37', date: '2026-12-25', items: [
     'Calendar: a month view of scheduled payments on the Scheduled tab, with the busiest days shaded.',
     'Year in review: the year in money in, spending and savings against the year before, month by month, with where it went and the biggest payments. A note appears each January.',

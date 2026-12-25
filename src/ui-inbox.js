@@ -47,6 +47,7 @@ export function installInbox(api) {
     return null;
   }
 
+  api.inboxCount = () => state.files?.length || 0;
   api.bootHooks.push(async () => {
     try { await storage()?.ensureSubfolder?.('Inbox'); } catch { /* offline */ }
     refresh(true);
@@ -64,7 +65,7 @@ export function installInbox(api) {
     if (state.files === null && !state.error) refresh(true);
     const files = state.files || [];
     const opts = (sel) => `<option value="">Choose an account…</option>${open.map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}`;
-    return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/bank-import">Help</a></header>
+    return `<header><a href="#/data" class="back">‹ Data in and out</a><a class="link" href="#/help/bank-import">Help</a></header>
       <h1 class="pad">Statement Inbox</h1>
       <section class="card"><p>Save statements from your bank into <b>OneDrive › Apps › Finance › Inbox</b>, on any device, and import them here in a couple of taps.</p>
         <p class="small">CSV, OFX, QFX and PDF statements, and screenshots, work. The account is recognised from the file name or the account number in it, and remembered after the first time. Imported files are moved to Inbox › Imported.</p></section>
@@ -79,7 +80,7 @@ export function installInbox(api) {
               <button class="primary" data-act="inboxImport" data-n="${esc(f.name)}" ${busy ? 'disabled' : ''}>${busy ? 'Opening…' : 'Import'}</button>
               <button class="link" data-act="inboxRemove" data-n="${esc(f.name)}" aria-label="Remove ${esc(f.name)}">Remove</button></div>`}</li>`;
         }).join('')}</ul>`
-        : '<p class="pad small">Nothing waiting. Files you save to the Inbox will appear here, and a note shows on Accounts.</p>'}
+        : api.emptyState('Nothing waiting. Statements you save to the Inbox in OneDrive appear here, and a note shows on Accounts.', 'Check again', 'data-act="inboxRefresh"')}
       <div class="buttons pad"><button data-act="inboxRefresh">Check again</button></div>
       <section class="card"><h2>Getting statements there</h2>
         <ul class="tips"><li><b>iPhone and iPad</b><span>In your banking app or Safari, export or download the statement, tap Share, then Save to Files › OneDrive › Apps › Finance › Inbox.</span></li>

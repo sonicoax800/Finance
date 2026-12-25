@@ -22,8 +22,10 @@ export { spaDate } from './pension.js';
 import { spaDate } from './pension.js';
 
 // ---------- assumptions ----------
-export const DEFAULT_PLAN = { retireAge: 65, growth: 5, inflation: 2.5, untilAge: 95, tfc: 'upfront', otherTfcTaken: 0 };
-export const planSettings = (L) => ({ ...DEFAULT_PLAN, ...(L.settings?.penPlan || {}) });
+export const DEFAULT_PLAN = { retireAge: 65, growth: 5, inflation: 2.5, untilAge: 95, lastsBy: 'age', lastYears: 30, tfc: 'upfront', otherTfcTaken: 0 };
+// Money can last until an age, or for a number of years from the retirement age (25, 30, 35…)
+const withEnd = (p) => (p.lastsBy === 'years' ? { ...p, untilAge: Math.round(p.retireAge + (+p.lastYears || 30)) } : p);
+export const planSettings = (L) => withEnd({ ...DEFAULT_PLAN, ...(L.settings?.penPlan || {}) });
 const realRate = (growthPct, inflPct, chargePct = 0) => (1 + (growthPct - chargePct) / 100) / (1 + inflPct / 100) - 1;
 
 // Average money going into a pot each month over the last year (as the provider sees it)
@@ -105,7 +107,7 @@ export function taxFreeCash(L, today) {
 // ---------- the income plan ----------
 // Year-by-year income from the chosen retirement age until `untilAge`, in today's money.
 export function incomePlan(L, today, dob, override = {}) {
-  const plan = { ...planSettings(L), ...override };
+  const plan = withEnd({ ...planSettings(L), ...override });
   if (!dob || /^\d{4}$/.test(String(dob))) return { needDob: true, plan };
   const retire = addYears(dob, plan.retireAge);
   const start = retire > today ? retire : today;

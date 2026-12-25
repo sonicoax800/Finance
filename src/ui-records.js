@@ -83,7 +83,7 @@ export function installRecords(api) {
     return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/records">Help</a></header>
       <h1 class="pad">Activity</h1>
       ${devices.length > 1 ? `<div class="chips pad">${['', ...devices].map((d) => `<a class="chip ${(d || null) === dev ? 'on' : ''}" href="#/activity/${encodeURIComponent(d)}">${d ? esc(d) : 'All devices'}</a>`).join('')}</div>` : ''}
-      ${rows ? `<ul class="list act-list">${rows}</ul>` : '<p class="pad small">Changes you make from now on are listed here, with the time and the device.</p>'}
+      ${rows ? `<ul class="list act-list">${rows}</ul>` : api.emptyState('Each change you make is listed here, with the time and the device it was made on.')}
       <p class="foot pad">The last 1,000 saves are kept, in your file in OneDrive. This device is called “${esc(deviceName())}”; rename it in Settings.</p>`;
   };
 
@@ -94,9 +94,14 @@ export function installRecords(api) {
     if (c.ok && !c.warn.length) return '';
     return `<a class="notice ${c.ok ? '' : 'bad'}" href="#/filecheck"><b>${c.ok ? 'The file check found something to tidy' : 'Your file has a problem'}</b><span>See</span></a>`;
   });
+  api.fileStatusLine = () => {
+    const c = check();
+    return c.ok && !c.warn.length ? `<section class="card file-ok"><span class="dot-ok" aria-hidden="true"></span><span>Your file: <b>all sound</b><small>${c.counts.transactions.toLocaleString('en-GB')} transactions in ${c.counts.accounts} accounts, checked just now</small></span></section>`
+      : `<a class="notice ${c.ok ? '' : 'bad'}" href="#/filecheck"><b>${c.ok ? `Your file: ${c.warn.length} thing${c.warn.length === 1 ? '' : 's'} to tidy` : 'Your file has a problem'}</b><span>See</span></a>`;
+  };
   views.filecheck = () => {
     const c = check();
-    return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/records">Help</a></header>
+    return `<header><a href="#/health" class="back">‹ Check-up</a><a class="link" href="#/help/records">Help</a></header>
       <h1 class="pad">File check</h1>
       <section class="card">${c.ok && !c.warn.length ? `<p><b>All sound.</b> ${c.counts.transactions.toLocaleString('en-GB')} transactions in ${c.counts.accounts} accounts, checked just now.</p>`
         : `${c.fatal.length ? `<p class="neg"><b>Saving is paused</b> to protect your file:</p><ul>${c.fatal.map((f) => `<li>${esc(f)}</li>`).join('')}</ul><p class="small">Undo the last change, reload from OneDrive, or restore a backup.</p>` : ''}

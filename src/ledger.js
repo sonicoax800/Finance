@@ -101,6 +101,10 @@ export function parseMoney(v) {
 }
 
 const fmts = new Map();
+// Dates in lists: "25 Dec" this year, "25 Dec 2025" for earlier years
+export const fmtDateShort = (iso, today = new Date().toISOString().slice(0, 10)) => (iso && iso.slice(0, 4) === today.slice(0, 4) ? fmtDate(iso).replace(/ \d{4}$/, '') : fmtDate(iso));
+// Whole pounds, for summaries, forecasts, plans and reviews (pence are kept wherever money actually moves)
+export const fmtWhole = (p, cur) => fmt(Math.round((p || 0) / 100) * 100, cur).replace(/\.00$/, '');
 export function fmt(p, cur = 'GBP') {
   let f = fmts.get(cur);
   if (!f) { f = new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur }); fmts.set(cur, f); }

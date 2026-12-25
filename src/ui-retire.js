@@ -36,7 +36,7 @@ export function installRetire(api) {
     const k = (r) => (nom ? r.nominal : 1);
     const P = { ...P0, rows: P0.rows.map((r) => ({ ...r, state: Math.round(r.state * k(r)), db: Math.round(r.db * k(r)), pots: Math.round(r.pots * k(r)), taxFree: Math.round(r.taxFree * k(r)), gross: Math.round(r.gross * k(r)), tax: Math.round(r.tax * k(r)), net: Math.round(r.net * k(r)) })) };
     const moneySeg = `<div class="seg small center-seg"><button class="${nom ? '' : 'on'}" data-act="planMoney" data-v="real">Today's money</button><button class="${nom ? 'on' : ''}" data-act="planMoney" data-v="nominal">With inflation</button></div>`;
-    const assumptions = `<button class="assume" data-act="planEdit"><span>Retire at ${p.retireAge} · ${p.growth}% growth · ${p.inflation}% inflation · to age ${p.untilAge} · tax-free cash ${p.tfc === 'upfront' ? 'at the start' : 'with each payment'}</span><b>Change</b></button>`;
+    const assumptions = `<button class="assume" data-act="planEdit"><span>Retire at ${p.retireAge} · ${p.growth}% growth · ${p.inflation}% inflation · ${p.lastsBy === 'years' ? `lasting ${p.lastYears} years, to ${p.untilAge}` : `to age ${p.untilAge}`} · tax-free cash ${p.tfc === 'upfront' ? 'at the start' : 'with each payment'}</span><b>Change</b></button>`;
     if (!P.rows.length) return `<section class="card"><div class="report-head"><h2>Retirement income</h2></div>${assumptions}<p class="small">Add pensions to see your income.</p></section>`;
     const series = [{ name: 'State Pension', color: INCOME_COLORS[0] }, { name: 'Final salary', color: INCOME_COLORS[1] }, { name: 'Pots, taxed', color: INCOME_COLORS[2] }, { name: 'Pots, tax-free', color: INCOME_COLORS[3] }];
     const rows = P.rows.map((r) => ({ label: String(r.age), tip: `Age ${r.age}`, parts: [r.state, r.db, r.pots, r.taxFree] }));
@@ -75,7 +75,11 @@ export function installRetire(api) {
   actions.planEdit = () => {
     const p = planSettings(L());
     const w = api.modal('Retirement income assumptions', `<form class="form">
-      <div class="two"><label><span>Retire at age</span><input name="retireAge" inputmode="numeric" value="${p.retireAge}"></label><label><span>Money to last until age</span><input name="untilAge" inputmode="numeric" value="${p.untilAge}"></label></div>
+      <label><span>Retire at age</span><input name="retireAge" inputmode="numeric" value="${p.retireAge}"></label>
+      <fieldset class="basis"><legend>Money to last</legend><div class="seg"><label><input type="radio" name="lastsBy" value="age" ${p.lastsBy !== 'years' ? 'checked' : ''}><span>Until an age</span></label><label><input type="radio" name="lastsBy" value="years" ${p.lastsBy === 'years' ? 'checked' : ''}><span>A number of years</span></label></div></fieldset>
+      <div class="two"><label class="lb-age"><span>Until age</span><input name="untilAge" inputmode="numeric" value="${p.lastsBy === 'years' ? (L().settings?.penPlan?.untilAge ?? 95) : p.untilAge}"></label>
+        <label class="lb-years"><span>Years from retirement</span><select name="lastYears">${[20, 25, 30, 35, 40, 45].map((y) => `<option value="${y}" ${+p.lastYears === y ? 'selected' : ''}>${y} years</option>`).join('')}${[20, 25, 30, 35, 40, 45].includes(+p.lastYears) ? '' : `<option value="${p.lastYears}" selected>${p.lastYears} years</option>`}</select></label></div>
+      <p class="hint lb-note"></p>
       <p class="hint">Pots with their own “take from” date use that instead of the retirement age.</p>
       <div class="two"><label><span>Growth a year %</span><input name="growth" inputmode="decimal" value="${p.growth}"></label><label><span>Inflation a year %</span><input name="inflation" inputmode="decimal" value="${p.inflation}"></label></div>
       <p class="hint">Growth is before each pot's charges, which are taken off separately.</p>
@@ -83,10 +87,18 @@ export function installRetire(api) {
       <p class="hint">You can turn tax-free cash off for a single pot under Where it comes from, or in the pot's Edit.</p>
       <div class="buttons"><button class="primary">Save</button></div></form>`);
     const form = $('form', w);
+    const lb = () => {
+      const yrs = form.lastsBy.value === 'years';
+      $('.lb-age', form).style.display = yrs ? 'none' : ''; $('.lb-years', form).style.display = yrs ? '' : 'none';
+      const ra = parseFloat(form.retireAge.value) || p.retireAge;
+      $('.lb-note', form).textContent = yrs ? `Retiring at ${ra}, that's to age ${Math.round(ra + (+form.lastYears.value))}.` : `From age ${ra}, that's ${Math.max(0, Math.round((parseFloat(form.untilAge.value) || 0) - ra))} years.`;
+    };
+    form.addEventListener('input', lb); form.addEventListener('change', lb); lb();
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const n = (k, lo, hi, d) => { const v = parseFloat(form[k].value); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
-      api.store.apply({ type: 'setSettings', settings: { penPlan: { ...p, retireAge: n('retireAge', 40, 85, p.retireAge), untilAge: n('untilAge', 60, 110, p.untilAge), growth: n('growth', -5, 15, p.growth), inflation: n('inflation', 0, 15, p.inflation), tfc: form.tfc.value } } });
+      const saved = L().settings?.penPlan || {};
+      api.store.apply({ type: 'setSettings', settings: { penPlan: { ...saved, retireAge: n('retireAge', 40, 85, p.retireAge), lastsBy: form.lastsBy.value, lastYears: +form.lastYears.value, untilAge: form.lastsBy.value === 'years' ? (saved.untilAge ?? 95) : n('untilAge', 60, 110, p.untilAge), growth: n('growth', -5, 15, p.growth), inflation: n('inflation', 0, 15, p.inflation), tfc: form.tfc.value } } });
       api.closeModal();
     });
   };
@@ -143,15 +155,11 @@ export function installRetire(api) {
         : `<p class="foot">${A.carryForward ? `Unused allowance from the last three years: ${whole(A.carryForward)}, so up to ${whole(A.available)} could go in this year without a tax charge, if you earn at least that much. ` : ''}Payments from your employer count too: add them with “Record payment in” on each pot.</p>`}</section>`;
   };
 
-  R.estateCard = (s) => {
+  // The full inheritance tax picture lives on its own screen; here just the pensions point
+  R.estateCard = () => {
     const e = estate(L(), todayISO());
-    if (!e.pots && !e.other) return '';
-    return `<section class="card"><div class="report-head"><h2>Inheritance tax and pensions</h2></div>
-      <p class="small">From ${fmtDate(e.from)}, most unused pension pots count as part of your estate for inheritance tax.</p>
-      <ul class="kv"><li><span>Everything else you own, less what you owe</span><b>${whole(e.other)}</b></li><li><span>Pension pots</span><b>${whole(e.pots)}</b></li><li class="tot"><span>Estate from April 2027</span><b>${whole(e.after)}</b></li>
-        <li><span>Tax-free bands${e.rnrb ? ' (including the home allowance)' : ''}</span><b>${whole(e.bands)}</b></li></ul>
-      <p>${e.ihtAfter ? `On these figures, inheritance tax could be about <b>${whole(e.ihtAfter)}</b>${e.ihtBefore ? ` (${whole(e.ihtBefore)} without the pensions)` : ', where none would be due without the pensions'}.` : 'On these figures, no inheritance tax would be due.'}</p>
-      <p class="foot">A rough guide for one person: it uses the ${whole(NRB)} nil-rate band and up to ${whole(RNRB)} more if a home goes to children or grandchildren (both frozen until April 2031), and leaves out anything left to a spouse or civil partner (usually tax-free), gifts, reliefs and a partner's unused bands. Final salary pensions aren't counted. Worth talking to a tax adviser or solicitor, and checking your nominations.</p></section>`;
+    if (!e.pots) return '';
+    return `<a class="card link-card" href="#/gifts"><span><b>Inheritance tax</b><small>From ${fmtDate(e.from)}, unused pension pots (${whole(e.pots)} today) count as part of your estate.${e.ihtAfter ? ` Tax could be about ${whole(e.ihtAfter)}.` : ''}</small></span><span class="chev">›</span></a>`;
   };
 
   // ---------------- State Pension
@@ -207,22 +215,24 @@ export function installRetire(api) {
     const rows = contributionsByYear(l, a.id, 4, today);
     const dd = drawdown(l, a.id, today, dob, plan);
     const drawing = a.pension?.status === 'paying' || dd.lastYear > 0;
-    return `${pr ? `<section class="card"><div class="report-head"><h2>Looking ahead</h2></div>
+    const fold = api.fold;
+    const thisYearIn = rows.find((r) => r.year === taxYearOf(today))?.total || 0;
+    return `${pr ? fold('Looking ahead', `${whole(pr.real, cur)} at ${fmtDate(target)}, in today's money`, `
         <div class="stat-row"><div><span>At ${fmtDate(target)}</span><b>${whole(pr.real, cur)}</b><small class="small">in today's money · ${whole(pr.nominal, cur)} with inflation</small></div>
         <div><span>Paying in</span><b>${pr.monthly ? whole(pr.monthly, cur) : '£0'}<small> a month</small></b><small class="small">${a.pension?.contrib != null && a.pension.contrib !== '' ? 'as set in Edit' : 'average of the last year'}</small></div></div>
-        <p class="foot">Assumes ${pr.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Retirement income on the Pensions tab.</p></section>` : ''}
-      ${cc != null ? `<section class="card slim"><p><b>Charges:</b> about ${whole(cc, cur)} a year at today's value (${esc(a.pension.charge)}%).${parseFloat(a.pension.charge) > 0.75 ? ' That is on the high side; many workplace and platform pensions charge under 0.5%.' : ''}</p></section>` : ''}
-      ${drawing ? `<section class="card"><div class="report-head"><h2>Taking money out</h2></div>
+        <p class="foot">Assumes ${pr.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Retirement income on the Pensions tab.</p>`) : ''}
+      ${cc != null ? fold('Charges', `About ${whole(cc, cur)} a year (${esc(a.pension.charge)}%)`, `<p>About ${whole(cc, cur)} a year at today's value (${esc(a.pension.charge)}%).${parseFloat(a.pension.charge) > 0.75 ? ' That is on the high side; many workplace and platform pensions charge under 0.5%.' : ''}</p>`) : ''}
+      ${drawing ? fold('Taking money out', `${whole(dd.thisYear.gross, cur)} this tax year`, `
         <div class="stat-row"><div><span>This tax year</span><b>${whole(dd.thisYear.gross, cur)}</b><small class="small">before tax · ${whole(dd.thisYear.tax, cur)} tax · ${whole(dd.thisYear.free, cur)} tax-free</small></div>
         <div><span>Last 12 months</span><b>${whole(dd.lastYear, cur)}</b><small class="small">${dd.rate != null ? `${(dd.rate * 100).toFixed(1)}% of the pot` : ''}</small></div></div>
         ${dd.years ? `<p>At that rate the pot could last about <b>${dd.years} years</b>${dd.untilAge ? `, to age ${dd.untilAge}` : ''}, in today's money.</p>` : dd.lastYear ? '<p>At that rate the pot should last well beyond 60 years on these assumptions.</p>' : ''}
-        <button class="wide" data-act="penOut" data-id="${a.id}">Record a withdrawal</button></section>` : ''}
-      <section class="card"><div class="report-head"><h2>Paid in by tax year</h2><button class="link" data-act="penIn" data-id="${a.id}">＋ Record payment in</button></div>
+        <button class="wide" data-act="penOut" data-id="${a.id}">Record a withdrawal</button>`, { open: true }) : ''}
+      ${fold('Paid in by tax year', rows.length ? `${whole(thisYearIn, cur)} so far this tax year` : 'Nothing recorded yet', `
         ${rows.length ? `<div class="tbl-wrap"><table class="tbl pen-tbl"><thead><tr><th>Year</th><th>You</th><th>Tax relief</th><th>Employer</th><th>Total</th></tr></thead><tbody>
           ${rows.map((r) => `<tr><td>${taxYearLabel(r.year).replace(/^20/, '')}</td><td>${whole(r.you + r.other, cur)}</td><td>${whole(r.relief, cur)}</td><td>${whole(r.employer, cur)}</td><td>${whole(r.total, cur)}</td></tr>`).join('')}</tbody></table></div>`
-          : '<p class="small">Nothing recorded yet.</p>'}
+          : ''}
         <p class="foot">Payments from your bank account into this pension appear here by themselves${a.ras ? ', with the 25% tax relief the provider adds' : ''}. Use “Record payment in” for money that doesn't pass through your bank, such as your employer's payments or ones taken from your pay.</p>
-        ${!drawing ? `<button class="link" data-act="penOut" data-id="${a.id}">Record a withdrawal</button>` : ''}</section>`;
+        <div class="btn-row"><button data-act="penIn" data-id="${a.id}">＋ Record payment in</button>${!drawing ? `<button class="link" data-act="penOut" data-id="${a.id}">Record a withdrawal</button>` : ''}</div>`)}`;
   };
 
   actions.penIn = (el) => {

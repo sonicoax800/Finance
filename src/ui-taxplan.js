@@ -23,7 +23,8 @@ export function installTaxPlan(api) {
     const p = taxPrompts(L(), y, today, otherIncome(y));
     if (!p.items.length) return '';
     return `<section class="card report"><div class="report-head"><h2>Ways to save tax</h2><span class="small">${p.days} days to ${fmtDate(p.end)}</span></div>
-      <ul class="tips">${p.items.map((i) => `<li><b>${esc(i.title)}</b><span>${esc(i.body)}</span></li>`).join('')}</ul>
+      <ul class="tips">${p.items.slice(0, 3).map((i) => `<li><b>${esc(i.title)}</b><span>${esc(i.body)}</span></li>`).join('')}</ul>
+      ${p.items.length > 3 ? `<details class="more-tips"><summary>${p.items.length - 3} more</summary><ul class="tips">${p.items.slice(3).map((i) => `<li><b>${esc(i.title)}</b><span>${esc(i.body)}</span></li>`).join('')}</ul></details>` : ''}
       ${otherIncome(y) == null ? '<p class="small">Enter your other income below for prompts about your savings allowance, dividends, Gift Aid and pension relief.</p>' : ''}
       <p class="foot">Prompts, not advice. Check your own circumstances before acting.</p></section>`;
   };
@@ -132,9 +133,8 @@ export function installTaxPlan(api) {
         <h2>Pension nominations</h2>
         <p class="small no-print">Who each pension should go to. Pensions usually pass outside your will, by the form you gave the provider.</p>
         <ul class="kv">${accts.filter((a) => a.type === 'pension' && kindOf(a) !== 'state').map((a) => `<li><span>${esc(a.name)}</span><span><input class="estate-in no-print nom" data-on="change" data-act="nomSet" data-id="${a.id}" value="${esc(a.pension?.nominee || '')}" placeholder="Not recorded"><span class="print-only">${esc(a.pension?.nominee || 'Not recorded')}</span></span></li>`).join('') || '<li>No pensions</li>'}</ul>
-        <h2>Life insurance and other policies</h2>
-        ${pol.length ? `<table class="tbl"><thead><tr><th>Policy</th><th>Provider</th><th>Cover</th></tr></thead><tbody>${pol.map((p) => `<tr data-act="polEdit" data-id="${p.id}"><td>${esc(p.name)}${p.trust ? '<small>Written in trust</small>' : ''}${p.note ? `<small>${esc(p.note)}</small>` : ''}</td><td>${esc(p.provider || '')}</td><td>${p.cover ? whole(p.cover) : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="small">None recorded.</p>'}
-        <button class="link no-print" data-act="polEdit">＋ Add a policy</button>
+        <div class="report-head"><h2>Life insurance and other policies</h2><button class="link no-print" data-act="polEdit">＋ Add</button></div>
+        ${pol.length ? `<table class="tbl"><thead><tr><th>Policy</th><th>Provider</th><th>Cover</th></tr></thead><tbody>${pol.map((p) => `<tr data-act="polEdit" data-id="${p.id}"><td>${esc(p.name)}${p.trust ? '<small>Written in trust</small>' : ''}${p.note ? `<small>${esc(p.note)}</small>` : ''}</td><td>${esc(p.provider || '')}</td><td>${p.cover ? whole(p.cover) : ''}</td></tr>`).join('')}</tbody></table>` : api.emptyState('Life cover and other policies your family should know about.', 'Add the first policy', 'data-act="polEdit"')}
         <p class="foot">Values are approximate on ${fmtDate(today)}. Kept in your own OneDrive by ${BRAND.name}.</p>
       </article>`;
   };
@@ -185,7 +185,7 @@ export function installTaxPlan(api) {
         <p class="small">Gifts become free of inheritance tax 7 years after you make them. Each tax year £3,000 is exempt (plus last year's if unused), as are gifts to a spouse or charity, wedding gifts up to £5,000 to a child, and regular gifts from spare income.</p>
         ${rows.length ? `<ul class="list gifts">${[...rows].reverse().map((x) => `<li><a class="row" href="#" data-act="giftEdit" data-id="${x.g.id}"><span class="p"><b>${esc(x.g.to || 'Gift')}</b><small>${fmtDate(x.g.date)} · ${esc(GIFT_KINDS[x.g.kind] || 'Gift')}${x.why.length ? ` · ${esc(x.why.join(', '))}` : ''}</small>
           <small>${x.counts ? (x.live ? `${whole(x.counts)} counts until ${fmtDate(x.clearDate)}${x.age >= 3 ? ` · taper ${Math.round((1 - taperRate(x.age)) * 100)}% off any tax` : ''}` : `Clear since ${fmtDate(x.clearDate)}`) : 'Exempt'}</small></span>
-          <span class="amt">${whole(x.g.amount)}${x.live ? `<span class="clock"><i style="width:${Math.min(100, (x.age / 7) * 100).toFixed(0)}%"></i></span>` : ''}</span></a></li>`).join('')}</ul>` : '<p class="small">No gifts recorded.</p>'}
+          <span class="amt">${whole(x.g.amount)}${x.live ? `<span class="clock"><i style="width:${Math.min(100, (x.age / 7) * 100).toFixed(0)}%"></i></span>` : ''}</span></a></li>`).join('')}</ul>` : api.emptyState('Record gifts of money or things you give away, to keep track of the 7-year clock.', 'Add the first gift', 'data-act="giftEdit"')}
       </section>`;
   };
   actions.ihtStatus = (el) => setEst({ couple: { ...(est().couple || {}), on: el.dataset.v === 'couple', widowed: el.dataset.v === 'widowed' } });
