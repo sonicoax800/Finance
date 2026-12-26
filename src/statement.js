@@ -47,6 +47,10 @@ function money(tok) {
   return { value: v, sign: neg ? -1 : pos ? 1 : 0 };
 }
 
+// Bits of a phone screenshot that aren't part of a description: the tab bar, icons read as symbols
+const NAV = new Set('home accounts account balances payments payment pay transfers transfer move money insights spending help more menu cards card search settings profile hub products inbox budgets support chat'.split(' '));
+const screenJunk = (t) => /[@=©®]/.test(t) || t.replace(/[^a-z]/gi, '').length < t.replace(/\s/g, '').length * 0.6 || t.toLowerCase().split(/\s+/).every((w) => NAV.has(w));
+
 export function parseStatementText(text, today) {
   const raw = text.replace(/\r/g, '').split('\n').map((l) => l.replace(/[|]/g, ' ').replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
   const rows = [];
@@ -59,7 +63,7 @@ export function parseStatementText(text, today) {
     const toks = [...rest.matchAll(MONEY)].map((m) => ({ text: m[0], index: m.index }));
     if (!toks.length) {
       // a wrapped description: add it to the line above
-      if (!ld && rows.length && rest && rest.length < 60) rows[rows.length - 1].payee += ' ' + rest;
+      if (!ld && rows.length && rest && rest.length < 60 && !screenJunk(rest)) rows[rows.length - 1].payee += ' ' + rest;
       continue;
     }
     if (!lastDate) continue;
@@ -68,12 +72,19 @@ export function parseStatementText(text, today) {
       rows.push({ date: lastDate, payee: '', amount: null, balance: b ? b.value * (b.sign || 1) : null, marker: true });
       continue;
     }
+    // A date with nothing but an amount beside it, as in app screenshots that show the day's
+    // closing balance in each date heading. Checked against the sums further down.
+    if (ld && toks.length === 1 && !rest.replace(MONEY, '').replace(/[~_=|•*»«@\s]+/g, '')) {
+      const b = money(toks[0].text);
+      if (b) { rows.push({ date: lastDate, payee: rest.slice(0, 40), amount: b.value, sign: b.sign, balance: null, raw: line, header: b.value * (b.sign === -1 ? -1 : 1) }); continue; }
+    }
     const desc = rest.slice(0, toks[0].index).replace(/[~_=|•*»«]+/g, ' ').replace(/[£\s]+$/, '').replace(/\s+/g, ' ').trim();
     const parsed = toks.map((t) => money(t.text)).filter(Boolean);
     const amt = parsed[0];
     const bal = parsed.length > 1 ? parsed[parsed.length - 1] : null;
     rows.push({ date: lastDate, payee: desc || rest.slice(0, 40), amount: amt.value, sign: amt.sign, balance: bal ? bal.value * (bal.sign === -1 ? -1 : 1) : null, raw: line });
   }
+  dayBalances(rows);
   // Work out signs: explicit markers first, then balance changes, then wording.
   const withBal = rows.filter((r) => r.balance !== null);
   let order = 0; // 1 = oldest first, -1 = newest first
@@ -82,7 +93,7 @@ export function parseStatementText(text, today) {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r.marker) continue;
-    let sign = r.sign, how = sign ? 'marked' : '';
+    let sign = r.sign, how = r.signHow || (sign ? 'marked' : '');
     if (!sign && r.balance !== null) {
       // find the neighbouring balance in time order
       const prevIdx = order === -1 ? i + 1 : i - 1;
@@ -96,6 +107,40 @@ export function parseStatementText(text, today) {
     out.push({ date: r.date, payee: r.payee.replace(/\s+/g, ' ').trim(), memo: '', amount: sign * r.amount, fitid: null, how, raw: r.raw });
   }
   return out;
+}
+
+// Signs for the amounts in a group that add up to target (pence), or null if no single answer
+function solveSigns(group, target) {
+  const unknown = group.filter((r) => !r.sign);
+  if (unknown.length > 10) return null;
+  const known = group.reduce((t, r) => t + (r.sign ? r.sign * r.amount : 0), 0);
+  let found = null;
+  for (let m = 0; m < 1 << unknown.length; m++) {
+    const sum = unknown.reduce((t, r, i) => t + (m >> i & 1 ? r.amount : -r.amount), known);
+    if (Math.abs(sum - target) <= 1) { if (found !== null) return null; found = m; }
+  }
+  return found === null ? null : unknown.map((r, i) => [r, found >> i & 1 ? 1 : -1]);
+}
+
+// Date headings showing only an amount are running balances when the maths agree: the change
+// between two headings equals the day's entries. Then they're dropped (and settle any unknown
+// signs); otherwise they stay as ordinary lines to review.
+function dayBalances(rows) {
+  const heads = rows.map((r, i) => (r.header !== undefined ? i : -1)).filter((i) => i >= 0);
+  if (heads.length < 2) return;
+  const groupAt = (k) => rows.slice(heads[k] + 1, k + 1 < heads.length ? heads[k + 1] : rows.length).filter((r) => !r.marker && r.header === undefined);
+  let ok = 0, bad = 0;
+  const fixes = [];
+  for (let k = 0; k + 1 < heads.length; k++) {
+    const a = rows[heads[k]].header, b = rows[heads[k + 1]].header;
+    const newestFirst = solveSigns(groupAt(k), a - b); // heading shows the balance after its own day
+    const oldestFirst = newestFirst ? null : solveSigns(groupAt(k + 1), b - a);
+    const s = newestFirst || oldestFirst;
+    if (s) { ok++; fixes.push(...s); } else bad++;
+  }
+  if (!ok || bad > ok) return;
+  for (const [r, sign] of fixes) { r.sign = sign; r.signHow = 'balance'; }
+  for (const i of heads) rows[i].marker = true;
 }
 
 // ---------- receipts ----------

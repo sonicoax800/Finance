@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.49', date: '2026-12-26', items: [
+    'Screenshot imports skip the running balance shown beside each date in banking apps such as First Direct, once the sums confirm it is a balance. Those balances also settle whether an unmarked amount is money in or out.',
+    'Tab bars and icons at the bottom of a phone screenshot are no longer added to the last description.',
+  ] },
   { v: '1.48', date: '2026-12-25', items: [
     'Account registers no longer show a year on each date, such as 2 Jan, because the month headings already show it. Past years now have month headings too.',
   ] },

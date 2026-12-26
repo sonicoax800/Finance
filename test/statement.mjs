@@ -49,3 +49,47 @@ VISA CONTACTLESS 23.45
 Thank you`, '2026-12-24');
 if (rc.shop !== 'Tesco' || rc.total !== 2345 || rc.date !== '2026-12-21') throw new Error('receipt ' + JSON.stringify(rc));
 console.log('RECEIPT OK');
+{
+// Banking-app screenshot (made-up data): each date heading shows that day's closing balance, greyed
+const fd = parseStatementText(`< Main Account ooo
+11-22-33 12345678 £2,150.00
+Arranged overdraft Available
+£500 £2,150.00
+Upcoming transactions @
+Pet Insure -£30.47
+No pending card authorisations @
+Thu 24 Dec £2,150.00
+Sam Example -£100.00
+Gift
+Jo Sample -£50.00
+Gift
+Wed 23 Dec £2,300.00
+Card Co 1234 -£745.20
+4444******01
+Lottery Ltd +£5.20
+Sat 19 Dec £3,040.00
+Pat Test +£40.00
+From Pat
+Fri 18 Dec £3,000.00
+Pat Test +£120.00
+For Kim
+e @ lobo @) =
+Balances Payments Insights Help More`, '2026-12-26');
+assert.deepEqual(fd.map((x) => x.amount), [-10000, -5000, -74520, 520, 4000, 12000]);
+assert.equal(fd[5].payee, 'Pat Test For Kim');
+// the same without signs: the balances settle in or out
+const fd2 = parseStatementText(`Thu 24 Dec £2,150.00
+Sam Example £100.00
+Jo Sample £50.00
+Wed 23 Dec £2,300.00
+Card Co £745.20
+Lottery Ltd £5.20
+Sat 19 Dec £3,040.00`, '2026-12-26');
+assert.deepEqual(fd2.map((x) => x.amount), [-10000, -5000, -74520, 520]);
+// an amount beside a date that doesn't add up stays as a line to review
+const nb = parseStatementText(`24 Dec 2026 £50.00
+23 Dec 2026 £20.00
+Coffee £3.00`, '2026-12-26');
+assert.equal(nb.length, 3);
+console.log('DAY BALANCES OK');
+}
