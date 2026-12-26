@@ -30,6 +30,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <ul>
 <li>The green panel shows your <b>net worth today</b>: the total of every open account that counts towards net worth, in pounds. The small line shows the last two years, and the figure under it is the change over 12 months.</li>
 <li>Accounts are grouped by type (current account, savings, ISA and so on), with a total for each group. Accounts in another currency show their own currency, and the totals convert them at the rates in Settings.</li>
+<li>Under your net worth are three totals: <b>Available cash</b> (current and savings accounts), <b>ISAs</b> and <b>Pensions</b>. Tap one to jump to those accounts.</li>
 <li>Gold notices at the top point out scheduled payments waiting to be entered, accounts maturing within 60 days, and any currency that needs an exchange rate.</li>
 <li>Tap <b>\uFF0B</b> at the top to add an account, or the green <b>\uFF0B</b> button to add a transaction.</li>
 <li>Closed accounts are hidden under \u201CClosed accounts\u201D at the bottom, with their history kept.</li>

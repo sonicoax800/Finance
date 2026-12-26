@@ -2,6 +2,9 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.51', date: '2026-12-26', items: [
+    'Under net worth on Accounts: totals for available cash (current and savings accounts), ISAs and pensions. Tap one to go to those accounts.',
+  ] },
   { v: '1.50', date: '2026-12-26', items: [
     'An account with a maturity date now shows it under the balance when you open it, not only on Accounts.',
     'Savings, ISA and investment accounts without one have an "Add a maturity date" link in their details, which opens Edit at that field.',

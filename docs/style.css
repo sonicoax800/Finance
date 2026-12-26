@@ -982,3 +982,8 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 
 .acct-mat { margin-top: 8px; }
 .acct-mat .chip { font-size: 13px; }
+
+.hero-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(217, 184, 102, .3); position: relative; }
+.hero-totals a { color: inherit; text-decoration: none; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+.hero-totals span { display: block; font-size: 12px; opacity: .78; line-height: 1.25; }
+.hero-totals b { display: block; font: 600 18px/1.2 var(--serif); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }

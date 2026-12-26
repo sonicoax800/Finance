@@ -309,6 +309,15 @@ function maturityChip(a, long = false) {
   return `<span class="chip ${soon || d < 0 ? 'soon' : ''}">${txt}</span>`;
 }
 
+// Totals by kind under net worth: cash to hand (current and savings accounts), ISAs and pensions
+function heroTotals(open, baseBal) {
+  const sum = (types) => { const list = open.filter((a) => types.includes(a.type)); return list.length ? list.reduce((t, a) => t + baseBal(a), 0) : null; };
+  const parts = [['Available cash', sum(['current', 'savings']), '#/'], ['ISAs', sum(['isa']), '#/'], ['Pensions', sum(['pension']), '#/pensions']].filter(([, v]) => v !== null);
+  if (!parts.length) return '';
+  return `<div class="hero-totals">${parts.map(([k, v, h]) => `<a href="${h}"${k === 'Pensions' ? '' : ` data-act="jumpGroup" data-g="${k === 'ISAs' ? 'isa' : 'current'}"`}><span>${k}</span><b>${fmtWhole(v)}</b></a>`).join('')}</div>`;
+}
+actions.jumpGroup = (el, e) => { e?.preventDefault?.(); const g = document.querySelector(`[data-group=${el.dataset.g}]`) || document.querySelector(`[data-group=savings]`); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
 function accountsView() {
   const L = store.ledger;
   const today = todayISO();
@@ -346,6 +355,7 @@ function accountsView() {
       <div class="hero-value">${heroMoney(net)}</div>
       ${change !== null ? `<div class="hero-sub">${change >= 0 ? '▲' : '▼'} ${fmt(Math.abs(change))} over 12 months</div>` : `<div class="hero-sub">${open.length} account${open.length > 1 ? 's' : ''}</div>`}
       ${spark.length > 2 && !hide.has('chart') ? chart((h) => sparkline(h, spark, { color: 'var(--brass)' })) : ''}
+      ${heroTotals(open, baseBal)}
     </section>
     ${hide.has('notices') ? '' : todoCard([
       ...notices.map((fn) => { try { return fn() || ''; } catch (e) { return ''; } }),
@@ -359,7 +369,7 @@ function accountsView() {
     ${Object.keys(ACCOUNT_TYPES).filter((t) => groups[t]).map((t) => {
       const sub = groups[t].filter(inNetWorth).reduce((s, a) => s + baseBal(a), 0);
       if (t === 'pension') return api.pensionRow ? api.pensionRow(sub) : '';
-      return `<div class="group-head"><h2>${ACCOUNT_TYPES[t]}</h2><span>${fmt(sub)}</span></div>
+      return `<div class="group-head" data-group="${t}"><h2>${ACCOUNT_TYPES[t]}</h2><span>${fmt(sub)}</span></div>
       <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
     }).join('')}
     ${closed.length && !hide.has('closed') ? `<details><summary>Closed accounts (${closed.length})</summary><ul class="list accts">${closed.map((a) => acctRow(a, today)).join('')}</ul></details>` : ''}
