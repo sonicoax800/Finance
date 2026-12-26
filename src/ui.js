@@ -536,14 +536,15 @@ function detailsList(a) {
     a.accountNumber && ['Account no.', `<button class="reveal" data-act="reveal" data-full="${esc(a.accountNumber)}">${esc(masked(a.accountNumber))}</button>`],
     a.sortCode && ['Sort code', esc(a.sortCode)],
     a.rate && ['Rate', esc(a.rate)],
-    a.maturity && ['Matures', `${fmtDate(a.maturity)} ${maturityChip(a).replace(/Matures [^<]*/, (m) => (daysUntil(a.maturity) > 60 ? '' : m))}`],
+    a.maturity ? ['Matures', `${fmtDate(a.maturity)}${daysUntil(a.maturity) <= 60 ? ' ' + maturityChip(a) : ''}`]
+      : ['savings', 'isa', 'investment'].includes(a.type) && ['Matures', `<button class="link" data-act="editAccount" data-id="${a.id}" data-focus="maturity">Add a maturity date</button>`],
     a.reference && ['Reference', esc(a.reference)],
   ].filter(Boolean);
   const notes = a.notes ? `<p class="notes">${esc(a.notes)}</p>` : '';
   if (!items.length && !notes) return '';
-  // one line under the name; the full details open on tap
-  const line = [a.accountNumber && esc(masked(a.accountNumber)), a.sortCode && esc(a.sortCode), a.rate && esc(a.rate), a.maturity && daysUntil(a.maturity) <= 60 && `matures ${fmtDate(a.maturity)}`].filter(Boolean).join(' · ') || 'Details';
-  return `<details class="acct-details"><summary>${line}</summary><dl class="details">${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${notes}</details>`;
+  // one line under the name (the maturity date always shows, as on Accounts); the full details open on tap
+  const line = [a.accountNumber && esc(masked(a.accountNumber)), a.sortCode && esc(a.sortCode), a.rate && esc(a.rate)].filter(Boolean).join(' · ') || 'Details';
+  return `${a.maturity ? `<div class="acct-mat">${maturityChip(a, true)}</div>` : ''}<details class="acct-details"><summary>${line}</summary><dl class="details">${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${notes}</details>`;
 }
 actions.reveal = (el) => { el.textContent = el.textContent.startsWith('•') ? el.dataset.full : '•••• ' + el.dataset.full.replace(/\s/g, '').slice(-4); };
 
@@ -981,7 +982,7 @@ api.deleteAccount = deleteAccountFlow;
 
 // ---------------------------------------------------------------- accounts editor
 actions.newAccount = () => openAccount(null);
-actions.editAccount = (el) => openAccount(el.dataset.id);
+actions.editAccount = (el) => { openAccount(el.dataset.id); const f = el.dataset.focus && document.querySelector(`.form [name=${el.dataset.focus}]`); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } };
 function openAccount(id) {
   const a = (id && { ...accountById(store.ledger, id) }) || { id: uid('a'), name: '', type: 'current', opening: 0, closed: false };
   if (a.type === 'pension' && api.editPension) { api.editPension(a.id); return; }
@@ -997,7 +998,7 @@ function openAccount(id) {
     </div>
     <div class="two">
       <label><span>Interest rate</span><input name="rate" value="${esc(a.rate)}" placeholder="e.g. 4.25% AER" autocomplete="off"></label>
-      <label><span>Maturity date</span><input type="date" name="maturity" value="${esc(a.maturity)}"></label>
+      <label><span>Maturity date <small>(fixed term)</small></span><input type="date" name="maturity" value="${esc(a.maturity)}"></label>
     </div>
     <label><span>Reference / roll number</span><input name="reference" value="${esc(a.reference)}" autocomplete="off"></label>
     <label><span>Notes</span><textarea name="notes" rows="2">${esc(a.notes)}</textarea></label>

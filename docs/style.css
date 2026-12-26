@@ -979,3 +979,6 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .reg-future { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 16px 8px; }
 .reg-future .seg { margin: 0; }
 .reg-hidden { margin-top: 0; }
+
+.acct-mat { margin-top: 8px; }
+.acct-mat .chip { font-size: 13px; }

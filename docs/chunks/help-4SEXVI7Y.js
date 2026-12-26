@@ -38,7 +38,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <ul>
 <li>Open an account and tap <b>Edit</b> to record its provider, account number, sort code, interest rate, maturity date, reference or roll number, and notes.</li>
 <li>The account number is shown as its last four digits. Tap it to show the full number, and tap again to hide it.</li>
-<li>A maturity date within 60 days is highlighted on the account and on the Accounts screen.</li>
+<li>To add a maturity date to a fixed-term ISA or savings account, open it and tap <b>Edit</b> (the <b>Maturity date</b> box is beside Interest rate), or open the details under the balance and tap <b>Add a maturity date</b>. The date then shows under the balance and on the Accounts screen, highlighted from 60 days before.</li>
 <li><b>Opening balance</b> is the balance before the first transaction. Use a minus sign for money owed, such as a credit card or loan.</li>
 <li><b>Property</b> and <b>Vehicle</b> account types hold things you own, valued from time to time (see Valuations).</li>
 <li><b>Tax-free</b> leaves the account's interest and dividends out of the tax report. ISAs and pensions are tax-free automatically. You can also change this, and the currency, in <b>Settings</b>.</li>

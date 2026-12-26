@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.50', date: '2026-12-26', items: [
+    'An account with a maturity date now shows it under the balance when you open it, not only on Accounts.',
+    'Savings, ISA and investment accounts without one have an "Add a maturity date" link in their details, which opens Edit at that field.',
+  ] },
   { v: '1.49', date: '2026-12-26', items: [
     'Screenshot imports skip the running balance shown beside each date in banking apps such as First Direct, once the sums confirm it is a balance. Those balances also settle whether an unmarked amount is money in or out.',
     'Tab bars and icons at the bottom of a phone screenshot are no longer added to the last description.',
