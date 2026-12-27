@@ -379,12 +379,15 @@ export function installMoney(api) {
     const isPayer = (id) => payers.some((a) => a.id === id);
     const from = s.to || addDays(s.due, -25), until = addDays(s.due, 10), want = -s.closing;
     const named = (t) => t.to === card || (!t.to && !t.splits?.length && (CARD_PAYEE.test(t.payee || '') || forCard(card, t.payee)));
-    const t = l.transactions.filter((t) => t.amount === want && isPayer(t.account) && t.date > from && t.date <= until && named(t))
-      .sort((x, y) => Math.abs(Date.parse(x.date) - Date.parse(s.due)) - Math.abs(Date.parse(y.date) - Date.parse(s.due)))[0];
+    const byDue = (x, y) => Math.abs(Date.parse(x.date) - Date.parse(s.due)) - Math.abs(Date.parse(y.date) - Date.parse(s.due));
+    const near = l.transactions.filter((t) => t.amount < 0 && isPayer(t.account) && t.date > from && t.date <= until && named(t));
+    // exactly the balance; failing that, a payment named after the card for another amount (a miskeyed entry)
+    const t = near.filter((x) => x.amount === want).sort(byDue)[0] || near.sort(byDue)[0];
     // the account the card is usually paid from
     const usual = l.transactions.filter((x) => (x.to === card || CARD_PAYEE.test(x.payee || '')) && isPayer(x.account)).map((x) => x.account);
     const payer = t?.account || usual[usual.length - 1] || payers[0]?.id;
-    const b = t ? { kind: t.to === card ? 'paid' : 'plain', txn: t.id, pick: t.to === card ? 'leave' : 'link' } : { kind: 'none', pick: 'leave' };
+    const same = t && t.amount === want, linked = t && t.to === card;
+    const b = !t ? { kind: 'none', pick: 'leave' } : { kind: linked ? (same ? 'paid' : 'diffLinked') : (same ? 'plain' : 'diffPlain'), txn: t.id, pick: !linked && same ? 'link' : 'leave' };
     b.payer = payer; b.canPay = !!payers.length;
     bank.bill = b;
   }
@@ -404,6 +407,8 @@ export function installMoney(api) {
     const bill = fmt(s.closing, cur);
     let body = '';
     if (b.kind === 'paid') body = `${entry}<p class="bill-ok">✓ Paid in full by this transfer.</p>`;
+    else if (b.kind === 'diffPlain') body = `${entry}<p class="bill-warn">This payment is ${fmt(-t.amount, cur)}, but the bill is ${bill}. Was it keyed wrongly?</p>${radio('linkFix', `Change it to ${bill} and make it a transfer to ${esc(a.name)}`)}${radio('link', `Make it a transfer, keeping ${fmt(-t.amount, cur)}`)}${radio('leave', 'Leave it as it is')}`;
+    else if (b.kind === 'diffLinked') body = `${entry}<p class="bill-warn">This transfer is ${fmt(-t.amount, cur)}, but the bill is ${bill}. Was it keyed wrongly?</p>${radio('fix', `Change it to ${bill}`)}${radio('leave', 'Leave it as it is')}`;
     else if (b.kind === 'plain') body = `${entry}<p class="small">This looks like the payment for this bill.</p>${radio('link', `Make it a transfer to ${esc(a.name)}`)}${radio('leave', 'Leave it as it is')}`;
     else body = `<p class="small">No payment of ${bill} found in ${l.accounts.filter((x) => !x.closed && x.type === 'current').length > 1 ? 'your current accounts' : fromName(b.payer)} between ${fmtDate(s.to || addDays(s.due, -25))} and ${fmtDate(addDays(s.due, 10))}.</p>
       ${radio('add', `Add a transfer of ${bill} on ${fmtDate(s.due)} from <select data-on="change" data-act="billFrom" aria-label="Pay from">${l.accounts.filter((x) => !x.closed && x.id !== a.id && x.type === 'current' && currencyOf(l, x.id) === cur).map((x) => `<option value="${x.id}" ${x.id === b.payer ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}${radio('leave', "Don't add one")}`;
@@ -415,6 +420,8 @@ export function installMoney(api) {
     if (!b || b.pick === 'leave') return out;
     const t = b.txn && l.transactions.find((x) => x.id === b.txn);
     if (t && b.pick === 'link') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, to: card, category: null }] });
+    if (t && b.pick === 'linkFix') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, to: card, category: null, amount: -s.closing }] });
+    if (t && b.pick === 'fix') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, amount: -s.closing }] });
     if (b.pick === 'add' && b.payer) out.txns.push({ id: uid('t'), date: s.due, account: b.payer, to: card, amount: -s.closing, payee: accountById(l, card)?.name || 'Card payment', memo: `Statement balance, due ${fmtDate(s.due)}`, category: null, cleared: false });
     return out;
   }

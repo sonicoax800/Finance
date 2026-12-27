@@ -4,6 +4,7 @@ export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 Octobe
 export const CHANGES = [
   { v: '1.53', date: '2026-12-27', items: [
     'Card bill payments are matched more strictly: only a payment from a current account, named after the card (such as "American Exp"), for exactly the statement balance.',
+    'If the only such payment is for a different amount (perhaps keyed wrongly), both amounts are shown and you can correct it to the bill amount.',
   ] },
   { v: '1.52', date: '2026-12-27', items: [
     'Credit card PDF statements, such as American Express: only the transaction table is read, so summaries, interest rates, cashback and the small print are left out. The process date, "GOODS" labels and amounts printed slightly out of line are handled, and "CR" marks money in.',

@@ -52,8 +52,18 @@ async def main():
         if not rows[0].endswith('PAIR'): errs.append('payment received not paired with the current account')
         if after['bill'] != [-49000, 'cc']: errs.append('bill payment not linked: ' + str(after['bill']))
         if after['old']: errs.append('old payment not replaced by the transfer')
+        # a miskeyed payment (named after the card, wrong amount) is offered for correction
+        bill, rows, after = await run(b, errs, 49900, 'linkFix', decoys[:1])
+        print(bill.replace('\n', ' / ')); print(after)
+        if 'but the bill is £490.00' not in bill: errs.append('mismatch not shown')
+        if after['bill'] != [-49000, 'cc']: errs.append('miskeyed payment not fixed: ' + str(after['bill']))
         # only the decoys: nothing matches, so offer to add the payment
-        bill, rows, after = await run(b, errs, 0, 'add', decoys)
+        bill, rows, after = await run(b, errs, 0, 'leave', decoys)
+        print(bill.replace('\n', ' / ')); print(after)
+        if 'but the bill is £490.00' not in bill or '450.00' not in bill: errs.append('the wrong-amount Amex payment should be offered as a mismatch')
+        if after['added']: errs.append('nothing should change: ' + str(after['added']))
+        # no Amex-named payment at all: offer to add one
+        bill, rows, after = await run(b, errs, 0, 'add', [decoys[0], decoys[2]])
         print(bill.replace('\n', ' / ')); print(after)
         if 'No payment of £490.00' not in bill: errs.append('a decoy was matched')
         if after['added'] != [['cur', -49000]]: errs.append('payment not added: ' + str(after['added']))
