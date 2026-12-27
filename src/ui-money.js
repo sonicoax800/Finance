@@ -363,6 +363,7 @@ export function installMoney(api) {
     if (w.some((x) => ['amex', 'american', 'express'].includes(x))) w.push('amex', 'american', 'amer');
     return new Set(w);
   };
+  const CARD_PAYEE = /\bamerican\s*exp|\bamex\b/i;
   const forCard = (acct, payee) => { const w = cardWords(accountById(L(), acct)); return (payee || '').toLowerCase().split(/[^a-z]+/).some((x) => x.length > 2 && w.has(x)); };
   const billTotals = () => {
     const s = bank.summary, ins = bank.lines.filter((x) => x.amount > 0).reduce((t, x) => t + x.amount, 0), outs = bank.lines.filter((x) => x.amount < 0).reduce((t, x) => t - x.amount, 0);
@@ -373,25 +374,18 @@ export function installMoney(api) {
     const l = L(), card = bank.account, s = bank.summary, today = todayISO();
     // when the lines add up to the statement, their in/out directions are right
     if (billTotals().ok) for (const x of bank.lines) if (x.how === 'guess') x.how = 'statement';
-    const payers = l.accounts.filter((a) => !a.closed && a.id !== card && ['current', 'savings'].includes(a.type) && currencyOf(l, a.id) === currencyOf(l, card));
+    // the bill is paid from a current account, by a payment named after the card for exactly the balance
+    const payers = l.accounts.filter((a) => !a.closed && a.id !== card && a.type === 'current' && currencyOf(l, a.id) === currencyOf(l, card));
     const isPayer = (id) => payers.some((a) => a.id === id);
     const from = s.to || addDays(s.due, -25), until = addDays(s.due, 10), want = -s.closing;
-    const cands = l.transactions.filter((t) => t.amount < 0 && isPayer(t.account) && t.date > from && t.date <= until && (t.to === card || (!t.to && !t.splits?.length && forCard(card, `${t.payee} ${t.memo || ''}`))))
-      .sort((a, b) => (a.amount === want) - (b.amount === want) || Math.abs(Date.parse(b.date) - Date.parse(s.due)) - Math.abs(Date.parse(a.date) - Date.parse(s.due))).reverse();
-    const t = cands[0];
+    const named = (t) => t.to === card || (!t.to && !t.splits?.length && (CARD_PAYEE.test(t.payee || '') || forCard(card, t.payee)));
+    const t = l.transactions.filter((t) => t.amount === want && isPayer(t.account) && t.date > from && t.date <= until && named(t))
+      .sort((x, y) => Math.abs(Date.parse(x.date) - Date.parse(s.due)) - Math.abs(Date.parse(y.date) - Date.parse(s.due)))[0];
     // the account the card is usually paid from
-    const usual = l.transactions.filter((x) => x.to === card && isPayer(x.account)).map((x) => x.account);
-    const payer = t?.account || usual[usual.length - 1] || payers.find((a) => a.type === 'current')?.id || payers[0]?.id;
-    let b;
-    if (t) {
-      const same = t.amount === want, linked = t.to === card;
-      b = { kind: linked ? (same ? 'paid' : 'diffLinked') : (same ? 'plain' : 'diffPlain'), txn: t.id, pick: !linked && same ? 'link' : 'leave' };
-    } else {
-      const sc = l.schedules.find((x) => !x.done && x.next && !x.template.calc && (x.template.to === card || (!x.template.to && isPayer(x.template.account) && forCard(card, x.template.payee))) && x.next > from && x.next <= addDays(s.due, 31));
-      if (sc) b = { kind: Math.abs(sc.template.amount) === s.closing && sc.next === s.due ? 'sched' : 'schedDiff', sched: sc.id, pick: 'leave' };
-      else b = { kind: 'none', pick: 'leave' };
-    }
-    b.payer = payer; b.canPay = !!payers.length; b.future = t ? t.date > today : false;
+    const usual = l.transactions.filter((x) => (x.to === card || CARD_PAYEE.test(x.payee || '')) && isPayer(x.account)).map((x) => x.account);
+    const payer = t?.account || usual[usual.length - 1] || payers[0]?.id;
+    const b = t ? { kind: t.to === card ? 'paid' : 'plain', txn: t.id, pick: t.to === card ? 'leave' : 'link' } : { kind: 'none', pick: 'leave' };
+    b.payer = payer; b.canPay = !!payers.length;
     bank.bill = b;
   }
   actions.billPick = (el) => { bank.bill.pick = el.value; };
@@ -403,20 +397,16 @@ export function installMoney(api) {
       : `<p class="bill-warn">These lines don't add up to the statement. The lines come to ${fmt(tot.ins, cur)} in and ${fmt(tot.outs, cur)} out; the statement says ${fmt(s.credits, cur)} in and ${fmt(s.debits, cur)} out. Check for a missing line or a wrong amount.</p>`;
     const head = `<p>Balance <b>${fmt(s.closing, cur)}</b>${s.minimum != null ? ` · minimum ${fmt(s.minimum, cur)}` : ''} · due <b>${fmtDate(s.due)}</b></p>${check}`;
     if (!b || !b.canPay || !s.closing) return `<section class="card bill"><h3>This statement</h3>${head}</section>`;
-    const t = b.txn && l.transactions.find((x) => x.id === b.txn), sc = b.sched && l.schedules.find((x) => x.id === b.sched);
+    const t = b.txn && l.transactions.find((x) => x.id === b.txn);
     const fromName = (id) => esc(accountById(l, id)?.name || '');
     const entry = t ? `<div class="bill-entry"><span>${fromName(t.account)}: “${esc(t.payee || 'Transfer')}” on ${fmtDate(t.date)}</span><b>${fmt(-t.amount, cur)}</b></div>` : '';
     const radio = (v, label) => `<label class="check"><input type="radio" name="billPick" value="${v}" data-on="change" data-act="billPick" ${b.pick === v ? 'checked' : ''}> ${label}</label>`;
-    const bill = fmt(s.closing, cur), whenFix = b.future ? ` on ${fmtDate(s.due)}` : '';
+    const bill = fmt(s.closing, cur);
     let body = '';
     if (b.kind === 'paid') body = `${entry}<p class="bill-ok">✓ Paid in full by this transfer.</p>`;
     else if (b.kind === 'plain') body = `${entry}<p class="small">This looks like the payment for this bill.</p>${radio('link', `Make it a transfer to ${esc(a.name)}`)}${radio('leave', 'Leave it as it is')}`;
-    else if (b.kind === 'diffPlain') body = `${entry}<p class="bill-warn">This payment is ${fmt(-t.amount, cur)}, but the bill is ${bill}.</p>${radio('linkFix', `Make it a transfer to ${esc(a.name)} and change it to ${bill}${whenFix}`)}${radio('link', `Make it a transfer, keeping ${fmt(-t.amount, cur)}`)}${radio('leave', 'Leave it as it is')}`;
-    else if (b.kind === 'diffLinked') body = `${entry}<p class="bill-warn">This transfer is ${fmt(-t.amount, cur)}, but the bill is ${bill}.</p>${radio('fix', `Change it to ${bill}${whenFix}`)}${radio('leave', 'Leave it as it is')}`;
-    else if (b.kind === 'sched') body = `<p class="bill-ok">✓ Scheduled: ${fmt(Math.abs(sc.template.amount), cur)} from ${fromName(sc.template.account)} on ${fmtDate(sc.next)}.</p>`;
-    else if (b.kind === 'schedDiff') body = `<div class="bill-entry"><span>Scheduled from ${fromName(sc.template.account)} on ${fmtDate(sc.next)}</span><b>${fmt(Math.abs(sc.template.amount), cur)}</b></div>${radio('fixSched', `Change the scheduled payment to ${bill} on ${fmtDate(s.due)}`)}${radio('leave', 'Leave it as it is')}`;
-    else body = `<p class="small">No payment for this bill found in ${l.accounts.filter((x) => !x.closed && ['current', 'savings'].includes(x.type)).length > 1 ? 'your current or savings accounts' : fromName(b.payer)} between ${fmtDate(s.to || addDays(s.due, -25))} and ${fmtDate(addDays(s.due, 10))}.</p>
-      ${radio('add', `Add a transfer of ${bill} on ${fmtDate(s.due)} from <select data-on="change" data-act="billFrom" aria-label="Pay from">${l.accounts.filter((x) => !x.closed && x.id !== a.id && ['current', 'savings'].includes(x.type) && currencyOf(l, x.id) === cur).map((x) => `<option value="${x.id}" ${x.id === b.payer ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}${radio('leave', "Don't add one")}`;
+    else body = `<p class="small">No payment of ${bill} found in ${l.accounts.filter((x) => !x.closed && x.type === 'current').length > 1 ? 'your current accounts' : fromName(b.payer)} between ${fmtDate(s.to || addDays(s.due, -25))} and ${fmtDate(addDays(s.due, 10))}.</p>
+      ${radio('add', `Add a transfer of ${bill} on ${fmtDate(s.due)} from <select data-on="change" data-act="billFrom" aria-label="Pay from">${l.accounts.filter((x) => !x.closed && x.id !== a.id && x.type === 'current' && currencyOf(l, x.id) === cur).map((x) => `<option value="${x.id}" ${x.id === b.payer ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}${radio('leave', "Don't add one")}`;
     return `<section class="card bill"><h3>This statement</h3>${head}<h3>Paying it</h3>${body}</section>`;
   }
   // what the choice on the bill card does when the lines are imported
@@ -424,14 +414,7 @@ export function installMoney(api) {
     const b = bank.bill, s = bank.summary, card = bank.account, l = L(), out = { ops: [], txns: [] };
     if (!b || b.pick === 'leave') return out;
     const t = b.txn && l.transactions.find((x) => x.id === b.txn);
-    const fix = (x) => ({ amount: -s.closing, ...(x.date > todayISO() ? { date: s.due } : {}) });
     if (t && b.pick === 'link') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, to: card, category: null }] });
-    if (t && b.pick === 'linkFix') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, to: card, category: null, ...fix(t) }] });
-    if (t && b.pick === 'fix') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, ...fix(t) }] });
-    if (b.pick === 'fixSched') {
-      const sc = l.schedules.find((x) => x.id === b.sched);
-      if (sc) out.ops.push({ type: 'upsertSchedule', schedule: { ...sc, next: s.due, template: { ...sc.template, amount: sc.template.account === card ? s.closing : -s.closing } } });
-    }
     if (b.pick === 'add' && b.payer) out.txns.push({ id: uid('t'), date: s.due, account: b.payer, to: card, amount: -s.closing, payee: accountById(l, card)?.name || 'Card payment', memo: `Statement balance, due ${fmtDate(s.due)}`, category: null, cleared: false });
     return out;
   }
