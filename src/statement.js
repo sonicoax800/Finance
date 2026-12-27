@@ -51,19 +51,50 @@ function money(tok) {
 const NAV = new Set('home accounts account balances payments payment pay transfers transfer move money insights spending help more menu cards card search settings profile hub products inbox budgets support chat'.split(' '));
 const screenJunk = (t) => /[@=©®]/.test(t) || t.replace(/[^a-z]/gi, '').length < t.replace(/\s/g, '').length * 0.6 || t.toLowerCase().split(/\s+/).every((w) => NAV.has(w));
 
+// A page break in text read from a PDF
+export const PAGE_BREAK = '[[page]]';
+// Column headings over a statement's transaction table, such as "Date  Date  Transaction Details  Amount"
+const TABLE_HEAD = /\b(date|posted)\b.*\b(transaction details|details|description)\b|\b(transaction details|description)\b.*\b(amount|paid out|money out|debit)\b/i;
+// Labels some card statements print under a description
+const TAGS = /^(goods|services|goods and services|contactless|online|in store)$/i;
+
 export function parseStatementText(text, today) {
   const raw = text.replace(/\r/g, '').split('\n').map((l) => l.replace(/[|]/g, ' ').replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
+  // If the text has a table with column headings (as in PDF statements), only lines inside a table
+  // count, which leaves out summaries, interest rates and the small print. A table ends at its total.
+  const tables = raw.some((l) => TABLE_HEAD.test(l) && !(l.match(MONEY) || []).length);
+  let inTable = !tables, canWrap = true;
   const rows = [];
   let lastDate = null;
   for (const line of raw) {
-    if (/^(date|description|details|transaction|paid out|paid in|money in|money out|balance|opening balance|closing balance|brought forward|carried forward|total)\b/i.test(line) && !(line.match(MONEY) || []).length) continue;
+    if (line === PAGE_BREAK) { canWrap = false; continue; }
+    if (tables && TABLE_HEAD.test(line) && !(line.match(MONEY) || []).length) { inTable = true; canWrap = false; continue; }
+    if (tables && /^total\b/i.test(line)) { inTable = false; continue; }
+    if (!inTable) continue;
+    if (/^(date|description|details|transaction|paid out|paid in|money in|money out|balance|opening balance|closing balance|brought forward|carried forward|total|amount|foreign spend)\b/i.test(line) && !(line.match(MONEY) || []).length) continue;
+    // "CR" printed under an amount marks it as money in
+    if (/^(CR|DR)$/i.test(line)) { const r = rows[rows.length - 1]; if (r && r.amount !== null && !r.sign) r.sign = /cr/i.test(line) ? 1 : -1; continue; }
+    if (TAGS.test(line)) continue;
     const ld = leadingDate(line, today);
     let rest = ld ? ld.rest : line;
-    if (ld) lastDate = ld.iso;
+    if (ld) {
+      lastDate = ld.iso;
+      // a second date straight after the first is the date the bank processed it
+      const ld2 = leadingDate(rest, today);
+      if (ld2 && /[a-z]/i.test(ld2.rest)) rest = ld2.rest;
+    }
     const toks = [...rest.matchAll(MONEY)].map((m) => ({ text: m[0], index: m.index }));
+    const last = rows[rows.length - 1];
     if (!toks.length) {
+      if (ld && rest && lastDate) { rows.push({ date: lastDate, payee: rest.replace(/[~_=|•*»«]+/g, ' ').replace(/\s+/g, ' ').trim(), amount: null, sign: 0, balance: null, raw: line, pending: true }); canWrap = true; continue; }
       // a wrapped description: add it to the line above
-      if (!ld && rows.length && rest && rest.length < 60 && !screenJunk(rest)) rows[rows.length - 1].payee += ' ' + rest;
+      if (!ld && canWrap && last && rest && rest.length < 60 && !screenJunk(rest)) last.payee += ' ' + rest;
+      continue;
+    }
+    // an amount printed a little below its description, as PDFs sometimes come out
+    if (!ld && last?.pending && !rest.replace(MONEY, '').replace(/[£\s]+/g, '')) {
+      const b = money(toks[0].text);
+      if (b) { last.amount = b.value; last.sign = b.sign; last.pending = false; last.raw += ' ' + rest; }
       continue;
     }
     if (!lastDate) continue;
@@ -83,7 +114,9 @@ export function parseStatementText(text, today) {
     const amt = parsed[0];
     const bal = parsed.length > 1 ? parsed[parsed.length - 1] : null;
     rows.push({ date: lastDate, payee: desc || rest.slice(0, 40), amount: amt.value, sign: amt.sign, balance: bal ? bal.value * (bal.sign === -1 ? -1 : 1) : null, raw: line });
+    canWrap = true;
   }
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].pending) rows.splice(i, 1);
   dayBalances(rows);
   // Work out signs: explicit markers first, then balance changes, then wording.
   const withBal = rows.filter((r) => r.balance !== null);
@@ -106,6 +139,33 @@ export function parseStatementText(text, today) {
     if (!sign) { sign = CREDIT_WORDS.test(r.payee) ? 1 : -1; how = 'guess'; }
     out.push({ date: r.date, payee: r.payee.replace(/\s+/g, ' ').trim(), memo: '', amount: sign * r.amount, fitid: null, how, raw: r.raw });
   }
+  return out;
+}
+
+// The summary on the front of a credit card statement: balances, minimum payment, due date.
+// Returns null when the text doesn't look like one.
+const LONG_DATE = new RegExp(`(\\d{1,2})(?:st|nd|rd|th)?\\s+${MON}\\s+(\\d{4})|(\\d{1,2})/(\\d{1,2})/(\\d{2,4})`, 'i');
+const dateIn = (t) => { const m = t.match(LONG_DATE); if (!m) return null; return m[1] ? isoDate(m[1], MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, m[3], '9999-12-31') : isoDate(m[4], m[5], m[6], '9999-12-31'); };
+const amountIn = (t) => { const m = t.match(MONEY) || t.match(/£\s?\d{1,3}(?:,\d{3})*\.\d{2}/); if (!m) return null; const b = money(m[0]); return b ? b.value : null; };
+export function parseCardSummary(text) {
+  const lines = text.replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 200);
+  const out = {};
+  const after = (re, get, span = 2) => {
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(re); if (!m) continue;
+      const v = get(lines[i].slice(m.index + m[0].length)); if (v !== null) return v;
+      for (let j = 1; j <= span && i + j < lines.length; j++) { const w = get(lines[i + j]); if (w !== null) return w; }
+    }
+    return null;
+  };
+  const eq = text.replace(/\s+/g, ' ').match(/£?\s?(\d[\d,]*\.\d{2})\s*-\s*£?\s?(\d[\d,]*\.\d{2})\s*\+\s*£?\s?(\d[\d,]*\.\d{2})\s*=\s*£?\s?(\d[\d,]*\.\d{2})/);
+  if (eq) [out.previous, out.credits, out.debits, out.closing] = eq.slice(1, 5).map((v) => parseMoney(v.replace(/,/g, '')));
+  if (out.closing == null) out.closing = after(/\b(closing|new|statement) balance\b/i, amountIn);
+  out.minimum = after(/\bminimum (re)?payment\b/i, amountIn);
+  out.due = after(/\bpayment due( date)?\b|\bdue date\b/i, dateIn);
+  const per = text.replace(/\s+/g, ' ').match(new RegExp(`statement period\\s+from\\s+(\\d{1,2})\\s+${MON}(?:\\s+(\\d{4}))?\\s+to\\s+(\\d{1,2})\\s+${MON}\\s+(\\d{4})`, 'i'));
+  if (per) { out.to = isoDate(per[4], MONTHS.indexOf(per[5].slice(0, 3).toLowerCase()) + 1, per[6], '9999-12-31'); out.from = isoDate(per[1], MONTHS.indexOf(per[2].slice(0, 3).toLowerCase()) + 1, per[3] || (+per[6] - (per[5].slice(0, 3).toLowerCase() === 'jan' && per[2].slice(0, 3).toLowerCase() === 'dec' ? 1 : 0)), '9999-12-31'); }
+  if (out.closing == null || !out.due) return null;
   return out;
 }
 

@@ -1,5 +1,7 @@
+import fs from 'fs';
 import assert from 'node:assert/strict';
 import { parseStatementText } from '../src/statement.js';
+import { parseCardSummary } from '../src/statement.js';
 const today = '2026-12-22';
 const a = parseStatementText(`Date Description Paid out Paid in Balance
 01 Dec 2026 BALANCE BROUGHT FORWARD 1,000.00
@@ -92,4 +94,26 @@ const nb = parseStatementText(`24 Dec 2026 £50.00
 Coffee £3.00`, '2026-12-26');
 assert.equal(nb.length, 3);
 console.log('DAY BALANCES OK');
+}
+{
+// Credit card statement read from a PDF (made-up data, Amex layout): only the transaction table,
+// the process date dropped, CR under an amount is money in, the summary read from page 1
+const text = fs.readFileSync(new URL('./fixtures/card_statement.txt', import.meta.url), 'utf8');
+const sum = parseCardSummary(text);
+assert.deepEqual([sum.previous, sum.credits, sum.debits, sum.closing, sum.minimum, sum.due, sum.to], [50000, 51000, 50000, 49000, 2500, '2026-12-23', '2026-11-28']);
+const card = parseStatementText(text, sum.to);
+assert.deepEqual(card.map((x) => [x.date, x.amount]), [['2026-11-22', 50000], ['2026-10-31', -12050], ['2026-11-03', -4525], ['2026-11-13', 1000], ['2026-11-16', -30000], ['2026-11-25', -3425]]);
+assert.equal(card[1].payee, 'CORNER GROCER EXAMPLETOWN');
+assert.equal(card[2].payee, 'PAYPAL STREAMCO 0123456789');
+// an amount on the line below its description still joins it
+const below = parseStatementText(`Transaction Date Process Date Transaction Details Amount £
+Nov 1 Nov 1 PAYPAL *SHOP 0800
+15.00
+Nov 2 Nov 3 SHOP TWO 20.00
+CR
+Total new spend 5.00
+Spend on your Card 6.54`, '2026-11-28');
+assert.deepEqual(below.map((x) => [x.payee, x.amount]), [['PAYPAL SHOP 0800', -1500], ['SHOP TWO', 2000]]);
+assert.equal(parseCardSummary('Date 10/12/26\nSome text 12.00'), null);
+console.log('CARD STATEMENT OK');
 }

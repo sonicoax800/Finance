@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.52', date: '2026-12-27', items: [
+    'Credit card PDF statements, such as American Express: only the transaction table is read, so summaries, interest rates, cashback and the small print are left out. The process date, "GOODS" labels and amounts printed slightly out of line are handled, and "CR" marks money in.',
+    'The lines are checked against the statement summary (money in and out), and the balance, minimum and due date are shown.',
+    'The payment from your current account is looked for around the due date. If it matches, it becomes a transfer to the card. If the amount differs or there is no payment, you choose whether to change it, link it or add one.',
+    'A card payment already entered as an ordinary payment named after the card (such as "American Exp") is linked to the card\'s "Payment received" line as one transfer.',
+  ] },
   { v: '1.51', date: '2026-12-26', items: [
     'Under net worth on Accounts: totals for available cash (current and savings accounts), ISAs and pensions. Tap one to go to those accounts.',
   ] },

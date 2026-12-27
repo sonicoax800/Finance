@@ -5,7 +5,7 @@ import {
 import { guessMapping, headerLabels } from './excel.js';
 import { parseCSV, parseOFX, csvLines, findDuplicate, applyRules, normPayee, similarIndex, payeeWords } from './bankimport.js';
 import { upcoming, isLiquid } from './plan.js';
-import { parseStatementText, parseReceipt } from './statement.js';
+import { parseStatementText, parseReceipt, parseCardSummary, PAGE_BREAK } from './statement.js';
 
 export function installMoney(api) {
   const { esc, $, $$, actions, views } = api;
@@ -255,6 +255,7 @@ export function installMoney(api) {
     return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines read from the ${esc(bank.source)} for <b>${esc(a.name)}</b>.
         ${bank.lines.filter((x) => x.dup).length} already in the app${bank.lines.some((x) => x.overlap) ? ` and ${bank.lines.filter((x) => x.overlap).length} repeated between screenshots` : ''} are unticked.</p>
       <p class="foot">${bank.source === 'PDF' ? 'Lines are read from the PDF\'s layout, so check each one.' : 'Text read from images can contain mistakes, so check each line.'} Fix any date, description or amount here. Amounts are negative for money out. Lines marked <b>check</b> had their direction guessed; tap ± to flip it.</p></section>
+      ${bank.summary ? billCard(a, cur) : ''}
       <ul class="list bank-list">${bank.lines.map((x, i) => `<li class="bank-row ocr ${x.dup || x.overlap ? 'dup' : ''}">
         <label class="bank-top"><input type="checkbox" data-act="bankUse" data-i="${i}" ${x.use ? 'checked' : ''}>
           <span class="p"><small>${x.dup ? 'Already entered' : x.overlap ? 'Repeated in another screenshot' : x.how === 'guess' ? '<b class="warn">check</b> direction guessed' : x.how === 'balance' ? 'direction from the balance' : ''}</small>${matchNote(x)}</span></label>
@@ -320,9 +321,13 @@ export function installMoney(api) {
       const page = await doc.getPage(i);
       const tc = await page.getTextContent();
       const rows = new Map();
+      // words on one printed line can sit at slightly different heights (a bold amount beside
+      // smaller text), so anything within a few points joins the same line
+      const ys = [];
       for (const it of tc.items) {
         if (!it.str?.trim()) continue;
-        const y = Math.round(it.transform[5] / 2) * 2, x = it.transform[4];
+        const y0 = it.transform[5], x = it.transform[4];
+        const y = ys.find((v) => Math.abs(v - y0) <= 4) ?? (ys.push(y0), y0);
         (rows.get(y) || rows.set(y, []).get(y)).push({ x, s: it.str, w: it.width || 0 });
       }
       for (const y of [...rows.keys()].sort((a, b) => b - a)) {
@@ -331,6 +336,7 @@ export function installMoney(api) {
         for (const it of items) { line += (end != null && it.x - end > 6 ? '   ' : end != null ? ' ' : '') + it.s; end = it.x + it.w; }
         out.push(line.trim());
       }
+      out.push(PAGE_BREAK);
     }
     return out.join('\n');
   }
@@ -338,11 +344,96 @@ export function installMoney(api) {
     let text;
     try { ocr = { label: 'Reading the PDF…', pct: 0.3 }; api.render(); text = await pdfText(blob); } catch (e) { ocr = null; api.render(); alert("Couldn't read that PDF: " + (e.message || e)); return false; }
     ocr = null;
-    const lines = parseStatementText(text, todayISO());
+    // a card statement's summary (balance, minimum, due date) also dates the lines, which show no year
+    const summary = parseCardSummary(text);
+    const lines = parseStatementText(text, summary?.to || todayISO());
     if (!lines.length) { api.render(); alert(text.trim() ? 'No lines with a date and an amount were found in that PDF.' : 'That PDF has no text in it (it may be a scan). Save a screenshot of it instead.'); return false; }
-    bank = { account: acct, step: 'review', editable: true, source: 'PDF', ...extra };
-    prepare(lines); api.render();
+    bank = { account: acct, step: 'review', editable: true, source: 'PDF', summary, ...extra };
+    prepare(lines);
+    if (summary) settleBill();
+    api.render();
     return true;
+  }
+
+  // ---------- card statements: check the lines against the summary, and find the payment
+  const addDays = (iso, n) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
+  const GENERIC = new Set(['card', 'credit', 'account', 'the', 'bank', 'plc', 'ltd', 'limited', 'services', 'europe', 'cashback', 'platinum', 'gold', 'rewards']);
+  const cardWords = (a) => {
+    const w = `${a?.name || ''} ${a?.institution || ''}`.toLowerCase().split(/[^a-z]+/).filter((x) => x.length > 2 && !GENERIC.has(x));
+    if (w.some((x) => ['amex', 'american', 'express'].includes(x))) w.push('amex', 'american', 'amer');
+    return new Set(w);
+  };
+  const forCard = (acct, payee) => { const w = cardWords(accountById(L(), acct)); return (payee || '').toLowerCase().split(/[^a-z]+/).some((x) => x.length > 2 && w.has(x)); };
+  const billTotals = () => {
+    const s = bank.summary, ins = bank.lines.filter((x) => x.amount > 0).reduce((t, x) => t + x.amount, 0), outs = bank.lines.filter((x) => x.amount < 0).reduce((t, x) => t - x.amount, 0);
+    const known = s.credits != null && s.debits != null;
+    return { ins, outs, known, ok: known && Math.abs(ins - s.credits) <= 1 && Math.abs(outs - s.debits) <= 1 };
+  };
+  function settleBill() {
+    const l = L(), card = bank.account, s = bank.summary, today = todayISO();
+    // when the lines add up to the statement, their in/out directions are right
+    if (billTotals().ok) for (const x of bank.lines) if (x.how === 'guess') x.how = 'statement';
+    const payers = l.accounts.filter((a) => !a.closed && a.id !== card && ['current', 'savings'].includes(a.type) && currencyOf(l, a.id) === currencyOf(l, card));
+    const isPayer = (id) => payers.some((a) => a.id === id);
+    const from = s.to || addDays(s.due, -25), until = addDays(s.due, 10), want = -s.closing;
+    const cands = l.transactions.filter((t) => t.amount < 0 && isPayer(t.account) && t.date > from && t.date <= until && (t.to === card || (!t.to && !t.splits?.length && forCard(card, `${t.payee} ${t.memo || ''}`))))
+      .sort((a, b) => (a.amount === want) - (b.amount === want) || Math.abs(Date.parse(b.date) - Date.parse(s.due)) - Math.abs(Date.parse(a.date) - Date.parse(s.due))).reverse();
+    const t = cands[0];
+    // the account the card is usually paid from
+    const usual = l.transactions.filter((x) => x.to === card && isPayer(x.account)).map((x) => x.account);
+    const payer = t?.account || usual[usual.length - 1] || payers.find((a) => a.type === 'current')?.id || payers[0]?.id;
+    let b;
+    if (t) {
+      const same = t.amount === want, linked = t.to === card;
+      b = { kind: linked ? (same ? 'paid' : 'diffLinked') : (same ? 'plain' : 'diffPlain'), txn: t.id, pick: !linked && same ? 'link' : 'leave' };
+    } else {
+      const sc = l.schedules.find((x) => !x.done && x.next && !x.template.calc && (x.template.to === card || (!x.template.to && isPayer(x.template.account) && forCard(card, x.template.payee))) && x.next > from && x.next <= addDays(s.due, 31));
+      if (sc) b = { kind: Math.abs(sc.template.amount) === s.closing && sc.next === s.due ? 'sched' : 'schedDiff', sched: sc.id, pick: 'leave' };
+      else b = { kind: 'none', pick: 'leave' };
+    }
+    b.payer = payer; b.canPay = !!payers.length; b.future = t ? t.date > today : false;
+    bank.bill = b;
+  }
+  actions.billPick = (el) => { bank.bill.pick = el.value; };
+  actions.billFrom = (el) => { bank.bill.payer = el.value; };
+  function billCard(a, cur) {
+    const l = L(), s = bank.summary, b = bank.bill, tot = billTotals();
+    const check = !tot.known ? '' : tot.ok
+      ? `<p class="bill-ok">✓ The lines add up to the statement: ${fmt(tot.ins, cur)} in and ${fmt(tot.outs, cur)} out.</p>`
+      : `<p class="bill-warn">These lines don't add up to the statement. The lines come to ${fmt(tot.ins, cur)} in and ${fmt(tot.outs, cur)} out; the statement says ${fmt(s.credits, cur)} in and ${fmt(s.debits, cur)} out. Check for a missing line or a wrong amount.</p>`;
+    const head = `<p>Balance <b>${fmt(s.closing, cur)}</b>${s.minimum != null ? ` · minimum ${fmt(s.minimum, cur)}` : ''} · due <b>${fmtDate(s.due)}</b></p>${check}`;
+    if (!b || !b.canPay || !s.closing) return `<section class="card bill"><h3>This statement</h3>${head}</section>`;
+    const t = b.txn && l.transactions.find((x) => x.id === b.txn), sc = b.sched && l.schedules.find((x) => x.id === b.sched);
+    const fromName = (id) => esc(accountById(l, id)?.name || '');
+    const entry = t ? `<div class="bill-entry"><span>${fromName(t.account)}: “${esc(t.payee || 'Transfer')}” on ${fmtDate(t.date)}</span><b>${fmt(-t.amount, cur)}</b></div>` : '';
+    const radio = (v, label) => `<label class="check"><input type="radio" name="billPick" value="${v}" data-on="change" data-act="billPick" ${b.pick === v ? 'checked' : ''}> ${label}</label>`;
+    const bill = fmt(s.closing, cur), whenFix = b.future ? ` on ${fmtDate(s.due)}` : '';
+    let body = '';
+    if (b.kind === 'paid') body = `${entry}<p class="bill-ok">✓ Paid in full by this transfer.</p>`;
+    else if (b.kind === 'plain') body = `${entry}<p class="small">This looks like the payment for this bill.</p>${radio('link', `Make it a transfer to ${esc(a.name)}`)}${radio('leave', 'Leave it as it is')}`;
+    else if (b.kind === 'diffPlain') body = `${entry}<p class="bill-warn">This payment is ${fmt(-t.amount, cur)}, but the bill is ${bill}.</p>${radio('linkFix', `Make it a transfer to ${esc(a.name)} and change it to ${bill}${whenFix}`)}${radio('link', `Make it a transfer, keeping ${fmt(-t.amount, cur)}`)}${radio('leave', 'Leave it as it is')}`;
+    else if (b.kind === 'diffLinked') body = `${entry}<p class="bill-warn">This transfer is ${fmt(-t.amount, cur)}, but the bill is ${bill}.</p>${radio('fix', `Change it to ${bill}${whenFix}`)}${radio('leave', 'Leave it as it is')}`;
+    else if (b.kind === 'sched') body = `<p class="bill-ok">✓ Scheduled: ${fmt(Math.abs(sc.template.amount), cur)} from ${fromName(sc.template.account)} on ${fmtDate(sc.next)}.</p>`;
+    else if (b.kind === 'schedDiff') body = `<div class="bill-entry"><span>Scheduled from ${fromName(sc.template.account)} on ${fmtDate(sc.next)}</span><b>${fmt(Math.abs(sc.template.amount), cur)}</b></div>${radio('fixSched', `Change the scheduled payment to ${bill} on ${fmtDate(s.due)}`)}${radio('leave', 'Leave it as it is')}`;
+    else body = `<p class="small">No payment for this bill found in ${l.accounts.filter((x) => !x.closed && ['current', 'savings'].includes(x.type)).length > 1 ? 'your current or savings accounts' : fromName(b.payer)} between ${fmtDate(s.to || addDays(s.due, -25))} and ${fmtDate(addDays(s.due, 10))}.</p>
+      ${radio('add', `Add a transfer of ${bill} on ${fmtDate(s.due)} from <select data-on="change" data-act="billFrom" aria-label="Pay from">${l.accounts.filter((x) => !x.closed && x.id !== a.id && ['current', 'savings'].includes(x.type) && currencyOf(l, x.id) === cur).map((x) => `<option value="${x.id}" ${x.id === b.payer ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}${radio('leave', "Don't add one")}`;
+    return `<section class="card bill"><h3>This statement</h3>${head}<h3>Paying it</h3>${body}</section>`;
+  }
+  // what the choice on the bill card does when the lines are imported
+  function billOps() {
+    const b = bank.bill, s = bank.summary, card = bank.account, l = L(), out = { ops: [], txns: [] };
+    if (!b || b.pick === 'leave') return out;
+    const t = b.txn && l.transactions.find((x) => x.id === b.txn);
+    const fix = (x) => ({ amount: -s.closing, ...(x.date > todayISO() ? { date: s.due } : {}) });
+    if (t && b.pick === 'link') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, to: card, category: null }] });
+    if (t && b.pick === 'linkFix') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, to: card, category: null, ...fix(t) }] });
+    if (t && b.pick === 'fix') out.ops.push({ type: 'bulkPatch', patches: [{ id: t.id, ...fix(t) }] });
+    if (b.pick === 'fixSched') {
+      const sc = l.schedules.find((x) => x.id === b.sched);
+      if (sc) out.ops.push({ type: 'upsertSchedule', schedule: { ...sc, next: s.due, template: { ...sc.template, amount: sc.template.account === card ? s.closing : -s.closing } } });
+    }
+    if (b.pick === 'add' && b.payer) out.txns.push({ id: uid('t'), date: s.due, account: b.payer, to: card, amount: -s.closing, payee: accountById(l, card)?.name || 'Card payment', memo: `Statement balance, due ${fmtDate(s.due)}`, category: null, cleared: false });
+    return out;
   }
   api.bankStartPdf = (blob, acct, extra) => { location.hash = '#/bank'; return startPdf(blob, acct, extra); };
   api.bankStartText = (text, acct, extra) => { const ok = startText(text, acct, extra); if (ok) { location.hash = '#/bank'; api.render(); } return ok; };
@@ -396,7 +487,7 @@ export function installMoney(api) {
       // the other half of a transfer entered in another account as a plain payment
       if (!x.to) {
         const other = l.transactions.find((t) => !usedPair.has(t.id) && !t.to && !t.inv && !t.splits?.length && t.account !== acct && t.amount === -line.amount
-          && near(t.date, line.date, 4) && currencyOf(l, t.account) === currencyOf(l, acct) && (!t.category || /transfer|tfr|trf|xfer/i.test(`${t.payee} ${t.memo} ${categoryName(l, t.category) || ''}`)));
+          && near(t.date, line.date, 4) && currencyOf(l, t.account) === currencyOf(l, acct) && (!t.category || /transfer|tfr|trf|xfer/i.test(`${t.payee} ${t.memo} ${categoryName(l, t.category) || ''}`) || (accountById(l, acct)?.type === 'credit' && forCard(acct, t.payee))));
         if (other) { usedPair.add(other.id); x.pairId = other.id; x.to = other.account; x.category = null; }
       }
       return x;
@@ -442,10 +533,12 @@ export function installMoney(api) {
       if (x.sched) { t.scheduleId = x.sched.id; ops.push({ type: 'enterSchedule', scheduleId: x.sched.id, dueDate: x.sched.due, txn: t }); continue; }
       txns.push(t);
     }
+    const bill = bank.summary ? billOps() : { ops: [], txns: [] };
+    txns.push(...bill.txns); ops.push(...bill.ops);
     if (dels.length) ops.push({ type: 'bulkDelete', ids: dels });
     if (patches.length) ops.push({ type: 'bulkPatch', patches });
     api.store.apply({ type: 'importBatch', accounts: [], categories: [], transactions: txns }, ...ops);
-    api.toast(`Imported ${lines.length} transaction${lines.length === 1 ? '' : 's'}${ops.length ? ', with schedules and transfers matched' : ''}`);
+    api.toast(`Imported ${lines.length} transaction${lines.length === 1 ? '' : 's'}${bill.ops.length || bill.txns.length ? ', and the bill payment updated' : ops.length ? ', with schedules and transfers matched' : ''}`);
     const id = bank.account, inbox = bank.inbox; bank = null;
     if (inbox) { api.inboxDone?.(inbox, id); return; }
     location.hash = '#/acct/' + id;

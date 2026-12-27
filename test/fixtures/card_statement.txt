@@ -1,0 +1,36 @@
+Statement of Account
+Prepared for MR A SAMPLE   Membership Number xxxx-xxxxxx-00000   Date 28/11/26
+Account Summary Statement includes payments and charges received by 28 November 2026
+Previous Closing Balance   New Credits   New Debits   Closing Balance
+£500.00   -   £510.00   +   £500.00   =   £ 490.00
+Minimum Repayment   Payment Due Date
+£ 25.00   23 December 2026
+Estimated Interest next month assuming you only pay the minimum payment amount £12.34.
+Statement Period From 29 October to 28 November 2026
+Credit Limit £ 5,000.00 Available 4,510.00
+[[page]]
+Goods And Services 29.1% 2.15%
+Cash Advance 36.3% 2.62%
+[[page]]
+Transaction   Process   Transaction Details   Amount £
+Date   Date
+Nov 22   Nov 22   PAYMENT RECEIVED - THANK YOU   500.00
+CR
+Oct 31   Oct 31   CORNER GROCER EXAMPLETOWN   120.50
+GOODS
+Nov 3   Nov 4   PAYPAL *STREAMCO 0123456789   45.25
+Nov 13   Nov 13   ONLINE SHOP SAMPLE.CO.UK   10.00
+CR
+Nov 16   Nov 17   HOTEL EXAMPLE TESTVILLE   300.00
+Nov 25   Nov 25   CAFE DEMO SOMEWHERE   34.25
+GOODS
+Total new spend transactions for MR A SAMPLE   480.00
+[[page]]
+Your Cashback Statement
+Previous Cashback Earned £41.87
+Spend on your Card 6.54
+Closing Cashback Balance £48.41
+[[page]]
+Late Payment Fee £12
+2.99% of the amount after we've converted
+[[page]]
