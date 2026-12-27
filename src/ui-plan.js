@@ -59,14 +59,14 @@ export function installPlan(api) {
     const row = (x) => `<li class="cost-row${x.off ? ' off' : ''}">
       <label class="cost-on"><input type="checkbox" data-on="change" data-act="costOff" data-k="${esc(x.key)}" ${x.off ? '' : 'checked'} aria-label="Include ${esc(x.name)}"></label>
       <span class="cost-name"><b>${esc(x.name)}</b><small>${x.kind === 'account' ? 'Paid into this account, one line · ' : ''}${how(x)}</small></span>
-      <span class="cost-amt"><b>${fmtWhole(x.annual)}</b><label class="cost-rate"><input inputmode="decimal" data-on="change" data-act="costRate" data-k="${esc(x.key)}" value="${pct(x.rate)}" aria-label="Yearly increase for ${esc(x.name)}">% a year</label></span></li>`;
+      <span class="cost-amt"><label class="cost-val">£<input inputmode="decimal" data-on="change" data-act="costAmt" data-k="${esc(x.key)}" value="${Math.round(x.annual / 100)}" aria-label="A year for ${esc(x.name)}"></label>${x.edited ? `<small class="cost-edited">Your figure (was ${fmtWhole(x.calc)}) <a href="#" data-act="costReset" data-k="${esc(x.key)}">Reset</a></small>` : ''}<label class="cost-rate"><input inputmode="decimal" data-on="change" data-act="costRate" data-k="${esc(x.key)}" value="${pct(x.rate)}" aria-label="Yearly increase for ${esc(x.name)}">% a year</label></span></li>`;
     const big = lines.filter((x) => x.annual >= 10000), small = lines.filter((x) => x.annual < 10000);
     const dob = l.settings?.dob;
     const proj = dob && !/^\d{4}$/.test(String(dob)) ? costProjection(lines, dob, today) : null;
     return `<header><a href="#/reports/budgets" class="back">‹ Budgets</a><a class="link" href="#/help/planning">Help</a></header>
       <h1 class="pad">Costs from my last 12 months</h1>
       <section class="hero slim-hero"><div class="hero-label">A year, at today's prices</div><div class="hero-value">${fmtWhole(annual)}</div><div class="hero-sub">${fmtWhole(Math.round(annual / 12))} a month · ${on.length} of ${lines.length} lines included</div></section>
-      <section class="card"><p class="small">Each payee you pay from your current and savings accounts, from the start of ${monthLabel(new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 12, 1)).toISOString().slice(0, 7))}. Monthly payments are averaged over the months they were paid and multiplied by 12; anything else counts as paid. Credit cards and BBVA are one line each, what you paid into them, so their own spending isn't counted twice. Untick one-offs, and change any yearly increase.</p></section>
+      <section class="card"><p class="small">Each payee you pay from your current and savings accounts, from the start of ${monthLabel(new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 12, 1)).toISOString().slice(0, 7))}. Monthly payments are averaged over the months they were paid and multiplied by 12; anything else counts as paid. Credit cards and BBVA are one line each, what you paid into them, so their own spending isn't counted twice. Untick one-offs, and change any amount or yearly increase; your changes are kept each time you come back.</p></section>
       ${lines.length ? `<section class="card"><ul class="cost-list">${big.map(row).join('')}</ul>
         ${small.length ? `<details class="cost-small"><summary>${small.length} smaller line${small.length === 1 ? '' : 's'}, under £100 a year (${fmtWhole(small.filter((x) => !x.off).reduce((t, x) => t + x.annual, 0))})</summary><ul class="cost-list">${small.map(row).join('')}</ul></details>` : ''}
         <div class="cost-total"><span>Annual total</span><b>${fmtWhole(annual)}</b></div>
@@ -77,6 +77,8 @@ export function installPlan(api) {
         : `<section class="card"><h2>To age 90</h2><p class="small">Add your date of birth to see your costs year by year to age 90.</p><label class="inline-field"><span>Date of birth</span><input type="date" data-on="change" data-act="costDob"></label></section>`) : ''}
       <p class="pad small"><a href="#" data-act="budgetSuggest">Or make monthly budgets by group from the last 12 months</a></p>`;
   };
+  actions.costAmt = (el) => { const v = parseMoney(el.value); if (v != null && v >= 0) saveCost(el.dataset.k, { amount: Math.round(v) }); else api.render(); };
+  actions.costReset = (el, e) => { e?.preventDefault?.(); saveCost(el.dataset.k, { amount: null }); };
   actions.costOff = (el) => saveCost(el.dataset.k, { off: !el.checked });
   actions.costRate = (el) => { const v = parseFloat(String(el.value).replace('%', '')); if (Number.isFinite(v) && v > -20 && v < 50) saveCost(el.dataset.k, { rate: v }); else api.render(); };
   actions.costDob = (el) => { if (el.value) api.store.apply({ type: 'setSettings', settings: { dob: el.value }, noUndo: true }); };

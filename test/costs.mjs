@@ -41,4 +41,6 @@ assert.equal(rows[0].age, 60); assert.equal(rows[rows.length - 1].age, 90); asse
 assert.equal(rows[0].annual, 600000 + 240000 + 1200000 + 360000);
 assert.equal(rows[1].annual, Math.round(600000 * 1.1 + 240000 * 1.05 + 1200000 * 1.05 + 360000 * 1.03));
 assert.equal(rows[0].monthly, Math.round(rows[0].annual / 12));
+const own = costLines(L, today, { lines: { [by('Gym').key]: { amount: 420000 } } }).find((x) => x.name.includes('Gym'));
+assert.equal(own.annual, 420000); assert.equal(own.calc, 600000); assert.equal(own.edited, true);
 console.log('COST PLAN OK');

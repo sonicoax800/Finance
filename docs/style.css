@@ -1017,3 +1017,9 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .cost-proj th:first-child, .cost-proj td:first-child { text-align: left; }
 .cost-proj tfoot td { font-weight: 600; border-bottom: 0; border-top: 2px solid var(--ink); }
 .cost-on input { accent-color: var(--pos); }
+.cost-val { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.cost-val input { width: 78px; padding: 4px 6px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cost-edited { display: block; font-size: 11px; color: var(--brass-ink); margin-top: 3px; white-space: normal; }
+.cost-amt { display: flex; flex-direction: column; align-items: flex-end; }
+.cost-row.off .cost-val { opacity: .45; }
+.cost-edited { max-width: 112px; text-align: right; line-height: 1.3; }

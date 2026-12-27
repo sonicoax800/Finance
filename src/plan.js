@@ -197,6 +197,9 @@ export function costLines(L, today, cfg = {}) {
     const line = { key: x.key, name, kind: x.kind, type: x.type, account: x.account, monthly, months: ms.length, total: x.total, perMonth: monthly ? Math.round(x.total / ms.length) : null, annual };
     const o = cfg.lines?.[x.key] || {};
     line.rate = o.rate ?? costDefaultRate(line);
+    // your own figure for a year, kept until you reset it
+    line.calc = annual;
+    if (o.amount != null) { line.annual = o.amount; line.edited = true; }
     line.off = !!o.off;
     out.push(line);
   }

@@ -2,6 +2,9 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.56', date: '2026-12-27', items: [
+    'Costs from my last 12 months: type your own yearly amount for any line. It is kept each time you come back, with the worked-out figure shown beside it and a Reset link.',
+  ] },
   { v: '1.55', date: '2026-12-27', items: [
     'Reports › Budgets › Costs from my last 12 months: a year\'s costs, line by line for each payee you pay from your current and savings accounts. Monthly payments are averaged over the months paid and multiplied by 12.',
     'Credit cards and BBVA count as one line each (what you paid into them), so their spending isn\'t counted twice.',
