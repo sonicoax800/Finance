@@ -2,7 +2,7 @@
 import { uid, fmt, fmtWhole, fmtDate, todayISO, parseMoney, accountById, currencyOf, toBase, categoryName, monthsBetween } from './ledger.js';
 import { goalPace } from './insights.js';
 import { incomePlan } from './retire.js';
-import { budgetStatus, budgetLabel, suggestBudgets, forecast, goalStatus } from './plan.js';
+import { budgetStatus, budgetLabel, suggestBudgets, forecast, goalStatus, costLines, costProjection } from './plan.js';
 import { valueOf } from './invest.js';
 import { multiLine, monthLabel } from './charts.js';
 
@@ -18,7 +18,7 @@ export function installPlan(api) {
     const l = L(), today = todayISO();
     if (!l.budgets.length) {
       return `<section class="card"><h2>Budgets</h2><p class="small">Set a monthly amount for a category or a whole group, such as Groceries or Bills, and see how much is left as the month goes on. Over-budget categories are flagged on the Accounts screen.</p>
-        <div class="btn-row"><button class="primary" data-act="budgetSuggest">Suggest from my last 12 months</button><button data-act="budgetNew">Add a budget</button></div></section>`;
+        <div class="btn-row"><a class="btn primary" href="#/costs">Suggest from my last 12 months</a><button data-act="budgetNew">Add a budget</button></div></section>`;
     }
     const k = sessionStorage.getItem('budgetMonth') || today.slice(0, 7);
     const ytd = sessionStorage.getItem('budgetYtd') === '1';
@@ -40,11 +40,50 @@ export function installPlan(api) {
           <div class="meter-track"><span class="meter-fill ${statusOf(x.pct)}" style="width:${Math.min(100, x.pct * 100).toFixed(1)}%"></span>${dayFrac ? `<i class="pace" style="left:${(dayFrac * 100).toFixed(1)}%"></i>` : ''}</div>
           <div class="meter-foot"><span>${x.left >= 0 ? `${fmtWhole(x.left)} left` : `${fmtWhole(-x.left)} over`}</span>${x.pct > 1 ? '<span class="status bad">Over budget</span>' : x.pct >= 0.9 ? '<span class="status mid">Nearly used</span>' : ''}</div></a></li>`).join('')}</ul>
         <button class="wide" data-act="budgetNew">＋ Add a budget</button>
-      </section>`;
+      </section>
+      <a class="card link-card" href="#/costs"><span><b>Costs from my last 12 months</b><small>A year's costs line by line, carried forward to age 90</small></span><span class="chev">›</span></a>`;
   } });
+
+  // ---------------- cost plan: a year's costs from the last 12 months, projected to age 90
+  const costCfg = () => L().settings?.costPlan || {};
+  const saveCost = (key, patch) => {
+    const c = costCfg(), lines = { ...(c.lines || {}) };
+    lines[key] = { ...(lines[key] || {}), ...patch };
+    api.store.apply({ type: 'setSettings', settings: { costPlan: { ...c, lines } }, noUndo: true, noAudit: true });
+  };
+  api.views.costs = () => {
+    const l = L(), today = todayISO(), lines = costLines(l, today, costCfg());
+    const on = lines.filter((x) => !x.off), annual = on.reduce((t, x) => t + x.annual, 0);
+    const pct = (r) => String(+r.toFixed(2));
+    const how = (x) => x.monthly ? `${fmtWhole(x.perMonth)} a month · average of ${x.months} month${x.months === 1 ? '' : 's'} × 12` : `${fmtWhole(x.total)} in the last 12 months · not monthly`;
+    const row = (x) => `<li class="cost-row${x.off ? ' off' : ''}">
+      <label class="cost-on"><input type="checkbox" data-on="change" data-act="costOff" data-k="${esc(x.key)}" ${x.off ? '' : 'checked'} aria-label="Include ${esc(x.name)}"></label>
+      <span class="cost-name"><b>${esc(x.name)}</b><small>${x.kind === 'account' ? 'Paid into this account, one line · ' : ''}${how(x)}</small></span>
+      <span class="cost-amt"><b>${fmtWhole(x.annual)}</b><label class="cost-rate"><input inputmode="decimal" data-on="change" data-act="costRate" data-k="${esc(x.key)}" value="${pct(x.rate)}" aria-label="Yearly increase for ${esc(x.name)}">% a year</label></span></li>`;
+    const big = lines.filter((x) => x.annual >= 10000), small = lines.filter((x) => x.annual < 10000);
+    const dob = l.settings?.dob;
+    const proj = dob && !/^\d{4}$/.test(String(dob)) ? costProjection(lines, dob, today) : null;
+    return `<header><a href="#/reports/budgets" class="back">‹ Budgets</a><a class="link" href="#/help/planning">Help</a></header>
+      <h1 class="pad">Costs from my last 12 months</h1>
+      <section class="hero slim-hero"><div class="hero-label">A year, at today's prices</div><div class="hero-value">${fmtWhole(annual)}</div><div class="hero-sub">${fmtWhole(Math.round(annual / 12))} a month · ${on.length} of ${lines.length} lines included</div></section>
+      <section class="card"><p class="small">Each payee you pay from your current and savings accounts, from the start of ${monthLabel(new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 12, 1)).toISOString().slice(0, 7))}. Monthly payments are averaged over the months they were paid and multiplied by 12; anything else counts as paid. Credit cards and BBVA are one line each, what you paid into them, so their own spending isn't counted twice. Untick one-offs, and change any yearly increase.</p></section>
+      ${lines.length ? `<section class="card"><ul class="cost-list">${big.map(row).join('')}</ul>
+        ${small.length ? `<details class="cost-small"><summary>${small.length} smaller line${small.length === 1 ? '' : 's'}, under £100 a year (${fmtWhole(small.filter((x) => !x.off).reduce((t, x) => t + x.annual, 0))})</summary><ul class="cost-list">${small.map(row).join('')}</ul></details>` : ''}
+        <div class="cost-total"><span>Annual total</span><b>${fmtWhole(annual)}</b></div>
+        <div class="cost-total"><span>Monthly total</span><b>${fmtWhole(Math.round(annual / 12))}</b></div></section>` : '<section class="card"><p class="small">No spending from your current or savings accounts in the last 12 months yet.</p></section>'}
+      ${lines.length ? (proj ? `<section class="card"><h2>To age 90</h2><p class="small">Each line goes up by its own yearly increase. The first row is the coming 12 months.</p>
+        <table class="cost-proj"><thead><tr><th>Age</th><th>Year</th><th>A year</th><th>A month</th></tr></thead><tbody>${proj.map((r) => `<tr><td>${r.age}</td><td>${r.year}</td><td>${fmtWhole(r.annual)}</td><td>${fmtWhole(r.monthly)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td colspan="2">In all, to age 90</td><td>${fmtWhole(proj.reduce((t, r) => t + r.annual, 0))}</td><td></td></tr></tfoot></table></section>`
+        : `<section class="card"><h2>To age 90</h2><p class="small">Add your date of birth to see your costs year by year to age 90.</p><label class="inline-field"><span>Date of birth</span><input type="date" data-on="change" data-act="costDob"></label></section>`) : ''}
+      <p class="pad small"><a href="#" data-act="budgetSuggest">Or make monthly budgets by group from the last 12 months</a></p>`;
+  };
+  actions.costOff = (el) => saveCost(el.dataset.k, { off: !el.checked });
+  actions.costRate = (el) => { const v = parseFloat(String(el.value).replace('%', '')); if (Number.isFinite(v) && v > -20 && v < 50) saveCost(el.dataset.k, { rate: v }); else api.render(); };
+  actions.costDob = (el) => { if (el.value) api.store.apply({ type: 'setSettings', settings: { dob: el.value }, noUndo: true }); };
   actions.budgetMonth = (el) => { sessionStorage.setItem('budgetMonth', el.dataset.v); api.render(); };
   actions.budgetYtd = (el) => { sessionStorage.setItem('budgetYtd', el.dataset.v); api.render(); };
-  actions.budgetSuggest = () => {
+  actions.budgetSuggest = (el, e) => {
+    e?.preventDefault?.();
     const sug = suggestBudgets(L(), todayISO());
     if (!sug.length) { alert('There isn’t enough categorised spending in the last 12 months to suggest budgets.'); return; }
     const wrap = api.modal('Suggested budgets', `<form class="form"><p class="small">Monthly averages over the last 12 months, rounded up to £5. Untick any you don't want and adjust the amounts.</p>

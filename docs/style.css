@@ -995,3 +995,25 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .bill-entry { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; background: var(--line-2); border-radius: 10px; font-size: 14px; margin: 4px 0 8px; }
 .bill .check select { margin-left: 4px; max-width: 60%; }
 .bill .check { margin: 8px 0; align-items: flex-start; }
+
+.cost-list { list-style: none; margin: 0; padding: 0; }
+.cost-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.cost-row.off .cost-name, .cost-row.off .cost-amt b { opacity: .45; text-decoration: line-through; }
+.cost-on input { width: 20px; height: 20px; margin-top: 2px; }
+.cost-name { min-width: 0; }
+.cost-name b { display: block; overflow-wrap: anywhere; font-weight: 600; }
+.cost-name small { display: block; color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+.cost-amt { text-align: right; white-space: nowrap; }
+.cost-amt b { display: block; font-variant-numeric: tabular-nums; }
+.cost-rate { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+.cost-rate input { width: 46px; padding: 4px 6px; font-size: 13px; text-align: right; }
+.cost-small summary { padding: 10px 0; color: var(--ink-2); cursor: pointer; }
+.cost-total { display: flex; justify-content: space-between; padding: 10px 0 2px; font-size: 16px; }
+.cost-total + .cost-total { padding-top: 4px; }
+.cost-total:first-of-type { border-top: 2px solid var(--ink); margin-top: 6px; }
+.cost-total b { font-variant-numeric: tabular-nums; }
+.cost-proj { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+.cost-proj th, .cost-proj td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--line-2); }
+.cost-proj th:first-child, .cost-proj td:first-child { text-align: left; }
+.cost-proj tfoot td { font-weight: 600; border-bottom: 0; border-top: 2px solid var(--ink); }
+.cost-on input { accent-color: var(--pos); }

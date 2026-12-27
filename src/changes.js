@@ -2,6 +2,11 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.55', date: '2026-12-27', items: [
+    'Reports › Budgets › Costs from my last 12 months: a year\'s costs, line by line for each payee you pay from your current and savings accounts. Monthly payments are averaged over the months paid and multiplied by 12.',
+    'Credit cards and BBVA count as one line each (what you paid into them), so their spending isn\'t counted twice.',
+    'Each line goes up 3% a year (5% for credit cards and Wiltshire Council) and can be changed. Untick one-offs. Annual and monthly totals, and a year-by-year table to age 90.',
+  ] },
   { v: '1.53', date: '2026-12-27', items: [
     'Card bill payments are matched more strictly: only a payment from a current account, named after the card (such as "American Exp"), for exactly the statement balance.',
     'If the only such payment is for a different amount (perhaps keyed wrongly), both amounts are shown and you can correct it to the bill amount.',

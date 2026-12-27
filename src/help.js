@@ -248,7 +248,9 @@ export const HELP = [
   {
     id: 'budgets', title: 'Budgets', html: `
 <ul>
-<li>Reports › <b>Budgets</b>. Tap “Suggest from my last 12 months” to create budgets from your average monthly spending in each group, or add them one at a time.</li>
+<li>Reports › <b>Budgets</b>. Add budgets one at a time, or make them by group from your last 12 months (link at the bottom of the costs screen).</li>
+<li><b>Costs from my last 12 months</b> (Reports › Budgets): one line for each payee you pay from your current and savings accounts, over the last 12 calendar months including this one. A payment made in at least 3 months, and in most months from its first to its last, counts as monthly: its average over the months it was paid × 12. So £500 a month for 4 months is £6,000 a year. Anything else counts at what was paid. Credit cards and BBVA accounts are one line each, what you paid into them (including payments named after the card, such as American Exp), and their own transactions aren't counted. Transfers between your other accounts and money coming in aren't costs; a refund from someone you pay comes off their line.</li>
+<li>Each line goes up by 3% a year, or 5% for credit cards and Wiltshire Council. Type a different figure beside any line. Untick a one-off to leave it out. Your choices are saved in your file. At the bottom are the annual and monthly totals, then a table year by year to age 90 (it uses your date of birth from Pensions).</li>
 <li>A budget can cover a whole group (for example everything under Bills) or a single category, with an amount per month.</li>
 <li>Each bar shows spending so far against the budget: green when there's room, amber at 90% and red when over. In the current month, a marker shows where spending would be if it were spread evenly, so you can see if you're ahead of pace.</li>
 <li>Use ‹ › to look at other months, or <b>Year to date</b> for January to the chosen month, against the budget for those months.</li>

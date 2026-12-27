@@ -145,6 +145,74 @@ export function suggestBudgets(L, today) {
   return [...sums.entries()].map(([g, v]) => ({ target: 'group:' + g, amount: Math.ceil(v / 12 / 500) * 500 })).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
 }
 
+// ---------- cost plan ----------
+// What you spend in a year, line by line, from the last 12 months, carried forward with a yearly
+// increase to age 90. Credit cards and BBVA accounts count as one line each: what's paid into them,
+// so their own transactions aren't counted twice.
+export const oneLine = (a) => a.type === 'credit' || /\bbbva\b/i.test(`${a.name} ${a.institution || ''}`);
+const ACCT_WORDS_SKIP = new Set(['card', 'credit', 'account', 'the', 'bank', 'plc', 'ltd', 'limited', 'services', 'europe', 'cashback', 'platinum', 'gold', 'rewards', 'current', 'savings']);
+const payeeKey = (p) => (p || '').toLowerCase().replace(/\d+/g, ' ').replace(/[^a-z&]+/g, ' ').trim().replace(/\s+/g, ' ');
+export const costDefaultRate = (line) => (line.kind === 'account' && line.type === 'credit') || /wiltshire\s+council/i.test(line.name) ? 5 : 3;
+export function costLines(L, today, cfg = {}) {
+  const [y, m] = today.split('-').map(Number);
+  const from = new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 10); // 12 calendar months, this one included
+  const ones = L.accounts.filter(oneLine);
+  const oneIds = new Set(ones.map((a) => a.id));
+  const cash = new Set(L.accounts.filter((a) => ['current', 'savings', 'cash'].includes(a.type) && !oneIds.has(a.id)).map((a) => a.id));
+  const wordsOf = ones.map((a) => {
+    const w = `${a.name} ${a.institution || ''}`.toLowerCase().split(/[^a-z]+/).filter((x) => x.length > 2 && !ACCT_WORDS_SKIP.has(x));
+    if (w.some((x) => ['amex', 'american', 'express'].includes(x))) w.push('amex', 'american');
+    return [a, new Set(w)];
+  });
+  const accountFor = (payee) => { const ws = (payee || '').toLowerCase().split(/[^a-z]+/); return wordsOf.find(([, set]) => ws.some((x) => x.length > 2 && set.has(x)))?.[0]; };
+  const lines = new Map();
+  const add = (key, init, amount, month) => {
+    const x = lines.get(key) || lines.set(key, { key, total: 0, months: new Set(), names: new Map(), ...init }).get(key);
+    x.total += amount;
+    if (amount > 0) x.months.add(month);
+    if (init.name0) x.names.set(init.name0, (x.names.get(init.name0) || 0) + 1);
+  };
+  for (const t of L.transactions) {
+    if (t.date < from || t.date > today || !cash.has(t.account)) continue;
+    const month = t.date.slice(0, 7), base = -toBase(L, t.amount, currencyOf(L, t.account));
+    if (t.to) {
+      const a = oneIds.has(t.to) && accountById(L, t.to);
+      if (a) add('a:' + a.id, { kind: 'account', name: a.name, type: a.type, account: a.id }, base, month);
+      continue; // other transfers between your own accounts aren't costs
+    }
+    const a = accountFor(t.payee);
+    if (a) { add('a:' + a.id, { kind: 'account', name: a.name, type: a.type, account: a.id }, base, month); continue; }
+    // money in from a payee nets off what you paid them (a refund); payees that only pay you drop out below
+    add('p:' + (payeeKey(t.payee) || '-'), { kind: 'payee', name0: (t.payee || 'No payee').trim() }, base, month);
+  }
+  const out = [];
+  for (const x of lines.values()) {
+    if (x.total <= 0 || !x.months.size) continue;
+    const ms = [...x.months].sort();
+    const span = monthsBetween(ms[0] + '-01', ms[ms.length - 1] + '-01').length;
+    // monthly: paid in at least 3 months, and in most months from the first to the last
+    const monthly = ms.length >= 3 && ms.length >= span * 0.75;
+    const name = x.name || [...x.names.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const annual = monthly ? Math.round((x.total / ms.length) * 12) : x.total;
+    const line = { key: x.key, name, kind: x.kind, type: x.type, account: x.account, monthly, months: ms.length, total: x.total, perMonth: monthly ? Math.round(x.total / ms.length) : null, annual };
+    const o = cfg.lines?.[x.key] || {};
+    line.rate = o.rate ?? costDefaultRate(line);
+    line.off = !!o.off;
+    out.push(line);
+  }
+  return out.sort((a, b) => b.annual - a.annual);
+}
+// Year by year from today to age 90: each line grows by its own rate
+export function costProjection(lines, dob, today, endAge = 90) {
+  const age0 = Math.floor((Date.parse(today) - Date.parse(dob)) / (365.2425 * 86400000));
+  const on = lines.filter((x) => !x.off), rows = [];
+  for (let k = 0; age0 + k <= endAge; k++) {
+    const annual = Math.round(on.reduce((t, x) => t + x.annual * (1 + x.rate / 100) ** k, 0));
+    rows.push({ year: +today.slice(0, 4) + k, age: age0 + k, annual, monthly: Math.round(annual / 12) });
+  }
+  return rows;
+}
+
 // ---------- goals ----------
 // goal: { id, name, target (pence), date, accounts: [ids], start (pence, optional) }
 export function goalStatus(L, g, today) {
