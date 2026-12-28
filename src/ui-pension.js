@@ -8,6 +8,7 @@ import {
 } from './pension.js';
 import { valueOf } from './invest.js';
 import { installRetire } from './ui-retire.js';
+import { installTarget } from './ui-target.js';
 import { INCREASE_MODES } from './retire.js';
 
 // Categorical series colours (validated for both themes; the legend list gives names and values)
@@ -18,6 +19,7 @@ export function installPension(api) {
   const { esc, $, $$, actions, views } = api;
   const L = () => api.L;
   const R = installRetire(api);
+  installTarget(api);
   const dob = () => L().settings?.dob || L().settings?.retire?.birthYear || null;
   const pct = (r, dp = 1) => (r == null || !isFinite(r) ? '—' : `${r < 0 ? '−' : r > 0 ? '+' : ''}${Math.abs(r * 100).toFixed(dp)}%`);
   const rate = (r) => (r == null || !isFinite(r) ? '—' : `${r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(1)}%`);
@@ -91,7 +93,7 @@ export function installPension(api) {
     let body;
     if (tab === 'income') {
       const eaNote = ea ? `<p class="foot pad">${ea.date <= today ? `You've been able to take a pension pot since ${fmtDate(ea.date)} (age ${ea.age}).` : `You can usually take a pension pot from ${fmtDate(ea.date)} (age ${ea.age}).`}${ea.window ? ' The minimum age rises from 55 to 57 on 6 April 2028, unless a scheme gives you a protected pension age.' : ''}</p>` : '';
-      body = `${dobBit}${R.incomeCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${eaNote}`;
+      body = `${dobBit}${api.targetCard()}${R.incomeCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${eaNote}`;
     } else if (tab === 'tax') {
       body = `${R.tfcCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${R.allowanceCard(s)}${R.estateCard(s)}`;
     } else {

@@ -1023,3 +1023,31 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .cost-amt { display: flex; flex-direction: column; align-items: flex-end; }
 .cost-row.off .cost-val { opacity: .45; }
 .cost-edited { max-width: 112px; text-align: right; line-height: 1.3; }
+
+.tg-head .tg-target { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 600; }
+.tg-amt { display: inline-flex; align-items: center; gap: 2px; font: 600 24px/1 var(--serif); }
+.tg-amt input { width: 110px; font: 600 22px/1.1 var(--serif); text-align: right; padding: 6px 8px; }
+.tg-head input.narrow { width: 52px; padding: 2px 6px; }
+.tg-src > summary { display: flex; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; }
+.tg-src > summary::-webkit-details-marker { display: none; }
+.tg-src.off .tg-name b { opacity: .6; }
+.tg-name { min-width: 0; } .tg-name b { display: block; } .tg-name small, .tg-use small { display: block; color: var(--ink-2); font-size: 12px; }
+.tg-use { text-align: right; font-size: 13px; color: var(--pos); white-space: nowrap; }
+.tg-src.off .tg-use { color: var(--ink-2); }
+.tg-body { margin-top: 10px; }
+.tg-ctl { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 10px; margin-top: 8px; }
+.tg-ctl label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); min-width: 0; }
+.tg-ctl .wide-ctl { grid-column: 1 / -1; }
+.tg-ctl input, .tg-ctl select { width: 100%; min-width: 0; }
+.tg-spark small { display: block; font-size: 11px; color: var(--ink-2); }
+.tg-order { align-items: center; margin-top: 10px; }
+.tg-order .small { flex: 1; }
+.tg-gtd { list-style: none; padding: 0; margin: 0; }
+.tg-gtd li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line-2); font-size: 14px; }
+.tg-gtd li span:last-child { text-align: right; color: var(--ink-2); }
+.tg-dash { background: none !important; border-top: 2px dashed var(--ink); height: 0 !important; margin-top: 6px; }
+.table-wrap { overflow-x: auto; }
+.tg-table { font-size: 12px; } .tg-table th { white-space: nowrap; }
+.tg-more { margin-top: 8px; } .tg-more > summary { font-size: 13px; color: var(--pos); cursor: pointer; padding: 4px 0; }
+.pot-key small { color: var(--ink-2); font-size: 12px; }
+.tg-name b { color: var(--ink); }
