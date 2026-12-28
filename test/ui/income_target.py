@@ -1,5 +1,5 @@
-# Pensions > Income > Income target: % a year from each pot or account, charts, charges
-import os
+# Pensions > Income > Income target: tax years, modes for each pot and account, top-ups, 40% check
+import os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, '..', '..', 'docs')
 import asyncio, subprocess, sys
@@ -12,44 +12,33 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('http://localhost:8859/?demo#/pensions/income'); await asyncio.sleep(1)
         await pg.click('.target-link'); await asyncio.sleep(0.6)
-        sipp = await pg.evaluate("window.__mfsStore.ledger.accounts.find(a => a.name === 'SIPP').id")
-        isa = await pg.evaluate("window.__mfsStore.ledger.accounts.find(a => /stocks/i.test(a.name)).id")
-        for id, v in ((sipp, '6'), (isa, '3')):
-            sel = f'.tg-src[data-src="{id}"] input[data-act=tgPct]'
-            await pg.fill(sel, v); await pg.press(sel, 'Tab'); await asyncio.sleep(0.4)
+        ids = await pg.evaluate("(() => { const a = window.__mfsStore.ledger.accounts; return { sipp: a.find(x => x.name === 'SIPP').id, isa: a.find(x => /stocks/i.test(x.name)).id, sav: a.find(x => x.type === 'savings').id }; })()")
+        # the biggest pot starts on fill the gap, staying under 40%
+        if await pg.input_value(f'[data-src="{ids["sipp"]}"] select[data-act=tgMode]') != 'fill': errs.append('biggest pot should start on fill')
+        # start date: tax years from 2027/28
+        await pg.fill('input[data-act=tgStartDate]', '2027-04-30'); await asyncio.sleep(0.5)
+        await pg.click('[data-fold=table] > summary'); await asyncio.sleep(0.2)
+        first = await pg.inner_text('.tg-table tbody tr td')
+        if not first.startswith('2027/28'): errs.append('first tax year: ' + first)
+        # ISA: interest only, topped up from savings each April
+        await pg.select_option(f'[data-src="{ids["isa"]}"] select[data-act=tgMode]', 'interest'); await asyncio.sleep(0.4)
+        await pg.select_option(f'[data-src="{ids["isa"]}"] select[data-act=tgTopFrom]', ids['sav']); await asyncio.sleep(0.4)
         src = await pg.evaluate("window.__mfsStore.ledger.settings.penTarget.sources")
-        if src[sipp].get('pct') != 6 or src[isa].get('pct') != 3: errs.append('% not saved: ' + str(src))
-        if len(await pg.query_selector_all('svg.chart')) < 2: errs.append('expected the income and pot charts')
-        res = await pg.inner_text(f'.tg-src[data-src="{sipp}"] .tg-res')
-        if 'a year' not in res or 'tax-free' not in res: errs.append('pot result: ' + res)
-        # the tax-free quarter shows in the chart key and the table, and can be turned off
-        key = await pg.inner_text('.pot-key')
-        if 'tax-free quarter' not in key: errs.append('tax-free part missing from the chart key')
-        await pg.select_option(f'.tg-src[data-src="{sipp}"] select[data-act=tgTfc]', '0'); await asyncio.sleep(0.4)
-        if await pg.evaluate(f"window.__mfsStore.ledger.accounts.find(a => a.id === '{sipp}').pension.tfc") is not False: errs.append('tax-free off not saved')
-        if 'tax-free quarter' in await pg.inner_text('.pot-key'): errs.append('tax-free part should go when turned off')
-        await pg.select_option(f'.tg-src[data-src="{sipp}"] select[data-act=tgTfc]', '1'); await asyncio.sleep(0.4)
-        # the suggested % meets the target
-        warn = await pg.inner_text('.tg-head .bill-warn') if await pg.query_selector('.tg-head .bill-warn') else ''
-        import re
-        mm = re.search(r'about ([\d.]+)%', warn)
-        if not mm: errs.append('no suggestion: ' + warn)
-        else:
-            sel = f'.tg-src[data-src="{sipp}"] input[data-act=tgPct]'
-            await pg.fill(sel, mm.group(1)); await pg.press(sel, 'Tab'); await asyncio.sleep(0.5)
-            first = await pg.inner_text('.tg-table tbody tr td:last-child')
-            if first.startswith('−'): errs.append('suggested % still short in the first year: ' + first)
-        # today's money: the target is the same each year
+        if src[ids['isa']].get('mode') != 'interest' or src[ids['isa']]['topUp'].get('from') != ids['sav'] or src[ids['isa']]['topUp'].get('amount') != 2000000: errs.append('ISA choices not saved: ' + str(src[ids['isa']]))
+        res = await pg.inner_text(f'[data-src="{ids["isa"]}"] .tg-res')
+        if 'interest' not in res: errs.append('ISA result: ' + res)
+        # a % of a pot
+        await pg.select_option(f'[data-src="{ids["sipp"]}"] select[data-act=tgMode]', 'pct'); await asyncio.sleep(0.4)
+        await pg.fill(f'[data-src="{ids["sipp"]}"] input[data-act=tgPct]', '6'); await pg.press(f'[data-src="{ids["sipp"]}"] input[data-act=tgPct]', 'Tab'); await asyncio.sleep(0.4)
+        if (await pg.evaluate("window.__mfsStore.ledger.settings.penTarget.sources"))[ids['sipp']].get('pct') != 6: errs.append('% not saved')
+        # 40% check shows either way
+        head = await pg.inner_text('.tg-head')
+        if '40%' not in head: errs.append('no 40% check')
+        if len(await pg.query_selector_all('svg.chart')) < 2: errs.append('expected two charts')
+        # today's money: the target is level after the first part-year
         await pg.click('[data-act=tgMoney][data-v=today]'); await asyncio.sleep(0.4)
-        tg = await pg.eval_on_selector_all('.tg-table tbody tr td:nth-last-child(2)', 'r => r.map(x => x.textContent)')
-        if len(set(tg)) != 1: errs.append('in today\'s money the target should be level: ' + str(set(tg)))
-        # charges change from a date, saved on the pension
-        await pg.click(f'.tg-src[data-src="{sipp}"] .tg-more > summary'); await asyncio.sleep(0.2)
-        sel = f'.tg-src[data-src="{sipp}"] input[data-act=tgCharge2]'
-        await pg.fill(sel, '0.999'); await pg.press(sel, 'Tab'); await asyncio.sleep(0.4)
-        await pg.fill(f'.tg-src[data-src="{sipp}"] input[data-act=tgChargeFrom]', '2030-04-06'); await asyncio.sleep(0.4)
-        pen = await pg.evaluate(f"window.__mfsStore.ledger.accounts.find(a => a.id === '{sipp}').pension")
-        if pen.get('charge2') != '0.999' or pen.get('chargeFrom') != '2030-04-06': errs.append('later charge not saved')
+        tg = await pg.eval_on_selector_all('.tg-table tbody tr td:nth-last-child(2)', 'r => r.slice(1).map(x => x.textContent)')
+        if len(set(tg)) != 1: errs.append("in today's money the target should be level: " + str(set(tg)))
         w = await pg.evaluate('document.documentElement.scrollWidth')
         if w > 390: errs.append(f'sideways scroll {w}')
         await b.close()

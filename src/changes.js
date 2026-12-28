@@ -2,6 +2,11 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.60', date: '2026-12-28', items: [
+    'Income target now works tax year by tax year from a start date you choose (part of the first year when it starts mid-year), with final salary pensions at their amount from their start date.',
+    'New choices for each pot and account: fill the gap staying under 40% tax, take the interest only, a % or £ a year, or leave invested.',
+    'Savings interest is taxed each year (24% basic rate from April 2027), ISAs can be topped up each April from savings, and any year with income taxed at 40% is flagged.',
+  ] },
   { v: '1.59', date: '2026-12-28', items: [
     'Income target: the tax-free quarter of each pot\'s slice now shows as its own part of the chart, and in Tax-free and Taxed columns in the year-by-year table.',
     'Each pot has a Tax-free part choice: a quarter of each slice, or none if it\'s already crystallised. It also shows how much tax-free cash you take in all, and when your lump sum allowance runs out.',
