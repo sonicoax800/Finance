@@ -60,9 +60,10 @@ export function targetPlan(L, today, dob, override = {}) {
     const pay = s.kind === 'pot' && s.a.pension?.status === 'active' ? monthlyIn(L, s.id, today) : 0;
     for (let i = 0; i < months; i++) v = v * Math.pow(1 + (s.growth - chargeOn(s, addMonths(today, i))) / 100, 1 / 12) + pay;
     s.now = toBase(L, valueOf(L, s.id, today), currencyOf(L, s.id));
-    s.start = Math.round(v); s.bal = s.start; s.charges = 0; s.growthTotal = 0; s.taken = 0; s.runsOut = null;
+    s.start = Math.round(v); s.bal = s.start; s.charges = 0; s.growthTotal = 0; s.taken = 0; s.runsOut = null; s.tfcEnds = null; s.freeTotal = 0;
   }
-  let tfcLeft = taxFreeCash(L, today).left; // the lump sum allowance is a fixed amount, not raised with prices
+  const tfcInfo = taxFreeCash(L, today);
+  let tfcLeft = tfcInfo.left; // the lump sum allowance is a fixed amount, not raised with prices
   const rows = [];
   for (let age = fromAge; age < plan.untilAge; age++) {
     const d0 = addYears(dob, age), k = priceAt(d0);
@@ -75,9 +76,9 @@ export function targetPlan(L, today, dob, override = {}) {
       if (!used(s) || s.bal <= 0 || (s.fromAge != null && age < s.fromAge) || (s.toAge != null && age >= s.toAge)) continue;
       const x = Math.round(s.bal * s.pct / 100);
       const free = s.kind !== 'pot' ? x : s.tfc ? Math.min(Math.round(x / 4), tfcLeft) : 0;
-      if (s.kind === 'pot') { tfcLeft -= free; taxable += x - free; }
+      if (s.kind === 'pot') { tfcLeft -= free; taxable += x - free; if (s.tfc && free < Math.round(x / 4) - 1 && s.tfcEnds == null) s.tfcEnds = age; }
       cash += x; s.bal -= x; s.taken += x;
-      per[s.id] = { cash: x, free };
+      per[s.id] = { cash: x, free }; s.freeTotal += free;
     }
     const tax = taxOn(taxable, k), net = cash - tax, target = Math.round(cfg.monthly * 12 * k);
     // each part after tax: the tax is shared in proportion to what's taxed
@@ -106,7 +107,7 @@ export function targetPlan(L, today, dob, override = {}) {
   }
   const short = rows.filter((r) => r.diff < -1200);
   return {
-    plan, cfg, fromAge, start, rows, srcs, short, firstShort: short[0] || null, hint,
+    plan, cfg, fromAge, start, rows, srcs, tfcAllowance: tfcInfo.left, short, firstShort: short[0] || null, hint,
     tax: rows.reduce((t, r) => t + r.tax, 0), charges: srcs.reduce((t, s) => t + s.charges, 0),
     finals: P.finals, states: P.states, untilAge: plan.untilAge, inflation: plan.inflation,
   };

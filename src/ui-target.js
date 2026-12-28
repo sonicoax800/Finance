@@ -42,11 +42,14 @@ export function installTarget(api) {
     const used = T.srcs.filter((s) => s.pct > 0);
     const f = T.rows[0];
     // income, a month after tax, by source, against the target
-    const parts = [{ id: 'db', name: 'Final salary' }, { id: 'state', name: 'State Pension' }, ...used.map((s) => ({ id: s.id, name: s.a.name }))]
+    // a pot's tax-free quarter is shown as its own part, so you can see it
+    const freeOf = (r) => used.filter((s) => s.kind === 'pot').reduce((t, s) => t + (r.per[s.id]?.free || 0), 0);
+    const valOf = (r, id) => (id === 'free' ? freeOf(r) : used.find((s) => s.id === id)?.kind === 'pot' ? (r.after[id] || 0) - (r.per[id]?.free || 0) : r.after[id] || 0);
+    const parts = [{ id: 'db', name: 'Final salary' }, { id: 'state', name: 'State Pension' }, ...used.map((s) => ({ id: s.id, name: s.kind === 'pot' ? `${s.a.name}, taxed` : s.a.name })), { id: 'free', name: 'Pots, tax-free quarter' }]
       .map((p, i) => ({ ...p, color: COLORS[i % COLORS.length] }))
-      .filter((p) => T.rows.some((r) => (r.after[p.id] || 0) > 0));
-    const colorOf = (id) => parts.find((p) => p.id === id)?.color || 'var(--pos)';
-    const inc = api.chart((h) => stackedBars(h, T.rows.map((r) => ({ label: String(r.age), tip: `Age ${r.age}, ${r.year}`, parts: parts.map((p) => Math.round(m(r.after[p.id] || 0, r) / 12)) })), parts,
+      .filter((p) => T.rows.some((r) => valOf(r, p.id) > 0));
+    const colorOf = (id) => parts.find((p) => p.id === id)?.color || COLORS[(2 + used.findIndex((s) => s.id === id)) % COLORS.length];
+    const inc = api.chart((h) => stackedBars(h, T.rows.map((r) => ({ label: String(r.age), tip: `Age ${r.age}, ${r.year}`, parts: parts.map((p) => Math.round(m(valOf(r, p.id), r) / 12)) })), parts,
       { line: { name: 'Target', color: 'var(--ink)', values: T.rows.map((r) => Math.round(m(r.target, r) / 12)) }, height: 210 }));
     const pots = used.length ? api.chart((h) => multiLine(h, T.rows.map((r) => String(r.age)), used.map((s) => ({ name: s.a.name, color: colorOf(s.id), values: T.rows.map((r) => m(r.bal[s.id], r)) })), { tips: T.rows.map((r) => `Age ${r.age}, ${r.year}`), height: 190 })) : '';
     const status = !used.length ? '<p class="small">Set a % a year for at least one pot or account below.</p>'
@@ -64,6 +67,8 @@ export function installTarget(api) {
         <div class="tg-top"><span class="tg-name"><b>${esc(s.a.name)}</b><small>${s.kind === 'pot' ? 'Pension pot' : 'Account'} · ${whole(s.start)} at ${T.fromAge}</small></span>
           <label class="tg-pct"><input inputmode="decimal" data-on="change" data-act="tgPct" data-id="${s.id}" value="${s.pct || ''}" placeholder="0" aria-label="% a year from ${esc(s.a.name)}">% a year</label></div>
         <p class="small tg-res">${result}</p>
+        ${s.kind === 'pot' ? `<label class="tg-tfc"><span>Tax-free part</span><select data-on="change" data-act="tgTfc" data-id="${s.id}"><option value="1" ${s.tfc ? 'selected' : ''}>A quarter of each slice</option><option value="0" ${s.tfc ? '' : 'selected'}>None: already crystallised</option></select></label>
+          ${s.pct && s.tfc ? `<p class="foot">${s.tfcEnds != null ? `Your lump sum allowance (${whole(T.tfcAllowance)} left) runs out at ${s.tfcEnds}; after that every slice is taxed.` : `${whole(s.freeTotal)} tax-free in all, from your lump sum allowance of ${whole(T.tfcAllowance)} left.`}</p>` : ''}` : ''}
         <details class="tg-more" data-fold="more:${s.id}" ${isOpen('more:' + s.id) ? 'open' : ''}><summary>Ages, growth and charges</summary><div class="tg-ctl">
           <label><span>From age</span><input inputmode="numeric" data-on="change" data-act="tgFromAge" data-id="${s.id}" value="${s.fromAge ?? ''}" placeholder="${T.fromAge}"></label>
           <label><span>Until age</span><input inputmode="numeric" data-on="change" data-act="tgToAge" data-id="${s.id}" value="${s.toAge ?? ''}" placeholder="${T.untilAge}"></label>
@@ -74,8 +79,8 @@ export function installTarget(api) {
         </div>${s.pct && s.charges ? `<p class="foot">Over the plan: growth ${whole(s.growthTotal)}, charges ${whole(s.charges)}, taken ${whole(s.taken)}, in each year's money.</p>` : ''}</details></section>`;
     };
     const table = `<details class="card" data-fold="table" ${isOpen('table') ? 'open' : ''}><summary><b>Year by year</b> <small>a year, before tax unless shown</small></summary><div class="table-wrap"><table class="cost-proj tg-table">
-      <thead><tr><th>Age</th><th>Year</th><th>Guaranteed</th>${used.map((s) => `<th>${esc(s.a.name)}</th>`).join('')}<th>Tax</th><th>After tax</th><th>Target</th><th>±</th></tr></thead>
-      <tbody>${T.rows.map((r) => `<tr><td>${r.age}</td><td>${r.year}</td><td>${whole(m(r.state + r.db, r))}</td>${used.map((s) => `<td>${r.per[s.id] ? whole(m(r.per[s.id].cash, r)) : '—'}</td>`).join('')}<td>${whole(m(r.tax, r))}</td><td>${whole(m(r.net, r))}</td><td>${whole(m(r.target, r))}</td><td class="${r.diff < -1200 ? 'neg' : 'pos'}">${r.diff < -1200 ? '−' : '+'}${whole(Math.abs(m(r.diff, r)))}</td></tr>`).join('')}</tbody></table></div></details>`;
+      <thead><tr><th>Age</th><th>Year</th><th>Guaranteed</th>${used.map((s) => `<th>${esc(s.a.name)}</th>`).join('')}<th>Tax-free</th><th>Taxed</th><th>Tax</th><th>After tax</th><th>Target</th><th>±</th></tr></thead>
+      <tbody>${T.rows.map((r) => `<tr><td>${r.age}</td><td>${r.year}</td><td>${whole(m(r.state + r.db, r))}</td>${used.map((s) => `<td>${r.per[s.id] ? whole(m(r.per[s.id].cash, r)) : '—'}</td>`).join('')}<td>${whole(m(Object.values(r.per).reduce((t, x) => t + x.free, 0), r))}</td><td>${whole(m(r.taxable, r))}</td><td>${whole(m(r.tax, r))}</td><td>${whole(m(r.net, r))}</td><td>${whole(m(r.target, r))}</td><td class="${r.diff < -1200 ? 'neg' : 'pos'}">${r.diff < -1200 ? '−' : '+'}${whole(Math.abs(m(r.diff, r)))}</td></tr>`).join('')}</tbody></table></div></details>`;
     return `${head}
       <section class="card tg-head">
         <label class="tg-target"><span>Each month after tax</span><span class="tg-amt">£<input inputmode="decimal" data-on="change" data-act="tgMonthly" value="${Math.round(T.cfg.monthly / 100)}" aria-label="Target each month after tax"></span></label>
@@ -84,7 +89,7 @@ export function installTarget(api) {
       </section>
       <div class="seg small center-seg"><button class="${real ? '' : 'on'}" data-act="tgMoney" data-v="year">Each year's money</button><button class="${real ? 'on' : ''}" data-act="tgMoney" data-v="today">Today's money</button></div>
       <section class="card"><h2>Income each month, after tax</h2>${inc}
-        <ul class="pot-key">${parts.map((p) => { const r = T.rows.find((x) => (x.after[p.id] || 0) > 0); return `<li><i style="background:${p.color}"></i><span>${esc(p.name)}<small> at ${r.age}</small></span><b>${whole(m(r.after[p.id], r) / 12)}</b></li>`; }).join('')}${f ? `<li><i class="tg-dash"></i><span>Target<small> at ${f.age}</small></span><b>${whole(m(f.target, f) / 12)}</b></li>` : ''}</ul></section>
+        <ul class="pot-key">${parts.map((p) => { const r = T.rows.find((x) => valOf(x, p.id) > 0); return `<li><i style="background:${p.color}"></i><span>${esc(p.name)}<small> at ${r.age}</small></span><b>${whole(m(valOf(r, p.id), r) / 12)}</b></li>`; }).join('')}${f ? `<li><i class="tg-dash"></i><span>Target<small> at ${f.age}</small></span><b>${whole(m(f.target, f) / 12)}</b></li>` : ''}</ul></section>
       ${pots ? `<section class="card"><h2>What's left in each</h2>${pots}<p class="foot">At the end of each year, after what you take, growth and charges.</p></section>` : ''}
       <div class="group-head"><h2>What you take each year</h2><span>% of its value</span></div>
       <p class="pad small">From a pot, a quarter of each year's slice is tax-free and the rest is taxed with your other income. From an ISA or savings it's all tax-free.</p>
@@ -93,6 +98,7 @@ export function installTarget(api) {
       <p class="foot pad">A guide. Tax uses this year's bands, assumed to rise with prices; tax-free cash stops once the lump sum allowance is used. Not advice.</p>`;
   };
 
+  actions.tgTfc = (el) => setPen(el.dataset.id, { tfc: el.value === '1' });
   actions.tgMoney = (el) => { sessionStorage.setItem('tgMoney', el.dataset.v); api.render(); };
   actions.tgMonthly = (el) => { const v = parseMoney(el.value); if (v > 0) save({ monthly: v }); else api.render(); };
   actions.tgStart = (el) => { const v = parseInt(el.value, 10); save({ fromAge: v > 0 && v < 100 ? v : null }); };

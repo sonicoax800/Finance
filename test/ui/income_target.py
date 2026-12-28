@@ -22,6 +22,13 @@ async def main():
         if len(await pg.query_selector_all('svg.chart')) < 2: errs.append('expected the income and pot charts')
         res = await pg.inner_text(f'.tg-src[data-src="{sipp}"] .tg-res')
         if 'a year' not in res or 'tax-free' not in res: errs.append('pot result: ' + res)
+        # the tax-free quarter shows in the chart key and the table, and can be turned off
+        key = await pg.inner_text('.pot-key')
+        if 'tax-free quarter' not in key: errs.append('tax-free part missing from the chart key')
+        await pg.select_option(f'.tg-src[data-src="{sipp}"] select[data-act=tgTfc]', '0'); await asyncio.sleep(0.4)
+        if await pg.evaluate(f"window.__mfsStore.ledger.accounts.find(a => a.id === '{sipp}').pension.tfc") is not False: errs.append('tax-free off not saved')
+        if 'tax-free quarter' in await pg.inner_text('.pot-key'): errs.append('tax-free part should go when turned off')
+        await pg.select_option(f'.tg-src[data-src="{sipp}"] select[data-act=tgTfc]', '1'); await asyncio.sleep(0.4)
         # the suggested % meets the target
         warn = await pg.inner_text('.tg-head .bill-warn') if await pg.query_selector('.tg-head .bill-warn') else ''
         import re

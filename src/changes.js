@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.59', date: '2026-12-28', items: [
+    'Income target: the tax-free quarter of each pot\'s slice now shows as its own part of the chart, and in Tax-free and Taxed columns in the year-by-year table.',
+    'Each pot has a Tax-free part choice: a quarter of each slice, or none if it\'s already crystallised. It also shows how much tax-free cash you take in all, and when your lump sum allowance runs out.',
+  ] },
   { v: '1.58', date: '2026-12-28', items: [
     'Income target reworked: take a % of each pot or account\'s value each year. What\'s left grows by its growth less charges, so a pot taking less than it grows keeps growing.',
     'Figures are in each year\'s money (or today\'s), with a chart of what\'s left in each pot, and the % your first pot would need if you fall short.',
