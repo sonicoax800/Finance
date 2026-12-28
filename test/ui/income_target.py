@@ -1,4 +1,4 @@
-# Pensions > Income > Income target: tax years, modes for each pot and account, top-ups, 40% check
+# Pensions > Income > Your income plan: the five screens
 import os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, '..', '..', 'docs')
@@ -11,34 +11,49 @@ async def main():
         b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 390, 'height': 844})
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('http://localhost:8859/?demo#/pensions/income'); await asyncio.sleep(1)
-        await pg.click('.target-link'); await asyncio.sleep(0.6)
-        ids = await pg.evaluate("(() => { const a = window.__mfsStore.ledger.accounts; return { sipp: a.find(x => x.name === 'SIPP').id, isa: a.find(x => /stocks/i.test(x.name)).id, sav: a.find(x => x.type === 'savings').id }; })()")
-        # the biggest pot starts on fill the gap, staying under 40%
-        if await pg.input_value(f'[data-src="{ids["sipp"]}"] select[data-act=tgMode]') != 'fill': errs.append('biggest pot should start on fill')
-        # start date: tax years from 2027/28
-        await pg.fill('input[data-act=tgStartDate]', '2027-04-30'); await asyncio.sleep(0.5)
-        await pg.click('[data-fold=table] > summary'); await asyncio.sleep(0.2)
-        first = await pg.inner_text('.tg-table tbody tr td')
-        if not first.startswith('2027/28'): errs.append('first tax year: ' + first)
-        # ISA: interest only, topped up from savings each April
-        await pg.select_option(f'[data-src="{ids["isa"]}"] select[data-act=tgMode]', 'interest'); await asyncio.sleep(0.4)
-        await pg.select_option(f'[data-src="{ids["isa"]}"] select[data-act=tgTopFrom]', ids['sav']); await asyncio.sleep(0.4)
-        src = await pg.evaluate("window.__mfsStore.ledger.settings.penTarget.sources")
-        if src[ids['isa']].get('mode') != 'interest' or src[ids['isa']]['topUp'].get('from') != ids['sav'] or src[ids['isa']]['topUp'].get('amount') != 2000000: errs.append('ISA choices not saved: ' + str(src[ids['isa']]))
-        res = await pg.inner_text(f'[data-src="{ids["isa"]}"] .tg-res')
-        if 'interest' not in res: errs.append('ISA result: ' + res)
-        # a % of a pot
-        await pg.select_option(f'[data-src="{ids["sipp"]}"] select[data-act=tgMode]', 'pct'); await asyncio.sleep(0.4)
-        await pg.fill(f'[data-src="{ids["sipp"]}"] input[data-act=tgPct]', '6'); await pg.press(f'[data-src="{ids["sipp"]}"] input[data-act=tgPct]', 'Tab'); await asyncio.sleep(0.4)
-        if (await pg.evaluate("window.__mfsStore.ledger.settings.penTarget.sources"))[ids['sipp']].get('pct') != 6: errs.append('% not saved')
-        # 40% check shows either way
-        head = await pg.inner_text('.tg-head')
-        if '40%' not in head: errs.append('no 40% check')
-        if len(await pg.query_selector_all('svg.chart')) < 2: errs.append('expected two charts')
-        # today's money: the target is level after the first part-year
-        await pg.click('[data-act=tgMoney][data-v=today]'); await asyncio.sleep(0.4)
-        tg = await pg.eval_on_selector_all('.tg-table tbody tr td:nth-last-child(2)', 'r => r.slice(1).map(x => x.textContent)')
-        if len(set(tg)) != 1: errs.append("in today's money the target should be level: " + str(set(tg)))
+        await pg.click('.target-link'); await asyncio.sleep(0.8)
+        ids = await pg.evaluate("(() => { const a = window.__mfsStore.ledger.accounts; return { sipp: a.find(x => x.name === 'SIPP').id, wp: a.find(x => x.name === 'Workplace pension').id, isa: a.find(x => /stocks/i.test(x.name)).id }; })()")
+        # 1. the steps add up to what you get
+        steps = await pg.eval_on_selector_all('.ip-step .ip-amt b', 'b => b.map(x => +x.textContent.replace(/[£,]/g, ""))')
+        total = int(re.sub(r'[£,]', '', await pg.inner_text('.ip-total b')))
+        if abs(sum(steps) - total) > len(steps): errs.append(f'steps {steps} do not add up to {total}')
+        # a gap: ways to fill it; using one changes the plan
+        if await pg.query_selector('.ip-opt [data-act=tgSugg]'):
+            before = await pg.evaluate("JSON.stringify(window.__mfsStore.ledger.settings.penTarget || {})")
+            await pg.click('.ip-opt [data-act=tgSugg]'); await asyncio.sleep(0.8)
+            after = await pg.evaluate("JSON.stringify(window.__mfsStore.ledger.settings.penTarget || {})")
+            if before == after: errs.append('using a suggestion changed nothing')
+        else: errs.append('expected ways to fill the demo gap')
+        # 2. periods
+        await pg.evaluate("location.hash='#/target/periods'"); await asyncio.sleep(0.6)
+        if len(await pg.query_selector_all('.ip-period')) < 2: errs.append('expected periods')
+        if 'State Pension starts' not in await pg.inner_text('main'): errs.append('no State Pension period')
+        # 3. order: move the workplace pension first and use it
+        await pg.evaluate("location.hash='#/target/order'"); await asyncio.sleep(0.6)
+        await pg.click(f'[data-src="{ids["wp"]}"] [data-act=tgRole][data-v=use]'); await asyncio.sleep(0.4)
+        for _ in range(3):
+            btn = await pg.query_selector(f'[data-src="{ids["wp"]}"] [data-act=tgMove][data-v="-1"]:not([disabled])')
+            if not btn: break
+            await btn.click(); await asyncio.sleep(0.4)
+        first = await pg.evaluate("document.querySelector('.ip-src').dataset.src")
+        if first != ids['wp']: errs.append('order not changed')
+        # 4. what can I take: a number, then use it
+        await pg.evaluate("location.hash='#/target/take'"); await asyncio.sleep(1)
+        big = await pg.inner_text('.ip-big')
+        if not big.startswith('£'): errs.append('no take figure: ' + big)
+        await pg.click('[data-act=tkShape][data-v=step]'); await asyncio.sleep(0.8)
+        await pg.click('[data-act=tkAge][data-v="-1"]'); await asyncio.sleep(0.8)
+        if not await pg.query_selector('.ip-stepper'): errs.append('no steppers')
+        if await pg.query_selector('[data-act=tkUse]'):
+            await pg.click('[data-act=tkUse]'); await asyncio.sleep(0.8)
+            t = await pg.evaluate("window.__mfsStore.ledger.settings.penTarget")
+            if t['shape']['kind'] != 'step': errs.append('take not used as target')
+        # 5. what's left: income growth choice is saved and the table shows
+        await pg.evaluate("location.hash='#/target/left'"); await asyncio.sleep(0.6)
+        if await pg.query_selector('[data-act=tgGrowth2][data-v=fixed]'):
+            await pg.click('[data-act=tgGrowth2][data-v=fixed]'); await asyncio.sleep(0.6)
+            if (await pg.evaluate("window.__mfsStore.ledger.settings.penTarget.growth.mode")) != 'fixed': errs.append('growth not saved')
+            if not await pg.query_selector('.ip-table'): errs.append('no table')
         w = await pg.evaluate('document.documentElement.scrollWidth')
         if w > 390: errs.append(f'sideways scroll {w}')
         await b.close()

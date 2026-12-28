@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.61', date: '2026-12-28', items: [
+    'Your income plan, rebuilt as five screens: the plan worked out step by step; how it changes as each income starts; the order and each pot; what can I take; and what\'s left each month against your costs plan.',
+    'It fills your target for you: guaranteed income first, then each pot up to the 40% line and ISA interest as needed, in your order. When there\'s a gap it suggests ways to fill it, each with its cost.',
+    'What can I take works out the most a month, level or more early and less later, leaving the amount you choose at the end and keeping your reserves.',
+    'Choose whether your income stays the same, rises with inflation or rises with your costs, and save what\'s left into an ISA each April.',
+  ] },
   { v: '1.60', date: '2026-12-28', items: [
     'Income target now works tax year by tax year from a start date you choose (part of the first year when it starts mid-year), with final salary pensions at their amount from their start date.',
     'New choices for each pot and account: fill the gap staying under 40% tax, take the interest only, a % or £ a year, or leave invested.',

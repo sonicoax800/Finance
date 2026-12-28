@@ -1068,3 +1068,72 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .tg-table tr.tg-40 td { background: var(--brass-soft); }
 .tg-date { padding: 2px 6px; font-size: 13px; }
 .tg-head .bill-ok, .tg-head .bill-warn { margin: 6px 0; }
+
+/* income plan */
+.ip-sub { margin-top: -6px; color: var(--ink-2); font-size: 14px; }
+.ip-h { font-size: 17px; margin: 22px 0 4px; }
+.ip-h3 { font-size: 14px; margin: 4px 0 8px; }
+.ip-target .ip-amount, .ip-take .ip-amount { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 600; }
+.tg-amt.small-amt input { width: 120px; font-size: 18px; }
+.ip-yr { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+.ip-bar { display: flex; border-radius: 8px; overflow: hidden; background: var(--line-2); }
+.ip-bar i { display: block; height: 100%; }
+.ip-bar i + i { box-shadow: -2px 0 0 var(--card, #fff); }
+.ip-bar .ip-gap { background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(184,137,45,.35) 5px 7px); }
+.ip-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); margin: 6px 0 10px; }
+.ip-list { list-style: none; margin: 0; padding: 0; }
+.ip-step { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line-2); align-items: start; }
+.ip-num { width: 26px; height: 26px; border-radius: 13px; color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; text-shadow: 0 0 2px rgba(0,0,0,.45); }
+.ip-what { min-width: 0; } .ip-what b { display: block; } .ip-what small { display: block; color: var(--ink-2); font-size: 13px; line-height: 1.45; margin-top: 2px; }
+.ip-amt { text-align: right; white-space: nowrap; } .ip-amt b { display: block; font-variant-numeric: tabular-nums; } .ip-amt small { color: var(--ink-2); font-size: 12px; }
+.ip-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0 4px; border-top: 2px solid var(--ink); margin-top: -1px; font-weight: 600; }
+.ip-total b { font: 700 22px/1 var(--serif); }
+.ip-opts { display: flex; flex-direction: column; gap: 8px; }
+.ip-opt { display: flex; align-items: center; gap: 12px; margin: 0; }
+.ip-opt > span:first-child { flex: 1; min-width: 0; } .ip-opt b { display: block; } .ip-opt small { display: block; color: var(--ink-2); font-size: 13px; line-height: 1.45; margin-top: 2px; }
+.ip-opt.on { outline: 2px solid var(--pos); }
+.ip-opt select { margin-top: 8px; width: 100%; }
+.ip-tick { color: var(--pos); font-weight: 700; font-size: 18px; }
+.ip-kept { list-style: none; margin: 0; padding: 0; }
+.ip-kept li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line-2); font-size: 14px; }
+.ip-kept li span:last-child { text-align: right; color: var(--ink-2); }
+.ip-kept li.ip-sum span { color: var(--ink); border: 0; }
+.ip-nav { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.ip-nav .ip-primary { background: var(--pos); color: #fff; } .ip-nav .ip-primary small, .ip-nav .ip-primary .chev { color: rgba(255,255,255,.85); }
+.ip-periods { display: flex; flex-direction: column; gap: 10px; }
+.ip-period { margin: 0; } .ip-period.short { outline: 2px solid var(--brass, #b8892d); }
+.ip-ph { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; } .ip-ph span { font-size: 13px; color: var(--ink-2); }
+.ip-period .ip-bar { margin: 8px 0 10px; }
+.ip-lines { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.ip-lines li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; } .ip-lines i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+.ip-met { color: var(--pos); font-weight: 600; font-size: 13px; margin: 8px 0 0; }
+.ip-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ip-table th { color: var(--ink-2); font-weight: 500; text-align: right; padding: 6px 4px; white-space: nowrap; }
+.ip-table td { text-align: right; padding: 8px 4px; border-top: 1px solid var(--line-2); white-space: nowrap; }
+.ip-table td:first-child, .ip-table th:first-child { text-align: left; white-space: normal; }
+.ip-table td small { display: block; color: var(--ink-2); font-size: 11px; }
+.ip-table tr.ip-sum td { border-top: 2px solid var(--ink); }
+.ip-wide { font-size: 12px; }
+.ip-src { margin: 0 0 10px; } .ip-src.off .ip-what b { opacity: .65; }
+.ip-srctop { display: flex; align-items: center; gap: 10px; }
+.ip-rank { width: 20px; color: var(--ink-2); }
+.ip-move { display: flex; gap: 6px; } .ip-move button { width: 44px; height: 44px; padding: 0; }
+.ip-role { margin: 10px 0 0; }
+.ip-res { margin: 8px 0 0; }
+.ip-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 10px; margin-top: 8px; }
+.ip-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); min-width: 0; }
+.ip-field input, .ip-field select { width: 100%; min-width: 0; }
+.ip-checks { border: 0; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.ip-checks small { color: var(--ink-2); }
+.ip-shape { margin: 0 0 10px; }
+.ip-steppers { padding-top: 6px; padding-bottom: 6px; }
+.ip-stepper { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+.ip-stepper span { flex: 1; font-size: 14px; } .ip-stepper button { width: 44px; height: 44px; padding: 0; font-size: 18px; } .ip-stepper b { min-width: 64px; text-align: center; font-size: 17px; }
+.ip-result { background: var(--pos); color: #fff; display: flex; flex-direction: column; gap: 2px; }
+.ip-result > span { font-size: 14px; opacity: .9; } .ip-result small { opacity: .8; font-size: 12px; margin-top: 6px; }
+.ip-big { font: 700 40px/1.1 var(--serif); }
+.ip-use { margin-top: 12px; background: #fff; color: var(--pos); border: 0; font-weight: 600; min-height: 48px; border-radius: 12px; }
+.ip-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; gap: 6px; }
+.ip-3 span { display: block; font-size: 12px; color: var(--ink-2); } .ip-3 b { font: 700 20px var(--serif); }
+.ip-c { text-align: center; }
+.ip-grow { flex-wrap: wrap; }
