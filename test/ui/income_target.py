@@ -1,4 +1,4 @@
-# Pensions > Income > Income target: target, chart, sources in order, set amounts, charges
+# Pensions > Income > Income target: % a year from each pot or account, charts, charges
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, '..', '..', 'docs')
@@ -12,30 +12,37 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('http://localhost:8859/?demo#/pensions/income'); await asyncio.sleep(1)
         await pg.click('.target-link'); await asyncio.sleep(0.6)
-        if not await pg.query_selector('.tg-head .bill-warn, .tg-head .bill-ok'): errs.append('no summary')
-        if not await pg.query_selector('svg.chart'): errs.append('no chart')
-        # use the Stocks & Shares ISA for a set £6,000 a year
-        isa = await pg.evaluate("window.__mfsStore.ledger.accounts.find(a => /stocks/i.test(a.name)).id")
-        await pg.click(f'.tg-src[data-src="{isa}"] > summary'); await asyncio.sleep(0.2)
-        await pg.select_option(f'.tg-src[data-src="{isa}"] select[data-act=tgUse]', 'fixed'); await asyncio.sleep(0.4)
-        await pg.fill(f'.tg-src[data-src="{isa}"] input[data-act=tgAmount]', '6000'); await pg.press(f'.tg-src[data-src="{isa}"] input[data-act=tgAmount]', 'Tab'); await asyncio.sleep(0.4)
-        saved = await pg.evaluate(f"window.__mfsStore.ledger.settings.penTarget.sources['{isa}']")
-        if saved.get('use') != 'fixed' or saved.get('amount') != 600000: errs.append('set amount not saved: ' + str(saved))
-        # lower the target: the summary changes to met
-        await pg.fill('input[data-act=tgMonthly]', '2500'); await pg.press('input[data-act=tgMonthly]', 'Tab'); await asyncio.sleep(0.5)
-        if not await pg.query_selector('.tg-head .bill-ok'): errs.append('a lower target should be met')
-        # a pot's charges are saved on the pension; a later charge from a date
         sipp = await pg.evaluate("window.__mfsStore.ledger.accounts.find(a => a.name === 'SIPP').id")
+        isa = await pg.evaluate("window.__mfsStore.ledger.accounts.find(a => /stocks/i.test(a.name)).id")
+        for id, v in ((sipp, '6'), (isa, '3')):
+            sel = f'.tg-src[data-src="{id}"] input[data-act=tgPct]'
+            await pg.fill(sel, v); await pg.press(sel, 'Tab'); await asyncio.sleep(0.4)
+        src = await pg.evaluate("window.__mfsStore.ledger.settings.penTarget.sources")
+        if src[sipp].get('pct') != 6 or src[isa].get('pct') != 3: errs.append('% not saved: ' + str(src))
+        if len(await pg.query_selector_all('svg.chart')) < 2: errs.append('expected the income and pot charts')
+        res = await pg.inner_text(f'.tg-src[data-src="{sipp}"] .tg-res')
+        if 'a year' not in res or 'tax-free' not in res: errs.append('pot result: ' + res)
+        # the suggested % meets the target
+        warn = await pg.inner_text('.tg-head .bill-warn') if await pg.query_selector('.tg-head .bill-warn') else ''
+        import re
+        mm = re.search(r'about ([\d.]+)%', warn)
+        if not mm: errs.append('no suggestion: ' + warn)
+        else:
+            sel = f'.tg-src[data-src="{sipp}"] input[data-act=tgPct]'
+            await pg.fill(sel, mm.group(1)); await pg.press(sel, 'Tab'); await asyncio.sleep(0.5)
+            first = await pg.inner_text('.tg-table tbody tr td:last-child')
+            if first.startswith('−'): errs.append('suggested % still short in the first year: ' + first)
+        # today's money: the target is the same each year
+        await pg.click('[data-act=tgMoney][data-v=today]'); await asyncio.sleep(0.4)
+        tg = await pg.eval_on_selector_all('.tg-table tbody tr td:nth-last-child(2)', 'r => r.map(x => x.textContent)')
+        if len(set(tg)) != 1: errs.append('in today\'s money the target should be level: ' + str(set(tg)))
+        # charges change from a date, saved on the pension
         await pg.click(f'.tg-src[data-src="{sipp}"] .tg-more > summary'); await asyncio.sleep(0.2)
-        await pg.fill(f'.tg-src[data-src="{sipp}"] input[data-act=tgCharge2]', '0.999'); await pg.press(f'.tg-src[data-src="{sipp}"] input[data-act=tgCharge2]', 'Tab'); await asyncio.sleep(0.4)
+        sel = f'.tg-src[data-src="{sipp}"] input[data-act=tgCharge2]'
+        await pg.fill(sel, '0.999'); await pg.press(sel, 'Tab'); await asyncio.sleep(0.4)
         await pg.fill(f'.tg-src[data-src="{sipp}"] input[data-act=tgChargeFrom]', '2030-04-06'); await asyncio.sleep(0.4)
         pen = await pg.evaluate(f"window.__mfsStore.ledger.accounts.find(a => a.id === '{sipp}').pension")
-        if pen.get('charge2') != '0.999' or pen.get('chargeFrom') != '2030-04-06': errs.append('later charge not saved: ' + str({k: pen.get(k) for k in ('charge2', 'chargeFrom')}))
-        # order
-        wp = await pg.evaluate("window.__mfsStore.ledger.accounts.find(a => a.name === 'Workplace pension').id")
-        await pg.click(f'.tg-src[data-src="{wp}"] [data-act=tgMove][data-v="-1"]'); await asyncio.sleep(0.4)
-        first = await pg.evaluate("document.querySelector('.tg-src').dataset.src")
-        if first != wp: errs.append('order not changed')
+        if pen.get('charge2') != '0.999' or pen.get('chargeFrom') != '2030-04-06': errs.append('later charge not saved')
         w = await pg.evaluate('document.documentElement.scrollWidth')
         if w > 390: errs.append(f'sideways scroll {w}')
         await b.close()

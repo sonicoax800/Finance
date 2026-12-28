@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.58', date: '2026-12-28', items: [
+    'Income target reworked: take a % of each pot or account\'s value each year. What\'s left grows by its growth less charges, so a pot taking less than it grows keeps growing.',
+    'Figures are in each year\'s money (or today\'s), with a chart of what\'s left in each pot, and the % your first pot would need if you fall short.',
+  ] },
   { v: '1.57', date: '2026-12-28', items: [
     'Pensions › Income › Income target: set the income you want each month after tax, rising with inflation. Your final salary and State Pension come first, and the pots and accounts you choose fill the rest, year by year to the end of your plan.',
     'For each pot or account: fill the gap in your order, a set amount a year, or don\'t use; from and until an age; a slice each year with a quarter tax-free, or tax-free cash first.',

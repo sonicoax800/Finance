@@ -1051,3 +1051,8 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .tg-more { margin-top: 8px; } .tg-more > summary { font-size: 13px; color: var(--pos); cursor: pointer; padding: 4px 0; }
 .pot-key small { color: var(--ink-2); font-size: 12px; }
 .tg-name b { color: var(--ink); }
+.tg-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.tg-pct { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.tg-pct input { width: 58px; text-align: right; font-weight: 600; font-size: 16px; padding: 5px 7px; }
+.tg-res { margin: 8px 0 0; }
+.tg-src.off .tg-res { color: var(--ink-2); }

@@ -1,8 +1,8 @@
-// Income target: what you want each month after tax, met year by year in today's money (so it
-// rises with inflation). Guaranteed income (final salary, State Pension) comes first; the pots and
-// accounts you choose fill the rest, in your order, or pay a set amount. When the State Pension
-// starts, the top-up falls by the same amount.
-import { accountById, taxYearOf, toBase, currencyOf } from './ledger.js';
+// Income target: what you want each month after tax, rising with inflation, against what your
+// pensions and accounts pay year by year. Everything is in the pounds of each year: pots grow by
+// their own growth less charges, and you take a % of each pot's value each year, so a pot taking
+// less than it grows keeps growing.
+import { taxYearOf, toBase, currencyOf } from './ledger.js';
 import { valueOf } from './invest.js';
 import { estimateTax } from './tax.js';
 import { pensionAccounts, kindOf } from './pension.js';
@@ -12,38 +12,28 @@ const YEAR = 365.25 * 86400000;
 const addYears = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y + n, m - 1, d)).toISOString().slice(0, 10); };
 const addMonths = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10); };
 
-export const DEFAULT_TARGET = { monthly: 450000, fromAge: null, sources: {}, order: [] };
+export const DEFAULT_TARGET = { monthly: 450000, fromAge: null, sources: {} };
 export const targetSettings = (L) => ({ ...DEFAULT_TARGET, ...(L.settings?.penTarget || {}) });
 export const TOPUP_TYPES = ['isa', 'investment', 'savings', 'cash'];
-export const USES = { fill: 'Fill the gap', fixed: 'A set amount', off: "Don't use" };
-export const METHODS = {
-  phased: 'A slice each year, a quarter tax-free',
-  upfront: 'Tax-free cash first, then taxed income',
-};
 const num = (v) => (v === '' || v == null || !isFinite(+v) ? null : +v);
 
-// The pots and accounts that can top up your income, with your choices filled in
+// The pots and accounts that can pay you, with your choices filled in
 export function targetSources(L, cfg = targetSettings(L), plan = planSettings(L)) {
   const pots = pensionAccounts(L).filter((a) => kindOf(a) === 'dc');
   const accts = L.accounts.filter((a) => !a.closed && TOPUP_TYPES.includes(a.type));
-  const list = [...pots.map((a) => ({ a, kind: 'pot' })), ...accts.map((a) => ({ a, kind: 'account' }))].map((x) => {
-    const c = cfg.sources?.[x.a.id] || {}, p = x.a.pension || {};
-    const pot = x.kind === 'pot';
+  return [...pots.map((a) => ({ a, kind: 'pot' })), ...accts.map((a) => ({ a, kind: 'account' }))].map((x) => {
+    const c = cfg.sources?.[x.a.id] || {}, p = x.a.pension || {}, pot = x.kind === 'pot';
     return {
       ...x, id: x.a.id,
-      use: c.use || (pot ? 'fill' : 'off'),
-      method: pot ? c.method || 'phased' : null,
-      amount: num(c.amount) ?? 0,
+      pct: num(c.pct) ?? 0,                       // % of the value taken each year
       fromAge: num(c.fromAge), toAge: num(c.toAge),
       growth: pot ? potGrowthRate(x.a, plan) : num(c.growth) ?? (['isa', 'investment'].includes(x.a.type) ? plan.growth : 3),
       charge: pot ? num(p.charge) ?? 0 : num(c.charge) ?? 0,
       charge2: pot ? num(p.charge2) : num(c.charge2),
       chargeFrom: (pot ? p.chargeFrom : c.chargeFrom) || null,
+      tfc: pot && p.tfc !== false,
     };
   });
-  const order = cfg.order || [];
-  const rank = (s) => { const i = order.indexOf(s.id); return i < 0 ? 1000 + (s.kind === 'pot' ? 0 : 500) : i; };
-  return list.sort((x, y) => rank(x) - rank(y));
 }
 export const chargeOn = (s, iso) => (s.charge2 != null && s.chargeFrom && iso >= s.chargeFrom ? s.charge2 : s.charge);
 
@@ -54,79 +44,70 @@ export function targetPlan(L, today, dob, override = {}) {
   if (P.needDob) return { needDob: true };
   const ageNow = Math.floor((Date.parse(today) - Date.parse(dob)) / YEAR);
   const fromAge = Math.max(ageNow, num(cfg.fromAge) ?? plan.retireAge);
-  const startDate = addYears(dob, fromAge) > today ? addYears(dob, fromAge) : today;
   const infl = plan.inflation / 100;
+  const yearsFrom = (iso) => Math.max(0, (Date.parse(iso) - Date.parse(today)) / YEAR);
+  const priceAt = (iso) => Math.pow(1 + infl, yearsFrom(iso));
+  // tax with today's bands, assumed to rise with prices
   const ty = taxYearOf(today);
-  const taxOn = (taxable) => Math.round(estimateTax(ty, { other: Math.max(0, taxable) }).other.tax || 0);
+  const taxOn = (taxable, k) => Math.round((estimateTax(ty, { other: Math.max(0, taxable / k) }).other.tax || 0) * k);
   const srcs = targetSources(L, cfg, plan);
-  // each balance at the start, in today's money: growth less charges, less inflation, plus payments in
-  const months = Math.max(0, Math.round((Date.parse(startDate) - Date.parse(today)) / (YEAR / 12)));
+  const used = (s) => s.pct > 0;
+  const start = addYears(dob, fromAge) > today ? addYears(dob, fromAge) : today;
+  // each balance when your income starts, with growth less charges and any payments in
+  const months = Math.max(0, Math.round((Date.parse(start) - Date.parse(today)) / (YEAR / 12)));
   for (const s of srcs) {
     let v = toBase(L, valueOf(L, s.id, today), currencyOf(L, s.id));
     const pay = s.kind === 'pot' && s.a.pension?.status === 'active' ? monthlyIn(L, s.id, today) : 0;
-    for (let i = 0; i < months; i++) {
-      const r = Math.pow((1 + (s.growth - chargeOn(s, addMonths(today, i))) / 100) / (1 + infl), 1 / 12) - 1;
-      v = v * (1 + r) + pay;
-    }
-    s.start = Math.round(v); s.bal = s.start; s.lump = 0; s.charges = 0; s.runsOut = null;
+    for (let i = 0; i < months; i++) v = v * Math.pow(1 + (s.growth - chargeOn(s, addMonths(today, i))) / 100, 1 / 12) + pay;
+    s.now = toBase(L, valueOf(L, s.id, today), currencyOf(L, s.id));
+    s.start = Math.round(v); s.bal = s.start; s.charges = 0; s.growthTotal = 0; s.taken = 0; s.runsOut = null;
   }
-  // tax-free cash: a quarter of each slice, or a quarter at the start, up to what's left of the allowance
-  let tfcLeft = taxFreeCash(L, today).left;
-  for (const s of srcs) {
-    if (s.kind !== 'pot' || s.use === 'off' || s.method !== 'upfront' || s.a.pension?.tfc === false) continue;
-    s.lump = Math.min(Math.round(s.bal / 4), tfcLeft); tfcLeft -= s.lump; s.bal -= s.lump;
-  }
-  const dbLumpAt = (d0, d1) => P.finals.reduce((t, x) => t + (x.from && x.from >= d0 && x.from < d1 ? x.lump || 0 : 0), 0);
-  const target = Math.round(cfg.monthly * 12);
+  let tfcLeft = taxFreeCash(L, today).left; // the lump sum allowance is a fixed amount, not raised with prices
   const rows = [];
   for (let age = fromAge; age < plan.untilAge; age++) {
-    const d0 = addYears(dob, age), d1 = addYears(dob, age + 1);
+    const d0 = addYears(dob, age), k = priceAt(d0);
     const r0 = P.rows.find((r) => r.age === age);
-    const state = r0?.state || 0, db = r0?.db || 0;
+    const state = Math.round((r0?.state || 0) * (r0?.nominal || k)), db = Math.round((r0?.db || 0) * (r0?.nominal || k));
     let cash = state + db, taxable = state + db;
-    const per = {};
-    const inRange = (s) => s.use !== 'off' && (s.fromAge == null || age >= s.fromAge) && (s.toAge == null || age < s.toAge) && s.bal > 0;
-    const freeOf = (s, x, left) => (s.kind !== 'pot' ? x : s.method === 'phased' && s.a.pension?.tfc !== false ? Math.min(Math.round(x / 4), left) : 0);
-    const take = (s, x) => {
-      x = Math.round(Math.min(x, s.bal)); if (x <= 0) return;
-      const f = freeOf(s, x, tfcLeft);
-      if (s.kind === 'pot') { tfcLeft -= f; taxable += x - f; }
-      s.bal -= x; cash += x;
-      per[s.id] = { cash: (per[s.id]?.cash || 0) + x, free: (per[s.id]?.free || 0) + f };
-    };
-    for (const s of srcs) if (s.use === 'fixed' && inRange(s)) take(s, s.amount);
+    const per = {}, open = {};
+    for (const s of srcs) open[s.id] = s.bal;
     for (const s of srcs) {
-      if (s.use !== 'fill' || !inRange(s)) continue;
-      if (cash - taxOn(taxable) >= target) break;
-      const netWith = (x) => { const f = freeOf(s, x, tfcLeft); return cash + x - taxOn(taxable + (s.kind === 'pot' ? x - f : 0)); };
-      let x = s.bal;
-      if (netWith(x) > target) { let lo = 0, hi = s.bal; for (let i = 0; i < 40 && hi - lo > 50; i++) { const m = (lo + hi) / 2; if (netWith(m) >= target) hi = m; else lo = m; } x = Math.ceil(hi); }
-      take(s, x);
+      if (!used(s) || s.bal <= 0 || (s.fromAge != null && age < s.fromAge) || (s.toAge != null && age >= s.toAge)) continue;
+      const x = Math.round(s.bal * s.pct / 100);
+      const free = s.kind !== 'pot' ? x : s.tfc ? Math.min(Math.round(x / 4), tfcLeft) : 0;
+      if (s.kind === 'pot') { tfcLeft -= free; taxable += x - free; }
+      cash += x; s.bal -= x; s.taken += x;
+      per[s.id] = { cash: x, free };
     }
-    const tax = taxOn(taxable), net = cash - tax;
-    // the share of the tax each source causes, so each part of the chart is after tax
-    const taxedPart = (id) => (id === 'state' ? state : id === 'db' ? db : (per[id]?.cash || 0) - (per[id]?.free || 0));
-    const netOf = (id, gross) => Math.round(gross - (taxable > 0 ? tax * taxedPart(id) / taxable : 0));
-    const after = { state: netOf('state', state), db: netOf('db', db) };
-    for (const id of Object.keys(per)) after[id] = netOf(id, per[id].cash);
-    // the year's charges and growth on what's left
-    const bal = {}, charges = {};
+    const tax = taxOn(taxable, k), net = cash - tax, target = Math.round(cfg.monthly * 12 * k);
+    // each part after tax: the tax is shared in proportion to what's taxed
+    const taxedPart = (id) => (id === 'state' ? state : id === 'db' ? db : per[id].cash - per[id].free);
+    const after = {};
+    for (const id of ['state', 'db', ...Object.keys(per)]) { const g = id === 'state' ? state : id === 'db' ? db : per[id].cash; if (g) after[id] = Math.round(g - (taxable > 0 ? tax * taxedPart(id) / taxable : 0)); }
+    // what's left grows for the year, less charges
+    const bal = {}, grew = {}, charges = {};
     for (const s of srcs) {
       const c = chargeOn(s, d0);
-      charges[s.id] = Math.round(s.bal * c / 100); s.charges += charges[s.id];
-      s.bal = Math.round(s.bal * (1 + (s.growth - c) / 100) / (1 + infl));
-      if (s.bal < 100 && s.runsOut == null && per[s.id]) { s.runsOut = age + 1; s.bal = 0; }
+      grew[s.id] = Math.round(s.bal * s.growth / 100); charges[s.id] = Math.round(s.bal * c / 100);
+      s.bal += grew[s.id] - charges[s.id]; s.charges += charges[s.id]; s.growthTotal += grew[s.id];
+      if (s.bal < 100 && per[s.id] && s.runsOut == null) { s.runsOut = age + 1; s.bal = 0; }
       bal[s.id] = s.bal;
     }
-    const nominal = Math.pow(1 + infl, Math.max(0, (Date.parse(d0) - Date.parse(today)) / YEAR));
-    rows.push({ age, from: d0, state, db, dbLump: dbLumpAt(d0, d1), per, after, cash, taxable, tax, net, target, gap: Math.max(0, target - net), extra: Math.max(0, net - target), bal, charges, nominal });
+    rows.push({ age, year: +d0.slice(0, 4), from: d0, k, state, db, per, open, after, cash, taxable, tax, net, target, diff: net - target, bal, grew, charges });
   }
-  const short = rows.filter((r) => r.gap > 1200);
-  const firstFill = rows.find((r) => Object.keys(r.per).length);
+  // how much more a year, before tax, the first pot you use would need to pay to meet the target in the first year
+  const f = rows[0], lead = srcs.find((s) => used(s) && s.kind === 'pot') || srcs.find((s) => s.kind === 'pot');
+  let hint = null;
+  if (f && f.diff < -1200 && lead && f.open[lead.id] > 0) {
+    const bal0 = f.open[lead.id], took = f.per[lead.id]?.cash || 0;
+    const netWith = (extra) => f.cash + extra - taxOn(f.taxable + extra * (lead.tfc ? 0.75 : 1), f.k);
+    let lo = 0, hi = bal0 - took;
+    if (netWith(hi) >= f.target) { for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (netWith(m) >= f.target) hi = m; else lo = m; } hint = { s: lead, pct: Math.ceil((took + hi) / bal0 * 1000) / 10 }; }
+  }
+  const short = rows.filter((r) => r.diff < -1200);
   return {
-    plan, cfg, fromAge, startDate, target, rows, srcs, short, firstShort: short[0] || null,
-    tax: rows.reduce((t, r) => t + r.tax, 0), left: srcs.reduce((t, s) => t + s.bal, 0),
-    charges: srcs.reduce((t, s) => t + s.charges, 0), lumps: srcs.reduce((t, s) => t + s.lump, 0),
-    finals: P.finals, states: P.states, untilAge: plan.untilAge, firstFill,
+    plan, cfg, fromAge, start, rows, srcs, short, firstShort: short[0] || null, hint,
+    tax: rows.reduce((t, r) => t + r.tax, 0), charges: srcs.reduce((t, s) => t + s.charges, 0),
+    finals: P.finals, states: P.states, untilAge: plan.untilAge, inflation: plan.inflation,
   };
 }
