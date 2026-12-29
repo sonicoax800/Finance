@@ -248,9 +248,9 @@ export function incomePlan(L, today, dob, override = {}) {
       taxFree = Math.min(Math.round(eligible / 4), tfcLeft); tfcLeft -= taxFree;
     }
     const taxable = state + db + fromPots - taxFree;
-    const tax = Math.round(estimateTax(taxYearOf(today), { other: taxable }).other.tax || 0);
+    const tax = Math.round(estimateTax(taxYearOf(today), { other: taxable, scot: !!L.settings?.scottish }).other.tax || 0);
     // what the tax-free quarter saves this year: the tax if that part were taxed too
-    const taxSaved = taxFree ? Math.round(estimateTax(taxYearOf(today), { other: taxable + taxFree }).other.tax || 0) - tax : 0;
+    const taxSaved = taxFree ? Math.round(estimateTax(taxYearOf(today), { other: taxable + taxFree, scot: !!L.settings?.scottish }).other.tax || 0) - tax : 0;
     const potLump = pots.reduce((s, x) => s + (x.sim.lump[age] || 0), 0);
     const potsLeft = pots.reduce((s, x) => s + (x.sim.potAt[age + 1] ?? 0), 0);
     const nominal = Math.pow(1 + plan.inflation / 100, Math.max(0, (Date.parse(d0) - Date.parse(today)) / YEAR));
@@ -301,7 +301,7 @@ export function compareTake(L, today, dob, id, draft = null) {
       const draw = y.sim.draw[r.age] || 0, ann = y.sim.ann[r.age] || 0, lump = y.sim.lump[r.age] || 0;
       const free = P.plan.tfc === 'each' && y.tfcOn ? Math.min(Math.round(draw / 4), r.taxFree) : 0;
       const taxableOther = Math.max(0, r.gross - r.taxFree - (draw + ann - free));
-      const without = Math.round(estimateTax(taxYearOf(today), { other: taxableOther }).other.tax || 0);
+      const without = Math.round(estimateTax(taxYearOf(today), { other: taxableOther, scot: !!L.settings?.scottish }).other.tax || 0);
       potGross += draw + ann + lump; potTaxFree += free + lump; potTax += Math.max(0, r.tax - without);
     }
     return { name, mine: !take || take === draft, take: take || y.take, label: y.label, income: ages.map((g) => potOnly(P, g)), totalIncome: ages.map((g) => at(P, g)?.gross || 0), total, left: y.sim.left, runsOut: y.sim.runsOut, rate: y.sim.rate, potGross, potTax, potTaxFree, potNet: potGross - potTax, taxRate: potGross ? potTax / potGross : 0, sim: y.sim };

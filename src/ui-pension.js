@@ -20,6 +20,7 @@ export function installPension(api) {
   const { esc, $, $$, actions, views } = api;
   const L = () => api.L;
   const R = installRetire(api);
+  actions.penScot = (el) => api.store.apply({ type: 'setSettings', settings: { scottish: !!el.checked } });
   installTarget(api);
   installOdds(api);
   const dob = () => L().settings?.dob || L().settings?.retire?.birthYear || null;
@@ -107,7 +108,8 @@ export function installPension(api) {
         ${s.finals.length ? `<div class="group-head"><h2>Final salary</h2><span>${whole(s.yearlyTotal)} a year</span></div><ul class="list accts">${s.finals.map(dbRow).join('')}</ul>` : ''}
         ${s.states.length ? `<div class="group-head"><h2>State Pension</h2><span>${whole(s.stateYearly)} a year</span></div><ul class="list accts">${s.states.map(stRow).join('')}</ul>` : ''}
         ${potChart}
-        ${typeof d === 'string' ? `<p class="foot pad dob-row">Date of birth ${fmtDate(d)} (age ${ageOn(d, today)}) <button class="link" data-act="penDobEdit">Change</button></p>` : ''}`;
+        ${typeof d === 'string' ? `<p class="foot pad dob-row">Date of birth ${fmtDate(d)} (age ${ageOn(d, today)}) <button class="link" data-act="penDobEdit">Change</button></p>` : ''}
+        <label class="foot pad check-row"><input type="checkbox" data-on="change" data-act="penScot" ${l.settings?.scottish ? 'checked' : ''}> I pay Scottish income tax (Scottish rates on pensions and earnings; savings and dividends use UK rates)</label>`;
     }
     return `<header class="top"><h1>Pensions</h1>${add}</header>
       <section class="hero pen-hero">

@@ -93,7 +93,7 @@ export function saBoxes(L, y, other = null) {
       ...Object.entries(SA105).filter(([k]) => k === '20' || k === '44' || !rent.useAllowance).map(([k, label]) => ({ box: k, label, value: rent.boxes[k] })),
       ...(rent.useAllowance ? [{ box: '20.1', label: 'Property income allowance', value: Math.min(100000, rent.income) }] : []),
     ] });
-  const est = other != null ? estimateTax(y, { other: other + rent.profit, savings: Math.max(0, rep.interest), dividends: Math.max(0, rep.dividend), gains: Math.max(0, cg.net) }) : null;
+  const est = other != null ? estimateTax(y, { other: other + rent.profit, savings: Math.max(0, rep.interest), dividends: Math.max(0, rep.dividend), gains: Math.max(0, cg.net), scot: !!L.settings?.scottish }) : null;
   return { year: y, groups, rep, cg, pc, rent, est, rates: R, checked: y === SA_FORM_YEAR };
 }
 
@@ -112,7 +112,7 @@ export function taxPrompts(L, y, today, other = null) {
   if (cashOut > 0 && isaLeft > 0) out.push({ id: 'isaMove', title: `${pounds(Math.min(cashOut, isaLeft))} of taxable savings could go into an ISA`, body: `You hold ${pounds(cashOut)} in taxable savings accounts.`, size: Math.min(cashOut, isaLeft) / 10 });
   // personal savings allowance
   if (other != null) {
-    const est = estimateTax(y, { other, savings: Math.max(0, rep.interest), dividends: Math.max(0, rep.dividend), gains: Math.max(0, cg.net) });
+    const est = estimateTax(y, { other, savings: Math.max(0, rep.interest), dividends: Math.max(0, rep.dividend), gains: Math.max(0, cg.net), scot: !!L.settings?.scottish });
     const psa = R.psa[est.band];
     if (rep.interest > psa) out.push({ id: 'psa', title: `Interest is ${pounds(rep.interest - psa)} over your savings allowance`, body: `As a ${est.band}-rate taxpayer your personal savings allowance is ${pounds(psa)}. Interest above it is taxed (about ${pounds(est.savings.tax)} this year) unless it's in an ISA.`, size: est.savings.tax * 5 });
     if (rep.dividend > R.dividendAllowance) out.push({ id: 'div', title: `Dividends are ${pounds(rep.dividend - R.dividendAllowance)} over the ${pounds(R.dividendAllowance)} allowance`, body: 'Holding shares and funds in an ISA or pension keeps dividends tax-free. A "bed and ISA" moves them across.', size: est.dividends.tax * 5 });

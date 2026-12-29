@@ -21,7 +21,7 @@ export function installTax(api) {
     const rep = taxYearReport(l, y);
     const cg = cgtReport(l, y);
     const other = otherIncome(y);
-    return { rep, cg, other, est: estimateTax(y, { other: other || 0, savings: Math.max(0, rep.interest), dividends: Math.max(0, rep.dividend), gains: Math.max(0, cg.net) }) };
+    return { rep, cg, other, est: estimateTax(y, { other: other || 0, savings: Math.max(0, rep.interest), dividends: Math.max(0, rep.dividend), gains: Math.max(0, cg.net), scot: !!L().settings?.scottish }) };
   }
 
   api.reportTabs.push({ id: 'tax', label: 'Tax', render: () => {

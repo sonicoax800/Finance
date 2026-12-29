@@ -2,6 +2,13 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.64', date: '2026-12-29', items: [
+    'Scottish taxpayers: tick it on the Pensions tab, and pensions and earnings are taxed at Scottish rates in your plan and tax estimate.',
+    'Investment accounts in your plan: dividends taxed each year and capital gains tax when you sell, from what you paid.',
+    'Tax-free cash as a lump sum in a year you choose, into an ISA or savings, with the rest left invested in drawdown; and money already in drawdown, used first.',
+    'What your family gets now includes their income tax on pots inherited after 75, at a rate you choose.',
+    'Your 6 April review: last tax year against the plan, and this year\'s plan to save and compare next April.',
+  ] },
   { v: '1.63', date: '2026-12-29', items: [
     'Will it last? Your income plan tested on real UK shares, gilts, cash and inflation since 1900: the chance it lasts to an age you choose, or the most you can take and still be 80%, 90% or 95% sure.',
     'What your money could do: the middle outcome and the range 8 in 10 futures fall in, in today\'s money.',

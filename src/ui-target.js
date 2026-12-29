@@ -5,7 +5,7 @@
 //   #/target/take     what can I take, leaving an amount at the end
 //   #/target/left     your costs plan against this income, and what's left each month
 import { fmt, fmtDate, todayISO, parseMoney } from './ledger.js';
-import { targetPlan, targetSettings, periods, suggestions, maxTake, POT_MODES, ACCT_MODES, ROLES, ISA_LIMIT, tyLabel, STRESS, stressTests, estateAtEnd, isasFirst, thisYear } from './target.js';
+import { targetPlan, targetSettings, periods, suggestions, maxTake, POT_MODES, ACCT_MODES, ROLES, ISA_LIMIT, tyLabel, STRESS, stressTests, estateAtEnd, isasFirst, thisYear, reviewYear, snapshotFor } from './target.js';
 
 const C = { db: '#2a6fd0', state: '#8b6fd6', free: '#7fd1b4' };
 const SRC_COLORS = ['#13a37a', '#e3a72f', '#e0743a', '#5d8a99', '#c2549d', '#7a8f2e'];
@@ -63,6 +63,7 @@ export function installTarget(api) {
     return `<section class="card ip-summary"><div class="ip-ph"><b>Your income plan</b><span>${r.label}</span></div>
       <p class="ip-sumline"><b>${gbp(perMonth(r, r.net))}</b> a month after tax · target ${gbp(perMonth(r, r.target))}</p>
       ${bar(T, r, 16)}${msg}
+      ${(() => { const R = reviewYear(L(), todayISO(), T); return R.due && todayISO() >= `${R.y}-04-06` && T.start <= todayISO() ? `<p class="od-note warn">Your 6 April review for ${R.label} is due. <a href="#/target/review">Do it now</a>.</p>` : ''; })()}
       <div class="ip-sumnav"><a class="btn primary" href="#/target">Open my plan</a><a class="btn" href="#/target/take">What can I take?</a><a class="btn" href="#/odds">Will it last?</a></div></section>`;
   };
 
@@ -74,6 +75,7 @@ export function installTarget(api) {
     if (arg === 'left') return leftView();
     if (arg === 'compare') return compareView();
     if (arg === 'report') return reportView();
+    if (arg === 'review') return reviewView();
     const T = plan();
     if (!T || T.needDob) return `${head('Your income plan')}<section class="card"><p class="small">Add your date of birth on the Pensions tab first.</p></section>`;
     if (!T.rows.length) return `${head('Your income plan')}<section class="card"><p class="small">Your plan's end age has already passed. Change it under Pensions › Income.</p></section>`;
@@ -123,6 +125,7 @@ export function installTarget(api) {
       ${careCard(T)}
       <nav class="ip-nav">
         ${api.oddsLink ? api.oddsLink() : ''}
+        ${(() => { const R = reviewYear(L(), todayISO(), T); return `<a class="card link-card${R.due ? ' rv-due' : ''}" href="#/target/review"><span><b>Your 6 April review</b><small>${R.done ? `Saved for ${R.label}` : R.due ? `Due for ${R.label}: how last year went, and this year's plan` : 'How each year went against the plan'}</small></span><span class="chev">›</span></a>`; })()}
         <a class="card link-card ip-primary" href="#/target/take"><span><b>What can I take?</b><small>The most you can spend and still leave an amount at ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/left"><span><b>What's left each month</b><small>Your costs plan against this income, and what to do with the rest</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/periods"><span><b>How it changes over time</b><small>Each income as it starts, and your pots to ${T.untilAge}</small></span><span class="chev">›</span></a>
@@ -176,7 +179,13 @@ export function installTarget(api) {
       const val = s.how === 'pct' ? `<label class="ip-field"><span>% a year</span><input inputmode="decimal" data-on="change" data-act="tgPct" data-id="${s.id}" value="${s.pct || ''}" placeholder="0"></label>`
         : s.how === 'amount' ? `<label class="ip-field"><span>£ a year, today's money</span><input inputmode="decimal" data-on="change" data-act="tgAmount" data-id="${s.id}" value="${Math.round(s.amount / 100) || ''}" placeholder="0"></label>` : '';
       const keep = s.kind !== 'pot' ? `<label class="ip-field"><span>Always keep £</span><input inputmode="decimal" data-on="change" data-act="tgKeep" data-id="${s.id}" value="${Math.round(s.keep / 100) || ''}" placeholder="0"></label>` : '';
-      const tfc = s.kind === 'pot' ? `<label class="ip-field"><span>Tax-free part</span><select data-on="change" data-act="tgTfc" data-id="${s.id}"><option value="1" ${s.tfc ? 'selected' : ''}>A quarter of each slice</option><option value="0" ${s.tfc ? '' : 'selected'}>None: already crystallised</option></select></label>` : '';
+      const y0 = T.rows[0].y, dests = T.srcs.filter((x) => x.kind !== 'pot');
+      const tfc = s.kind === 'pot' ? `<label class="ip-field"><span>Tax-free cash</span><select data-on="change" data-act="tgTfc" data-id="${s.id}"><option value="each" ${s.tfcWay === 'each' ? 'selected' : ''}>A quarter of each slice</option><option value="lump" ${s.tfcWay === 'lump' ? 'selected' : ''}>Lump sum, rest invested</option><option value="none" ${s.tfcWay === 'none' ? 'selected' : ''}>None: already taken</option></select></label>
+        ${s.tfcWay === 'lump' ? `<label class="ip-field"><span>Take it in</span><select data-on="change" data-act="tgLumpYear" data-id="${s.id}">${Array.from({ length: 12 }, (_, j) => y0 + j).map((y) => `<option value="${y}" ${(s.lumpYear ?? y0) === y ? 'selected' : ''}>${tyLabel(y)}</option>`).join('')}</select></label>
+          <label class="ip-field"><span>Put it into</span><select data-on="change" data-act="tgLumpTo" data-id="${s.id}"><option value="">Spend it that year</option>${dests.map((x) => `<option value="${x.id}" ${s.lumpTo === x.id ? 'selected' : ''}>${esc(x.a.name)}</option>`).join('')}</select></label>` : ''}
+        ${s.tfcWay !== 'none' ? `<label class="ip-field"><span>Already in drawdown £</span><input inputmode="decimal" data-on="change" data-act="tgCrys" data-id="${s.id}" value="${Math.round(s.crysNow / 100) || ''}" placeholder="0"></label>` : ''}` : '';
+      const gia = s.gia ? `<label class="ip-field"><span>Paid for what you hold £${s.costGuessed ? ' (guessed: 70%)' : ''}</span><input inputmode="decimal" data-on="change" data-act="tgCost" data-id="${s.id}" value="${s.costNow != null ? Math.round(s.costNow / 100) : ''}" placeholder="${Math.round((s.cost ?? 0) / 100)}"></label>
+        <label class="ip-field"><span>Dividends % a year</span><input inputmode="decimal" data-on="change" data-act="tgYield" data-id="${s.id}" value="${s.yield}"></label>` : '';
       const top = s.topUp ? `<label class="ip-field"><span>Add each April from</span><select data-on="change" data-act="tgTopFrom" data-id="${s.id}"><option value="">Nothing</option>${savers.map((x) => `<option value="${x.id}" ${s.topUp.from === x.id ? 'selected' : ''}>${esc(x.a.name)}</option>`).join('')}</select></label>
         ${s.topUp.from ? `<label class="ip-field"><span>£ each April</span><input inputmode="decimal" data-on="change" data-act="tgTopAmt" data-id="${s.id}" value="${Math.round(s.topUp.amount / 100) || ''}" placeholder="20000"></label>` : ''}` : '';
       const res = s.role !== 'use' ? (s.role === 'suggest' ? 'Not used; offered when there\'s a gap.' : 'Kept: not used or offered.')
@@ -186,7 +195,10 @@ export function installTarget(api) {
           <span class="ip-move"><button data-act="tgMove" data-id="${s.id}" data-v="-1" ${i ? '' : 'disabled'} aria-label="Use ${esc(s.a.name)} sooner">↑</button><button data-act="tgMove" data-id="${s.id}" data-v="1" ${i < n - 1 ? '' : 'disabled'} aria-label="Use ${esc(s.a.name)} later">↓</button></span></div>
         <div class="seg small ip-role" role="radiogroup" aria-label="${esc(s.a.name)}">${Object.entries(ROLES).map(([k, v]) => `<button role="radio" aria-checked="${s.role === k}" class="${s.role === k ? 'on' : ''}" data-act="tgRole" data-id="${s.id}" data-v="${k}">${v}</button>`).join('')}</div>
         <p class="small ip-res">${res}</p>
-        <div class="ip-fields">${s.role !== 'off' ? how + val : ''}${keep}${tfc}${top}</div>
+        <div class="ip-fields">${s.role !== 'off' ? how + val : ''}${keep}${tfc}${gia}${top}</div>
+        ${s.kind === 'pot' && s.tfcWay !== 'none' && s.crysNow ? `<p class="small">Money already in drawdown is used first and taxed in full; a quarter of the rest is tax-free${s.tfcWay === 'lump' ? ' until the lump sum is taken' : ''}.</p>` : ''}
+        ${s.kind === 'pot' && s.tfcWay === 'lump' ? `<p class="small">The lump sum is a quarter of the pot, up to your allowance; the rest moves into drawdown, still invested, and is taxed in full when taken. Into an ISA, only up to the ${gbp(ISA_LIMIT)} limit; the rest goes into savings.</p>` : ''}
+        ${s.gia ? `<p class="small">Gains are taxed when you sell (18% or 24% over the £3,000 exemption), and dividends each year (over the £500 allowance).${T.cgt ? ` About ${gbp(T.cgt)} of capital gains tax over the plan.` : ''}</p>` : ''}
         <details class="tg-more" data-fold="more:${s.id}" ${isOpen('more:' + s.id) ? 'open' : ''}><summary>${s.kind === 'pot' ? 'Growth' : 'Interest or growth'} ${s.growth}%${s.charge ? ` · charges ${s.charge}%` : ''}${s.charge2 != null && s.chargeFrom ? `, ${s.charge2}% from ${fmtDate(s.chargeFrom)}` : ''}</summary><div class="ip-fields">
           <label class="ip-field"><span>${s.kind === 'pot' ? 'Growth' : 'Interest or growth'} % a year</span><input inputmode="decimal" data-on="change" data-act="tgGrowth" data-id="${s.id}" data-pot="${s.kind === 'pot' ? 1 : ''}" value="${s.growth}"></label>
           <label class="ip-field"><span>Charges % a year</span><input inputmode="decimal" data-on="change" data-act="tgCharge" data-id="${s.id}" data-pot="${s.kind === 'pot' ? 1 : ''}" value="${s.charge ?? ''}"></label>
@@ -311,6 +323,10 @@ export function installTarget(api) {
     if (Y.firstEver) checks.push(`<li>Your first withdrawal from a pot is often taxed on an emergency code. Claim the extra back with form P55 (or P53Z/P50Z), or wait for HMRC to adjust your code.</li>`);
     if (Y.contributing) checks.push(`<li>Once you take taxable money from a pot, you can only pay in £10,000 a year to money purchase pensions (the money purchase annual allowance). Taking only tax-free cash doesn't trigger it.</li>`);
     checks.push(`<li>Tell your provider how much to crystallise, and check the tax-free part is 25% of the slice.</li>`);
+    const yr = T.rows.find((r) => r.y === (Y.started ? Y.y : taxYearStart(T)));
+    for (const l of yr?.lumps || []) { const p = T.srcs.find((s) => s.id === l.id), to = T.srcs.find((s) => s.id === l.to); checks.unshift(`<li>Take <b>${gbp(l.amount)}</b> tax-free cash from ${esc(p?.a.name || 'your pot')}${to ? ` into ${esc(to.a.name)}` : ''}, and move the rest into drawdown, still invested.</li>`); }
+    if (yr?.cgt) checks.push(`<li>Selling investments this year: about ${gbp(yr.cgt)} capital gains tax, due on your Self Assessment return by 31 January.</li>`);
+    if (T.scot) checks.push(`<li>Scottish rates: check your tax code starts with S.</li>`);
     const rows = Y.items.map((x) => `<li><span>${esc(x.s.a.name)}</span><span>${gbp(x.taken)} of ${gbp(x.planned)}${x.left ? ` · ${gbp(x.left)} still to take` : ' ✓'}</span></li>`).join('');
     return `<section class="card ip-year"><h3 class="ip-h3">${Y.started ? `This tax year, ${Y.label}` : `When your plan starts, ${tyLabel(taxYearStart(T))}`}</h3>
       ${Y.started ? (rows ? `<ul class="ip-kept">${rows}</ul>` : '<p class="small">Nothing planned from your pots this year.</p>') : `<p class="small">Your plan starts on ${fmtDate(T.start)}. Each year, this card will show what's planned from each pot against what you've taken.</p>`}
@@ -341,10 +357,51 @@ export function installTarget(api) {
     const I = isasFirst(L(), todayISO(), dobOf(), T), EI = estateAtEnd(L(), todayISO(), I);
     return `<section class="card"><h3 class="ip-h3">What your family gets${label ? `, ${label}` : ''}</h3>
       <ul class="ip-kept"><li><span>Pension pots</span><span>${short(E.pots)}</span></li><li><span>ISAs, savings and investments</span><span>${short(E.rest)}</span></li><li><span>Home and everything else</span><span>${short(E.other)}</span></li>
-        <li><span>Inheritance tax</span><span class="${E.tax ? 'neg' : ''}">${E.tax ? '−' + short(E.tax) : '£0'}</span></li><li class="ip-sum"><span><b>To your family, at ${E.age}</b></span><span><b>${short(E.net)}</b></span></li></ul>
-      <p class="foot">In today's money. Pension pots count for inheritance tax from 6 April 2027. If you die after 75, whoever inherits a pot also pays income tax on what they take out. Tax-free bands (${short(E.bands)} here) are frozen to April 2031 and assumed to rise with prices after; uses any unused bands set under Estate.</p>
+        <li><span>Inheritance tax</span><span class="${E.tax ? 'neg' : ''}">${E.tax ? '−' + short(E.tax) : '£0'}</span></li>
+        ${E.heirTax ? `<li><span>Their income tax on the pots, at <select class="ip-inline" data-on="change" data-act="tgHeirRate" aria-label="Their income tax rate">${[0, 20, 40, 45].map((r) => `<option value="${r}" ${E.heirRate === r ? 'selected' : ''}>${r}%</option>`).join('')}</select></span><span class="neg">−${short(E.heirTax)}</span></li>` : ''}<li class="ip-sum"><span><b>To your family, at ${E.age}</b></span><span><b>${short(E.net)}</b></span></li></ul>
+      <p class="foot">In today's money. Pension pots count for inheritance tax from 6 April 2027. If you die at 75 or over, whoever inherits a pot also pays income tax on what they take out, at their own rate: choose it above (40% to start). Tax-free bands (${short(E.bands)} here) are frozen to April 2031 and assumed to rise with prices after; uses any unused bands set under Estate.</p>
       ${EI ? `<p class="small ip-cmp">If you spent your ISAs and savings <b>before</b> your pots: ${short(EI.net)} to your family, ${EI.tax ? `${short(EI.tax)} inheritance tax` : 'no inheritance tax'}${I.short.length !== T.short.length ? `, and your target is ${I.short.length < T.short.length ? 'met more often' : 'missed more often'}` : ''}.</p>` : ''}</section>`;
   }
+
+  // ---------------- the 6 April review
+  function reviewView() {
+    const T = plan();
+    if (!T || T.needDob || !T.rows.length) return views.target();
+    const R = reviewYear(L(), todayISO(), T), O = api.oddsNow ? api.oddsNow() : null;
+    const row = T.rows.find((r) => r.y === R.y) || T.rows[0];
+    const g = L().settings?.odds?.guard;
+    const pc = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`;
+    const back = R.back ? `<h2 class="pad ip-h">Last tax year, ${R.back.label}</h2>
+      <section class="card"><div class="table-wrap"><table class="ip-table rv-table"><thead><tr><th></th><th>Planned</th><th>Taken</th><th>Expected now</th><th>Now</th></tr></thead><tbody>
+        ${R.back.lines.map((x) => `<tr><th>${esc(x.name)}</th><td>${short(x.planned)}</td><td class="${Math.abs(x.taken - x.planned) > Math.max(50000, x.planned * 0.1) ? 'rv-off' : ''}">${short(x.taken)}</td><td>${short(x.expected)}</td><td class="${x.now < x.expected ? 'neg' : 'pos'}">${short(x.now)}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="small">${R.back.growth != null ? `Your investments ${R.back.growth >= 0 ? 'grew' : 'fell'} ${pc(R.back.growth)} over the year, after what you took. ` : ''}They're ${short(Math.abs(R.back.invNow - R.back.invExp))} ${R.back.invNow >= R.back.invExp ? 'above' : 'below'} where last April's plan expected.${R.back.last.odds != null ? ` Last April the plan lasted in ${R.back.last.odds}% of futures${O ? `; now ${O.pct}%` : ''}.` : ''}</p>
+      ${g?.on && R.back.fell ? `<p class="od-note warn">Guardrails: your investments fell, so this year take ${g.cut}% less: <b>${gbp(Math.max(Math.round(T.cfg.monthly * (1 - g.cut / 100)), g.floor ?? Math.round(T.cfg.monthly * 0.9)))} a month</b> instead of ${gbp(T.cfg.monthly)}. Your target goes back up next year.</p>` : ''}</section>`
+      : `<section class="card"><p class="small">${R.reviews.some((r) => r.ty < R.y) ? `No review was saved for ${tyLabel(R.y - 1)}.` : 'This is your first review.'} Save it below; next April this screen will compare what happened with what was planned.</p></section>`;
+    const items = T.srcs.filter((s) => row.per[s.id]?.cash).map((s) => `<li><span>${esc(s.a.name)}</span><span>${gbp(row.per[s.id].cash)}${row.per[s.id].free ? ` (${gbp(row.per[s.id].free)} tax-free)` : ''}</span></li>`).join('');
+    return `${head('Your 6 April review', '', '#/target', 'Your plan')}
+      <p class="pad small ip-intro">Each April: see how last year went against the plan, then save this year's plan to check next April. Your plan always starts from your accounts' latest values.</p>
+      ${back}
+      <h2 class="pad ip-h">${row.y === R.y ? `This tax year, ${R.label}` : `When your plan starts, ${row.label}`}</h2>
+      <section class="card"><ul class="ip-kept">
+        <li><span>Your target</span><span>${gbp(T.cfg.monthly)} a month</span></li>
+        ${row.state || row.db ? `<li><span>Guaranteed pensions</span><span>${gbp(row.state + row.db)}</span></li>` : ''}
+        ${items}
+        <li><span>Tax, about</span><span>${gbp(row.tax)}</span></li>
+        <li class="ip-sum"><span><b>After tax</b></span><span><b>${gbp(row.net)}</b></span></li></ul>
+        ${(row.lumps || []).map((l) => { const to = T.srcs.find((s) => s.id === l.to); return `<p class="small">Also: a <b>${gbp(l.amount)}</b> tax-free lump sum from ${esc(T.srcs.find((s) => s.id === l.id)?.a.name || 'your pot')}${to ? `, into ${esc(to.a.name)}${to.a.type === 'isa' && l.amount > ISA_LIMIT ? ` (up to the ${gbp(ISA_LIMIT)} ISA limit; the rest into savings)` : ''}` : ', to spend'}.</p>`; }).join('')}
+        <p class="small">${row.diff < -1200 ? `<b>${gbp(-row.diff)} short of your target this year.</b> See ways to fill the gap on your plan.` : 'Your target is met this year.'}${O ? ` The plan lasts in ${O.pct}% of futures.` : ''}</p>
+        ${R.done ? `<p class="bill-ok">✓ Saved on ${fmtDate(R.done.date)}.</p><button class="link" data-act="tgReview">Save again</button>` : `<button class="btn primary" data-act="tgReview">Save this year's review</button>`}</section>
+      ${R.reviews.length ? `<h2 class="pad ip-h">Past reviews</h2><section class="card"><ul class="ip-kept">${[...R.reviews].reverse().map((r) => `<li><span>${tyLabel(r.ty)}, saved ${fmtDate(r.date)}</span><span>${gbp(r.monthly)} a month${r.odds != null ? ` · ${r.odds}%` : ''}</span></li>`).join('')}</ul></section>` : ''}`;
+  }
+  actions.tgReview = () => {
+    const T = plan(); if (!T || !T.rows.length) return;
+    const O = api.oddsNow ? api.oddsNow() : null;
+    const snap = snapshotFor(L(), todayISO(), T, { odds: O ? O.pct : null });
+    const list = (L().settings?.planReviews || []).filter((r) => r.ty !== snap.ty);
+    api.store.apply({ type: 'setSettings', settings: { planReviews: [...list, snap].slice(-30) } });
+    api.toast('Review saved');
+  };
 
   // ---------------- saved plans, side by side
   function compareView() {
@@ -383,7 +440,7 @@ export function installTarget(api) {
       <p>Target: <b>${gbp(c.monthly)} a month after tax</b> in today's money, ${growthWords(T)}${c.shape.kind === 'step' ? `, then ${gbp(c.shape.later)} from age ${c.shape.age}` : ''}${c.care?.on ? `, plus care of ${gbp(c.care.annual)} a year from ${c.care.age}` : ''}. Starts ${fmtDate(T.start)}, to age ${T.untilAge}.</p>
       <p>${T.firstShort ? `The target is met until ${tyLabel(T.firstShort.y - 1)} and is short in ${T.short.length} year${T.short.length === 1 ? '' : 's'} from ${T.firstShort.label}.` : 'The target is met every year.'} ${T.higher.length ? `Some income is taxed at 40% in ${T.higher.length} year${T.higher.length === 1 ? '' : 's'}.` : 'No income is taxed at 40%.'} Income tax over the plan: ${short(T.tax)}. Left at ${T.untilAge}: ${short(T.leftReal)} in today's money${E ? `; ${short(E.net)} to family after ${E.tax ? short(E.tax) : 'no'} inheritance tax` : ''}.</p>
       <h2>Assumptions</h2>
-      <ul>${T.srcs.map((s) => `<li>${esc(s.a.name)}: ${short(s.now)} now; ${ROLES[s.role].toLowerCase()}${s.role === 'use' ? `, ${(s.kind === 'pot' ? POT_MODES : ACCT_MODES)[s.how].toLowerCase()}` : ''}; growth ${s.growth}%${s.charge ? `, charges ${s.charge}%${s.charge2 != null && s.chargeFrom ? ` (${s.charge2}% from ${fmtDate(s.chargeFrom)})` : ''}` : ''}${s.kind === 'pot' ? (s.tfc ? '; a quarter of each slice tax-free' : '; already crystallised') : ''}.</li>`).join('')}
+      <ul>${T.srcs.map((s) => `<li>${esc(s.a.name)}: ${short(s.now)} now; ${ROLES[s.role].toLowerCase()}${s.role === 'use' ? `, ${(s.kind === 'pot' ? POT_MODES : ACCT_MODES)[s.how].toLowerCase()}` : ''}; growth ${s.growth}%${s.charge ? `, charges ${s.charge}%${s.charge2 != null && s.chargeFrom ? ` (${s.charge2}% from ${fmtDate(s.chargeFrom)})` : ''}` : ''}${s.kind === 'pot' ? (s.tfcWay === 'each' ? '; a quarter of each slice tax-free' : s.tfcWay === 'lump' ? `; tax-free cash as a lump sum in ${tyLabel(s.lumpYear ?? T.rows[0].y)}` : '; tax-free cash already taken') : ''}${s.crysNow ? `, ${short(s.crysNow)} already in drawdown` : ''}.</li>`).join('')}
         ${T.finals.filter((x) => x.amount).map((x) => `<li>${esc(x.a.name)}: ${gbp(x.amount)} a year from ${fmtDate(x.from)}.</li>`).join('')}
         ${T.states.filter((x) => x.amount).map((x) => `<li>${esc(x.a.name)}: ${gbp(x.amount)} a year (today's money) from ${fmtDate(x.from)}.</li>`).join('')}
         <li>Inflation ${T.inflation}% a year. Tax: each year's announced rates; thresholds frozen to April 2031 then rising with prices; savings interest taxed at 24% basic rate from April 2027. Lump sum allowance left: ${gbp(T.tfcAllowance)}.</li></ul>
@@ -410,7 +467,13 @@ export function installTarget(api) {
   actions.tgPct = (el) => { const v = parseFloat(String(el.value).replace('%', '')); saveSrc(el.dataset.id, { pct: isFinite(v) && v >= 0 && v <= 100 ? v : 0 }); };
   actions.tgAmount = (el) => saveSrc(el.dataset.id, { amount: Math.max(0, parseMoney(el.value) || 0) });
   actions.tgKeep = (el) => saveSrc(el.dataset.id, { keep: Math.max(0, parseMoney(el.value) || 0) });
-  actions.tgTfc = (el) => setPen(el.dataset.id, { tfc: el.value === '1' });
+  actions.tgTfc = (el) => setPen(el.dataset.id, { tfcWay: el.value, tfc: el.value !== 'none' });
+  actions.tgHeirRate = (el) => api.store.apply({ type: 'setSettings', settings: { estate: { ...(L().settings?.estate || {}), heirRate: +el.value } } });
+  actions.tgLumpYear = (el) => setPen(el.dataset.id, { lumpYear: +el.value });
+  actions.tgLumpTo = (el) => setPen(el.dataset.id, { lumpTo: el.value || null });
+  actions.tgCrys = (el) => setPen(el.dataset.id, { crys: Math.max(0, parseMoney(el.value) || 0) });
+  actions.tgCost = (el) => saveSrc(el.dataset.id, { cost: el.value.trim() === '' ? null : Math.max(0, parseMoney(el.value) || 0) });
+  actions.tgYield = (el) => saveSrc(el.dataset.id, { yield: Math.max(0, Math.min(20, parseFloat(el.value) || 0)) });
   actions.tgTopFrom = (el) => { const c = cfg().sources?.[el.dataset.id]?.topUp || {}; saveSrc(el.dataset.id, { topUp: { ...c, from: el.value || null, amount: c.amount || (el.value ? ISA_LIMIT : 0) } }); };
   actions.tgTopAmt = (el) => { const c = cfg().sources?.[el.dataset.id]?.topUp || {}; saveSrc(el.dataset.id, { topUp: { ...c, amount: Math.max(0, parseMoney(el.value) || 0) } }); };
   actions.tgMove = (el) => {

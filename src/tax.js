@@ -20,8 +20,27 @@ export function taxRates(y) {
   };
 }
 
+// Scottish rates on earnings and pensions (not savings or dividends, which use the UK rates and bands).
+// Limits are on taxable income, above the personal allowance, as the Scottish Rate Resolution sets them.
+// 2026/27 from the Scottish Budget of 13 January 2026; 2027/28 as proposed at the Scottish Budget 2027-28
+// (Higher, Advanced and Top thresholds frozen to 2028/29). Later years: as 2027/28.
+export function scottishRates(y) {
+  const limits = y >= 2027 ? [410600, 1754700, 3109200, 6243000, 12514000]
+    : y === 2026 ? [396700, 1695600, 3109200, 6243000, 12514000]
+    : y === 2025 ? [282700, 1492100, 3109200, 6243000, 12514000]
+    : [230600, 1399100, 3109200, 6243000, 12514000];
+  return { limits, rates: [0.19, 0.2, 0.21, 0.42, 0.45, 0.48], higherFrom: limits[2] };
+}
+function scottishTax(y, taxable) {
+  const { limits, rates } = scottishRates(y);
+  let tax = 0, low = 0;
+  for (let i = 0; i < rates.length && taxable > low; i++) { const hi = limits[i] ?? Infinity; tax += (Math.min(taxable, hi) - low) * rates[i]; low = hi; }
+  return tax;
+}
+
 // other: gross non-savings income (salary, pensions, rent); savings; dividends; gains: net taxable gain before exemption.
-export function estimateTax(y, { other = 0, savings = 0, dividends = 0, gains = 0 }) {
+// scot: a Scottish taxpayer (Scottish rates on other income).
+export function estimateTax(y, { other = 0, savings = 0, dividends = 0, gains = 0, scot = false }) {
   const R = taxRates(y);
   const total = other + savings + dividends;
   const pa = Math.max(0, R.personalAllowance - Math.max(0, Math.floor((total - R.taperFrom) / 2)));
@@ -46,6 +65,7 @@ export function estimateTax(y, { other = 0, savings = 0, dividends = 0, gains = 
   const zero = (amount) => { pos += amount; };
   // Other income
   const oth = slice(tOther, R.nonSavings);
+  if (scot) oth.tax = scottishTax(y, tOther);
   // Savings: starting rate band, then personal savings allowance, both at 0% but using the bands
   const start = Math.max(0, R.startingRateSavings - tOther);
   const sStart = Math.min(tSav, start); zero(sStart);

@@ -25,7 +25,7 @@ export function installOdds(api) {
   let rev = 0, worker = null, seq = 0;
   const cache = new Map(), waiting = new Map();
   api.store.on(() => { rev++; cache.clear(); });
-  const done = (key, val) => { cache.set(key, val); if (location.hash.startsWith('#/odds')) api.render(); };
+  const done = (key, val) => { cache.set(key, val); if (/^#\/(odds|target\/review)/.test(location.hash)) api.render(); };
   const startWorker = () => {
     if (worker !== null) return worker;
     try { worker = typeof Worker === 'function' ? new Worker('./odds-worker.js') : false; } catch { worker = false; }
@@ -220,6 +220,8 @@ export function installOdds(api) {
     api.toast('Your plan has been changed');
   };
 
+  // the chance it lasts now, for the 6 April review (null while it's being worked out)
+  api.oddsNow = () => { const O = get('odds', base()); return O && !O.error && !O.needDob ? O : null; };
   // the link from the income plan
   api.oddsLink = () => `<a class="card link-card ip-primary" href="#/odds"><span><b>Will it last?</b><small>The chance your plan lasts, tested on real UK markets since ${HIST_FROM}</small></span><span class="chev">›</span></a>`;
 }

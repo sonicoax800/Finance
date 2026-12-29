@@ -112,7 +112,12 @@ assert.ok((crash.take ?? 0) <= base.take && (low.take ?? 0) <= base.take, 'and a
 const E = estateAtEnd(L, today, T);
 assert.equal(E.estate, E.pots + E.rest + E.other);
 assert.equal(E.tax, Math.round(Math.max(0, E.estate - E.bands) * 0.4));
-assert.equal(E.net, E.estate - E.tax);
+assert.equal(E.net, E.estate - E.tax - E.heirTax);
+// pots inherited after 75: income tax for the family on what's left after inheritance tax, at 40% unless set
+assert.equal(E.heirTax, Math.round((E.pots - E.potsTax) * 0.4));
+L.settings.estate = { ...(L.settings.estate || {}), heirRate: 20 };
+assert.equal(estateAtEnd(L, today, T).heirTax, Math.round((E.pots - E.potsTax) * 0.2));
+delete L.settings.estate.heirRate;
 const I = isasFirst(L, today, dob, T);
 assert.ok(I.srcs.filter((s) => s.kind !== 'pot' && s.role === 'use').length >= 1);
 // this tax year: what's been taken from each pot this year
