@@ -447,14 +447,9 @@ The main screen shows each step with its amount, and when you fall short, ways t
   },
   {
     id: 'pay', title: 'Pay records: payslips, P60s and P11Ds', html: `
-<p>More › <b>Pay records</b> keeps your payslips, P60s and P11Ds, read from PDFs on this device.</p>
-<ul><li><b>Add PDFs</b>: choose as many as you like, all at once. A PDF holding many payslips is split into one PDF for each pay date (a payslip running over two pages stays together), saved in OneDrive › Apps › Finance › Attachments › pay, and linked to its record. P60s and P11Ds in the same PDF are found and saved separately. A payslip for a pay date that's already saved is replaced.</li>
-<li><b>Show it once</b>: payslips have no standard layout, so the first time you say what each amount is (gross pay, tax, NI, your pension, your employer's pension, student loan, net pay, or year to date). The app checks that gross less deductions equals net before you save, and remembers it for every payslip. If later payslips have a line it doesn't know (a bonus, say), it asks about that line only.</li>
-<li><b>Pay and tax by year</b>: each tax year's gross pay, tax, NI, pension and take-home, with missing months, each payslip, a career total, and a spreadsheet download. <b>Use … in the tax estimate</b> sets that year's earnings (the P60's pay, plus any P11D benefits) on the Tax tab.</li>
-<li><b>Check P60s</b>: each P60's pay, tax and tax code against that year's payslips, with what a difference usually means. Pay is compared with taxable pay where your payslips show it (after salary sacrifice).</li>
-<li><b>Pension allowance</b>: what you and your employer paid in each year, the £60,000 allowance (£40,000 before 2023/24), and unused allowance from the three years before, which you can still use this year. Add your final salary pension's yearly "pension input amount" from its pension savings statement, as that uses allowance too. Once you take taxable money from a pot, only £10,000 a year can be paid into money purchase pensions, with no carry forward.</li>
-<li><b>Benefits (P11D)</b>: each benefit's cash equivalent by year, roughly the tax on them, and whether your tax code takes them off.</li></ul>
-<p>A guide, not advice. Figures are only as good as the PDFs: check anything marked.</p>`,
+<p>More › <b>Pay records</b> keeps your payslips, P60s and P11Ds as PDFs, to open whenever you need them.</p>
+<ul><li><b>Choose PDFs</b>: one or more at once. A PDF holding many payslips is split into one PDF for each pay date (a payslip running over two pages stays together), and any P60s and P11Ds in it are saved separately, named by tax year. They're read on this device only to find the dates.</li>
+<li>Each is saved in OneDrive › Apps › Finance › Attachments › pay, and listed by tax year. Tap one to open it; × deletes it (from OneDrive too). Saving one with the same name again replaces it.</li></ul>`,
   },
   {
     id: 'receipts-home', title: 'Scanning receipts and customising Accounts', html: `

@@ -1244,3 +1244,7 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .py-flag { display: block; font-size: 12px; font-family: var(--sans); font-weight: 500; }
 .py-bar.sel { outline: 3px solid var(--ink); outline-offset: 1px; }
 .pad-x { margin-left: 16px; margin-right: 16px; }
+
+.py-year summary { display: flex; justify-content: space-between; align-items: baseline; cursor: pointer; list-style: none; min-height: 32px; } .py-year summary small { color: var(--muted); }
+.py-docs { list-style: none; margin: 8px 0 0; padding: 0; } .py-docs li { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line-2); min-height: 44px; }
+.py-docs .link { text-align: left; font-size: 15px; }

@@ -3,9 +3,7 @@ export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 Octobe
 
 export const CHANGES = [
   { v: '1.66', date: '2026-12-29', items: [
-    'Pay records (More): add your payslips, P60s and P11Ds as PDFs. One big PDF is split into a PDF for each pay date, kept in your OneDrive app folder.',
-    'Show it once which line is which on your payslip, checked against net pay, and every payslip is read the same way.',
-    'Reports: pay and tax by year, P60s checked against payslips, pension allowance with carry forward, and benefits.',
+    'Pay records (More): add your payslips, P60s and P11Ds as PDFs. One big PDF is split into a PDF for each pay date, kept in your OneDrive app folder and listed by tax year to open.',
   ] },
   { v: '1.65', date: '2026-12-29', items: [
     'Pension statements: Import a statement on any pension, or save it to the Statement Inbox, and the value, date, charge and plan number are read on your device for you to check and save.',
