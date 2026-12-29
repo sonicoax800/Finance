@@ -201,7 +201,7 @@ export function installInvest(api) {
         <div class="btn-row"><button class="primary" data-act="pricesManual">Enter today's prices</button><button data-act="pricesCsv">Import prices (CSV)</button>${l.settings?.avKey || l.settings?.eodKey ? '<button data-act="pricesFetch">Fetch prices</button>' : ''}</div>
       </section>
       <ul class="list">${l.securities.map((s) => { const p = priceOn(l, s.id); return `<li><a class="row" href="#/security/${s.id}"><span class="p"><b>${esc(s.name)}</b><small>${esc([s.ticker, s.isin].filter(Boolean).join(' · ') || SEC_KINDS[s.kind])}${held.get(s.id) ? ' · ' + units(held.get(s.id)) + ' units held' : ''}</small></span>
-        <span class="a"><b>${p ? money4(p.price) : '—'}</b><small>${p ? fmtDate(p.date) : 'No price'}</small></span></a></li>`; }).join('') || '<li class="empty">No investments yet. They are added when you record a purchase.</li>'}</ul>
+        <span class="a"><b>${p ? money4(p.price) : '—'}</b><small>${p ? fmtDate(p.date) : 'No price'}</small>${(() => { const st = l.settings?.priceStatus?.[s.id]; return st && !st.ok ? `<small class="rv-off">${st.why === 'notfound' ? `Not found as ${esc(st.symbol || s.ticker)}` : st.why === 'limit' ? 'Daily limit reached' : st.why === 'key' ? 'Key not accepted' : 'No connection'}</small>` : !s.ticker && !s.isin ? '<small class="rv-off">No share code</small>' : ''; })()}</span></a></li>`; }).join('') || '<li class="empty">No investments yet. They are added when you record a purchase.</li>'}</ul>
       <button class="wide" data-act="secAdd">＋ Add an investment</button>`;
   };
   actions.secAdd = () => newSecurity(() => api.render());
@@ -271,20 +271,30 @@ export function installInvest(api) {
   // ---------- share prices from Alpha Vantage: only each share's code is sent, never your holdings
   // A London code on its own (SMWH) is looked up as SMWH.LON. London prices come in pence, so each
   // price is checked against the last one known (or what you paid) and converted when needed.
-  const avSymbol = (x) => (x.ticker.includes('.') ? x.ticker : `${x.ticker}.LON`);
+  // SMWH or SMWH.L → SMWH.LON (Alpha Vantage's name for London); others as given
+  const avSymbol = (x) => { const t = String(x.ticker).trim().toUpperCase().replace(/^LON:/, ''); return /\.(L|LSE)$/.test(t) ? t.replace(/\.(L|LSE)$/, '.LON') : t.includes('.') ? t : `${t}.LON`; };
   const heldNow = (l) => { const m = new Map(); for (const a of l.accounts) for (const h of holdings(l, a.id, todayISO())) m.set(h.security, (m.get(h.security) || 0) + h.units); return m; };
   async function fetchShares({ quiet = false, only = null } = {}) {
     const l = L(), key = l.settings?.avKey, today = todayISO();
     if (!key) { if (!quiet) alert('Add a free Alpha Vantage key in Settings › Share and fund prices first.'); return { out: [], fail: [] }; }
     const held = heldNow(l);
     const list = l.securities.filter((x) => x.ticker && (only ? only.includes(x.id) : held.get(x.id) > 0 || !held.has(x.id)));
-    const out = [], fail = [], fixes = [];
+    const out = [], fail = [], fixes = [], status = { ...(l.settings?.priceStatus || {}) };
+    let limited = false;
     for (const x of list) {
       try {
+        if (limited) { fail.push(`${x.ticker} (daily limit reached)`); status[x.id] = { date: today, why: 'limit' }; continue; }
         const r = await fetch(`https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&outputsize=compact&symbol=${encodeURIComponent(avSymbol(x))}&apikey=${encodeURIComponent(key)}`);
         const j = await r.json();
         const ser = j['Time Series (Daily)'];
-        if (!ser) { fail.push(x.ticker + (j.Note || j.Information ? ' (daily limit reached)' : '')); continue; }
+        if (!ser) {
+          const why = j.Note || /rate limit|requests per day|premium/i.test(j.Information || '') ? 'limit' : j['Error Message'] || /invalid api/i.test(j.Information || '') ? (/api ?key/i.test(j.Information || j['Error Message'] || '') ? 'key' : 'notfound') : 'notfound';
+          if (why === 'limit') limited = true;
+          status[x.id] = { date: today, why, symbol: avSymbol(x) };
+          fail.push(`${x.ticker} (${why === 'limit' ? 'daily limit reached' : why === 'key' ? 'the key wasn\'t accepted' : `not found as ${avSymbol(x)}`})`);
+          continue;
+        }
+        status[x.id] = { date: today, ok: true };
         const rows = Object.entries(ser).map(([d, v]) => [d, parseFloat(v['4. close'])]).filter(([, p]) => p > 0).sort((a, b) => a[0].localeCompare(b[0]));
         if (!rows.length) { fail.push(x.ticker); continue; }
         // pence or pounds: whichever is nearer the last price known before these
@@ -293,12 +303,14 @@ export function installInvest(api) {
         if (ref) { const raw = rows[0][1]; pence = Math.abs(Math.log(raw / 100 / ref)) < Math.abs(Math.log(raw / ref)); }
         if (pence !== !!x.pence) fixes.push({ ...x, pence });
         for (const [d, p] of rows) out.push({ security: x.id, date: d, price: Math.round((pence ? p / 100 : p) * 10000) / 10000 });
-      } catch { fail.push(x.ticker); }
+      } catch { fail.push(`${x.ticker} (no connection)`); status[x.id] = { date: today, why: 'offline' }; }
     }
     const ops = [];
     if (out.length) ops.push({ type: 'setPrices', prices: out });
     for (const f of fixes) ops.push({ type: 'upsertSecurity', security: f });
-    ops.push({ type: 'setSettings', settings: { pricesFetched: today }, noUndo: true, noAudit: true });
+    // tried again next time the app opens if any were held back by the limit or a lost connection
+    const retry = list.some((x) => ['limit', 'offline'].includes(status[x.id]?.why));
+    ops.push({ type: 'setSettings', settings: { priceStatus: status, ...(retry ? {} : { pricesFetched: today }) }, noUndo: true, noAudit: true });
     api.store.apply(...ops);
     return { out, fail, n: list.length - fail.length };
   }
@@ -349,7 +361,11 @@ export function installInvest(api) {
     <label class="rate-in wide-in"><input data-act="setEodKey" placeholder="EODHD key" value="${esc(L().settings?.eodKey || '')}" autocomplete="off"></label></section>`);
   actions.setEodKey = (el) => { clearTimeout(actions._ek); actions._ek = setTimeout(() => api.store.apply({ type: 'setSettings', settings: { eodKey: el.value.trim() } }), 700); };
   actions.setAutoPrices = (el) => api.store.apply({ type: 'setSettings', settings: { autoPrices: !!el.checked } });
-  actions.setAvKey = (el) => { clearTimeout(actions._ak); actions._ak = setTimeout(() => api.store.apply({ type: 'setSettings', settings: { avKey: el.value.trim() } }), 700); };
+  actions.setAvKey = (el) => { clearTimeout(actions._ak); actions._ak = setTimeout(async () => {
+    const key = el.value.trim(), was = L().settings?.avKey;
+    api.store.apply({ type: 'setSettings', settings: { avKey: key } });
+    if (key && key !== was && L().securities.some((x) => x.ticker)) { api.toast('Getting share prices…'); const r = await fetchShares({ quiet: true }); api.toast(r.fail?.length ? `${r.n || 0} updated; no price for ${r.fail.length}` : `${r.n || 0} share price${r.n === 1 ? '' : 's'} updated`); }
+  }, 900); };
 
   // ---------------- notices
   api.notices.push(() => {
@@ -358,7 +374,12 @@ export function installInvest(api) {
     const old = new Date(Date.parse(today) - 30 * 86400000).toISOString().slice(0, 10);
     const stale = new Set();
     for (const a of l.accounts) if (!a.closed) for (const h of holdings(l, a.id, today)) if (h.units > 0 && (!h.priceDate || h.priceDate < old)) stale.add(h.security);
-    if (stale.size) out.push(`<a class="notice" href="#/securities"><b>${stale.size} investment price${stale.size > 1 ? 's are' : ' is'} over a month old</b><span>Update</span></a>`);
+    if (stale.size) {
+      const st = l.settings?.priceStatus || {};
+      const why = (sec) => !sec ? '' : !sec.ticker ? (sec.isin && l.settings?.eodKey ? 'fund price not found' : 'no share code') : !l.settings?.avKey ? 'no price key' : st[sec.id]?.why === 'notfound' ? `not found as ${st[sec.id].symbol || sec.ticker}` : st[sec.id]?.why === 'limit' ? 'daily limit reached' : st[sec.id]?.why === 'key' ? 'key not accepted' : st[sec.id]?.ok ? 'no recent prices' : 'not looked up yet';
+      const items = [...stale].map((id) => l.securities.find((x) => x.id === id)).filter(Boolean);
+      out.push(`<a class="notice" href="#/securities"><b>${items.length === 1 ? `${esc(items[0].ticker || items[0].name)}: price over a month old` : `${items.length} investment prices are over a month old`}</b><span>${items.slice(0, 2).map((x) => (items.length > 1 ? `${esc(x.ticker || x.name)}: ` : '') + why(x)).join('; ')}${items.length > 2 ? '…' : ''}</span></a>`);
+    }
     const yearAgo = new Date(Date.parse(today) - 365 * 86400000).toISOString().slice(0, 10);
     for (const a of l.accounts) {
       if (a.closed) continue;

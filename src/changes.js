@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.74', date: '2026-12-29', items: [
+    'An old investment price now says which investment and why: no share code, not found under its code, the daily limit, or the key not accepted.',
+    'Share prices are fetched as soon as you add your Alpha Vantage key, and a lookup held back by the daily limit or a lost connection is tried again next time.',
+  ] },
   { v: '1.72', date: '2026-12-29', items: [
     'Investment accounts are no longer flagged as not updated, like ISAs and pensions.',
     'Accounts: a switch at the top between At a glance (net worth, things to look at, this month\'s spending, what\'s coming up and your income plan) and All accounts. Each device remembers its choice.',
