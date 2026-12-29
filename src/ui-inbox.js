@@ -68,7 +68,7 @@ export function installInbox(api) {
     return `<header><a href="#/data" class="back">‹ Data in and out</a><a class="link" href="#/help/bank-import">Help</a></header>
       <h1 class="pad">Statement Inbox</h1>
       <section class="card"><p>Save statements from your bank into <b>OneDrive › Apps › Finance › Inbox</b>, on any device, and import them here in a couple of taps.</p>
-        <p class="small">CSV, OFX, QFX and PDF statements, and screenshots, work. The account is recognised from the file name or the account number in it, and remembered after the first time. Imported files are moved to Inbox › Imported.</p></section>
+        <p class="small">CSV, OFX, QFX and PDF statements, and screenshots, work, including pension statements, which update the pot's value. The account is recognised from the file name or the account number in it, and remembered after the first time. Imported files are moved to Inbox › Imported.</p></section>
       ${state.error ? `<p class="pad notice-inline">Couldn't check the Inbox: ${esc(state.error)}</p>` : ''}
       ${state.files === null && !state.error ? '<p class="pad small">Checking your Inbox…</p>'
         : files.length ? `<ul class="list inbox-list">${files.map((f) => {
@@ -97,7 +97,13 @@ export function installInbox(api) {
       const blob = await storage().downloadBlob('Inbox/' + name);
       const file = new File([blob], name, { type: blob.type || '' });
       if (IMAGE.test(name) || PDF.test(name)) {
-        const acct = state.guesses[name];
+        const acct = state.guesses[name], a = acct ? accountById(L(), acct) : null;
+        // a pension's statement updates its value; with no account chosen, a PDF that reads like one does too
+        if (a?.type === 'pension') { await api.penImportStart(file, acct, { inbox: name }); return; }
+        if (!acct && PDF.test(name) && api.readText) {
+          const text = await api.readText(file);
+          if (api.looksLikePension(text)) { await api.penImportStart(file, null, { inbox: name }); return; }
+        }
         if (!acct) { alert('Choose the account first.'); return; }
         if (PDF.test(name)) await api.bankStartPdf(file, acct, { inbox: name }); else await api.bankStartImages([file], acct, { inbox: name });
         return;
@@ -120,9 +126,9 @@ export function installInbox(api) {
     refresh(true);
   };
   // after an import from the Inbox: file it away, then back to the Inbox if more are waiting
-  api.inboxDone = async (name, acct) => {
+  api.inboxDone = async (name, acct, to = null) => {
     try { await storage().move('Inbox/' + name, 'Inbox/Imported', `${todayISO()} ${name}`); } catch (e) { api.toast("Imported, but couldn't move the file: " + (e.message || e)); }
     await refresh(true);
-    location.hash = state.files?.length ? '#/inbox' : '#/acct/' + acct;
+    location.hash = state.files?.length ? '#/inbox' : to || '#/acct/' + acct;
   };
 }

@@ -83,7 +83,7 @@ export function demoLedger() {
   for (const [d, v] of [[-1460, 3850000], [-1095, 4120000], [-730, 3960000], [-365, 4410000], [-40, 4780000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'w' + d, account: 'wp', date: plus(d), value: v } });
   for (const [d, p, l, c] of [[-1095, 1120000, 3360000, 26100000], [-730, 1175000, 3525000, 27400000], [-365, 1240000, 3720000, 29500000], [-30, 1290000, 3870000, 31200000]]) applyOp(L, { type: 'upsertValuation', valuation: { id: 'f' + d, account: 'fs', date: plus(d), pension: p, lump: l, value: c, atAge: 65 } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'f60', account: 'fs', date: plus(-30), pension: 1010000, lump: 3030000, value: null, atAge: 60 } });
-  applyOp(L, { type: 'setSettings', settings: { dob: '1970-05-12' } });
+  applyOp(L, { type: 'setSettings', settings: { dob: '1970-05-12', penTarget: { guided: true } } });
   acct({ id: 'sp', name: 'State Pension', type: 'pension', opening: 0, excludeNW: true, pension: { kind: 'state' } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'spv1', account: 'sp', date: plus(-200), pension: Math.round(221.2 * 52.18 * 100), value: null, niYears: 31 } });
   applyOp(L, { type: 'upsertValuation', valuation: { id: 'vh1', account: 'home', date: plus(-600), value: 42500000 } });

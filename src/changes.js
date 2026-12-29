@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.65', date: '2026-12-29', items: [
+    'Pension statements: Import a statement on any pension, or save it to the Statement Inbox, and the value, date, charge and plan number are read on your device for you to check and save.',
+    'A three-question start for a new income plan: how much a month, from when, and which pot first.',
+    'Check the tax: the app\'s working for a year\'s income, band by band, to compare with HMRC\'s own calculator.',
+    'Spreadsheet for an adviser: your whole plan, year by year, as a CSV file from the plan report.',
+  ] },
   { v: '1.64', date: '2026-12-29', items: [
     'Scottish taxpayers: tick it on the Pensions tab, and pensions and earnings are taxed at Scottish rates in your plan and tax estimate.',
     'Investment accounts in your plan: dividends taxed each year and capital gains tax when you sell, from what you paid.',

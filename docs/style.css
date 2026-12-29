@@ -1226,3 +1226,9 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .rv-table th:first-child, .rv-table tbody th { text-align: left; } .rv-table tbody th { font-weight: 500; color: var(--ink); white-space: normal; padding: 8px 4px; border-top: 1px solid var(--line-2); }
 .rv-off { color: var(--brass-ink); font-weight: 600; }
 .rv-due { border: 2px solid var(--brass); }
+
+.pi-pick { display: block; text-align: center; margin-top: 8px; cursor: pointer; }
+.pi-line { font-style: italic; overflow-wrap: anywhere; }
+.big-field input { font-size: 20px; font-weight: 600; }
+.gd-form .ip-h3 { margin-top: 14px; } .gd-form .check-row { padding: 6px 0; } .gd-form input[type=date] { font: inherit; }
+.pi-form label.check-row, .gd-form label.check-row { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; }

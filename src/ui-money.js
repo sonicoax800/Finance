@@ -425,6 +425,14 @@ export function installMoney(api) {
     if (b.pick === 'add' && b.payer) out.txns.push({ id: uid('t'), date: s.due, account: b.payer, to: card, amount: -s.closing, payee: accountById(l, card)?.name || 'Card payment', memo: `Statement balance, due ${fmtDate(s.due)}`, category: null, cleared: false });
     return out;
   }
+  // the text of a PDF or a screenshot, read on this device
+  api.readText = async (file) => {
+    if (/\.pdf$/i.test(file.name || '') || file.type === 'application/pdf') return pdfText(file);
+    const base = new URL('vendor/tesseract/', location.href).href;
+    const T = await loadTesseract();
+    const worker = await T.createWorker('eng', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base + 'lang', workerBlobURL: false, gzip: true, cacheMethod: 'none' });
+    try { await worker.setParameters({ preserve_interword_spaces: '1' }); const { data } = await worker.recognize(file); return data.text; } finally { await worker.terminate(); }
+  };
   api.bankStartPdf = (blob, acct, extra) => { location.hash = '#/bank'; return startPdf(blob, acct, extra); };
   api.bankStartText = (text, acct, extra) => { const ok = startText(text, acct, extra); if (ok) { location.hash = '#/bank'; api.render(); } return ok; };
   api.bankStartImages = (files, acct, extra) => { location.hash = '#/bank'; return startImages(files, acct, extra); };

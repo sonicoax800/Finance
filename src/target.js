@@ -525,3 +525,58 @@ export function reviewYear(L, today, T) {
   }
   return { y, label: tyLabel(y), done, last, due, back, reviews };
 }
+
+// ---------- an independent check: the plan as a spreadsheet for an adviser, and one year's tax laid out
+// so it can be typed into HMRC's own calculator
+const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export function planCSV(L, today, T) {
+  const pd = (p) => (p == null ? '' : (Math.round(p) / 100).toFixed(2));
+  const out = [];
+  const row = (...xs) => out.push(xs.map(csvCell).join(','));
+  row("Mark's Finance System: income plan export", today);
+  row('All amounts in pounds, in the money of each year unless marked "today\'s money". A guide, not advice.');
+  row();
+  row('Assumptions');
+  row('Target a month after tax (today\'s money)', pd(T.cfg.monthly));
+  row('Target rises', T.cfg.growth.mode);
+  row('Plan starts', T.start);
+  row('Plan ends at age', T.untilAge);
+  row('Inflation % a year', T.inflation);
+  row('Scottish taxpayer', T.scot ? 'yes' : 'no');
+  row('Lump sum allowance left', pd(T.tfcAllowance));
+  row();
+  row('Guaranteed income', 'Starts', 'A year now', 'Rises % a year');
+  for (const x of [...T.finals, ...T.states].filter((x) => x.amount)) row(x.a?.name || 'State Pension', x.from, pd(x.amount), x.inc);
+  row();
+  row('Pots and accounts', 'Type', 'Value now', 'At the start', 'Used as', 'How', 'Growth %', 'Charges %', 'Tax-free cash', 'Already in drawdown', 'Cost (investments)');
+  for (const s of T.srcs) row(s.a.name, s.kind === 'pot' ? 'pension pot' : s.a.type, pd(s.now), pd(s.start), s.role, s.how, s.growth, s.charge ?? '', s.kind === 'pot' ? s.tfcWay : '', s.kind === 'pot' ? pd(s.crysNow) : '', s.gia ? pd(s.costNow ?? s.cost) : '');
+  row();
+  const ids = T.srcs.map((s) => s.id);
+  row('Tax year', 'Age', 'Part of year', 'State Pension', 'Final salary', ...T.srcs.map((s) => `From ${s.a.name}`), ...T.srcs.filter((s) => s.kind === 'pot').map((s) => `${s.a.name} tax-free`),
+    'Taxable income', 'Savings interest', 'Dividends', 'Gains', 'Tax', 'After tax', 'Target', 'Short by', 'Costs', ...T.srcs.map((s) => `${s.a.name} at end`), 'Total at end (today\'s money)');
+  for (const r of T.rows) {
+    const total = ids.reduce((t, id) => t + (r.bal[id] || 0), 0);
+    row(r.label, r.age, r.frac.toFixed(2), pd(r.state), pd(r.db), ...ids.map((id) => pd(r.per[id]?.cash || 0)), ...T.srcs.filter((s) => s.kind === 'pot').map((s) => pd(r.per[s.id]?.free || 0)),
+      pd(r.other), pd(r.savingsIncome), pd(r.dividends || 0), pd(r.gains || 0), pd(r.tax), pd(r.net), pd(r.target), r.diff < -1200 ? pd(-r.diff) : '', pd(r.cost), ...ids.map((id) => pd(r.bal[id] || 0)), pd(total / r.k));
+  }
+  return out.join('\r\n') + '\r\n';
+}
+// One tax year's income tax, step by step, for income you enter (or the plan's for that year)
+export function taxSteps(y, { other = 0, savings = 0, dividends = 0, scot = false }) {
+  const t = estimateTax(y, { other, savings, dividends, scot });
+  const R = t.rates;
+  const steps = [{ what: 'Personal allowance', amount: t.personalAllowance, rate: 0 }];
+  if (scot) {
+    const { limits, rates } = scottishRates(y);
+    const names = ['Starter', 'Basic', 'Intermediate', 'Higher', 'Advanced', 'Top'];
+    let low = 0;
+    for (let i = 0; i < rates.length && t.other.taxable > low; i++) { const hi = limits[i] ?? Infinity; steps.push({ what: `${names[i]} rate`, amount: Math.min(t.other.taxable, hi) - low, rate: rates[i] }); low = hi; }
+  } else {
+    const at20 = Math.min(t.other.taxable, R.basicBand), at40 = Math.min(Math.max(0, t.other.taxable - R.basicBand), R.higherLimit - R.basicBand), at45 = Math.max(0, t.other.taxable - R.higherLimit);
+    if (at20) steps.push({ what: 'Basic rate', amount: at20, rate: R.nonSavings[0] });
+    if (at40) steps.push({ what: 'Higher rate', amount: at40, rate: R.nonSavings[1] });
+    if (at45) steps.push({ what: 'Additional rate', amount: at45, rate: R.nonSavings[2] });
+  }
+  for (const st of steps) st.tax = Math.round(st.amount * st.rate);
+  return { y, label: tyLabel(y), steps, other: Math.round(t.other.tax), savings: t.savings.tax, dividends: t.dividends.tax, total: Math.round(t.other.tax + t.savings.tax + t.dividends.tax), est: t };
+}

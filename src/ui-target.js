@@ -4,8 +4,8 @@
 //   #/target/order    the order, and each pot or account
 //   #/target/take     what can I take, leaving an amount at the end
 //   #/target/left     your costs plan against this income, and what's left each month
-import { fmt, fmtDate, todayISO, parseMoney } from './ledger.js';
-import { targetPlan, targetSettings, periods, suggestions, maxTake, POT_MODES, ACCT_MODES, ROLES, ISA_LIMIT, tyLabel, STRESS, stressTests, estateAtEnd, isasFirst, thisYear, reviewYear, snapshotFor } from './target.js';
+import { fmt, fmtDate, todayISO, parseMoney, taxYearOf } from './ledger.js';
+import { targetPlan, targetSettings, periods, suggestions, maxTake, POT_MODES, ACCT_MODES, ROLES, ISA_LIMIT, tyLabel, STRESS, stressTests, estateAtEnd, isasFirst, thisYear, reviewYear, snapshotFor, planCSV, taxSteps } from './target.js';
 
 const C = { db: '#2a6fd0', state: '#8b6fd6', free: '#7fd1b4' };
 const SRC_COLORS = ['#13a37a', '#e3a72f', '#e0743a', '#5d8a99', '#c2549d', '#7a8f2e'];
@@ -76,9 +76,11 @@ export function installTarget(api) {
     if (arg === 'compare') return compareView();
     if (arg === 'report') return reportView();
     if (arg === 'review') return reviewView();
+    if (arg === 'check') return checkView();
     const T = plan();
     if (!T || T.needDob) return `${head('Your income plan')}<section class="card"><p class="small">Add your date of birth on the Pensions tab first.</p></section>`;
     if (!T.rows.length) return `${head('Your income plan')}<section class="card"><p class="small">Your plan's end age has already passed. Change it under Pensions › Income.</p></section>`;
+    if (!L().settings?.penTarget || arg === 'guide') return guideView(T);
     const r = showRow(T), cols = colorsFor(T), c = T.cfg;
     const P = periods(T);
     const shortP = P.find((p) => p.short.length);
@@ -96,6 +98,7 @@ export function installTarget(api) {
         const s = p.s, x = r.per[s.id];
         if (s.kind === 'pot') what = `Crystallise <b>${gbp(x.cash)}</b> this year${s.how === 'line' && s.capped ? ', the most before 40% tax' : ''}: ${gbp(x.free)} tax-free, ${gbp(x.cash - x.free)} taxed.`;
         else if (x.interest === x.cash) what = `${gbp(x.cash)} of its ${gbp(Math.round(r.open[s.id] * s.growth / 100 * r.frac))} interest; the rest stays in. Tax-free.`;
+        else if (s.gia) what = `${gbp(x.cash)} of its money; ${r.gains ? `about ${gbp(r.gains)} of gains, taxed over the £3,000 exemption` : 'no taxable gain'}.`;
         else what = `${gbp(x.cash)} of its money, tax-free.`;
       }
       return `<li class="ip-step"><span class="ip-num" style="background:${cols[p.id]}">${i + 1}</span><span class="ip-what"><b>${esc(p.name)}</b><small>${what}</small></span><span class="ip-amt"><b>${gbp(perMonth(r, p.v))}</b><small>a month</small></span></li>`;
@@ -125,6 +128,7 @@ export function installTarget(api) {
       ${careCard(T)}
       <nav class="ip-nav">
         ${api.oddsLink ? api.oddsLink() : ''}
+        <a class="card link-card" href="#/target/check"><span><b>Check the tax</b><small>The app's working, to compare with HMRC's own calculator</small></span><span class="chev">›</span></a>
         ${(() => { const R = reviewYear(L(), todayISO(), T); return `<a class="card link-card${R.due ? ' rv-due' : ''}" href="#/target/review"><span><b>Your 6 April review</b><small>${R.done ? `Saved for ${R.label}` : R.due ? `Due for ${R.label}: how last year went, and this year's plan` : 'How each year went against the plan'}</small></span><span class="chev">›</span></a>`; })()}
         <a class="card link-card ip-primary" href="#/target/take"><span><b>What can I take?</b><small>The most you can spend and still leave an amount at ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/left"><span><b>What's left each month</b><small>Your costs plan against this income, and what to do with the rest</small></span><span class="chev">›</span></a>
@@ -363,6 +367,44 @@ export function installTarget(api) {
       ${EI ? `<p class="small ip-cmp">If you spent your ISAs and savings <b>before</b> your pots: ${short(EI.net)} to your family, ${EI.tax ? `${short(EI.tax)} inheritance tax` : 'no inheritance tax'}${I.short.length !== T.short.length ? `, and your target is ${I.short.length < T.short.length ? 'met more often' : 'missed more often'}` : ''}.</p>` : ''}</section>`;
   }
 
+  // ---------------- first time: three questions, then the plan
+  function guideView(T) {
+    const c = T.cfg, pots = T.srcs.filter((s) => s.kind === 'pot'), isas = T.srcs.filter((s) => s.a.type === 'isa');
+    const db = T.finals.find((x) => x.amount && x.from);
+    const first = pots.find((s) => s.role === 'use') || pots[0];
+    return `${head('Your income plan')}
+      <p class="pad small ip-intro">Three questions, and the app works out the rest: which pot to take from each year, the tax-free part, the tax, and whether it lasts. Everything can be changed later.</p>
+      <form class="card gd-form" data-guide>
+        <h3 class="ip-h3">1. How much do you want each month, after tax?</h3>
+        <label class="ip-field big-field"><span>£ a month, in today's money</span><input name="monthly" inputmode="decimal" value="${Math.round(c.monthly / 100)}"></label>
+        <label class="check-row small"><input type="checkbox" name="rise" ${c.growth.mode === 'inflation' ? 'checked' : ''}> Rising with inflation each year</label>
+        <h3 class="ip-h3">2. From when?</h3>
+        ${db ? `<label class="check-row"><input type="radio" name="when" value="db" ${!c.start ? 'checked' : ''}> When ${esc(db.a.name)} starts, ${fmtDate(db.from)}</label>` : ''}
+        <label class="check-row"><input type="radio" name="when" value="date" ${c.start || !db ? 'checked' : ''}> From a date: <input type="date" name="start" value="${c.start || T.start}"></label>
+        ${pots.length ? `<h3 class="ip-h3">3. Which pot first?</h3>
+          ${pots.map((s) => `<label class="check-row"><input type="radio" name="first" value="${s.id}" ${s.id === first?.id ? 'checked' : ''}> ${esc(s.a.name)}, ${short(s.now)}</label>`).join('')}
+          <p class="small">The others are kept in reserve, and suggested if there's a gap. Each slice is a quarter tax-free, up to the 40% line.</p>` : ''}
+        ${isas.length ? `<label class="check-row small"><input type="checkbox" name="isa" ${isas.some((s) => s.role === 'use') ? 'checked' : ''}> Use my ISAs' interest too, leaving the money in</label>` : ''}
+        <div class="buttons"><button type="button" class="primary" data-act="gdSave">Show my plan</button></div>
+      </form>
+      <p class="pad"><button class="link" data-act="gdSkip">Skip: show me everything</button></p>`;
+  }
+  actions.gdSave = () => {
+    const F = document.querySelector('[data-guide]'); if (!F) return;
+    const T = plan(), c = cfg(), sources = { ...(c.sources || {}) };
+    const monthly = Math.round((parseMoney(F.monthly.value) || 0)); if (!monthly) { alert('Enter how much you want each month.'); return; }
+    const first = F.first ? [...F.querySelectorAll('[name=first]')].find((x) => x.checked)?.value : null;
+    for (const s of T.srcs) {
+      if (s.kind === 'pot') sources[s.id] = { ...(sources[s.id] || {}), role: s.id === first ? 'use' : 'suggest', how: 'line' };
+      if (s.a.type === 'isa' && F.isa) sources[s.id] = { ...(sources[s.id] || {}), role: F.isa.checked ? 'use' : 'suggest', how: 'interest' };
+    }
+    const when = [...F.querySelectorAll('[name=when]')].find((x) => x.checked)?.value;
+    const order = first ? [first, ...T.srcs.map((s) => s.id).filter((id) => id !== first)] : c.order;
+    api.store.apply({ type: 'setSettings', settings: { penTarget: { ...c, monthly, start: when === 'date' ? F.start.value || null : null, growth: { ...c.growth, mode: F.rise.checked ? 'inflation' : 'fixed' }, sources, order, guided: true } } });
+    location.hash = '#/target';
+  };
+  actions.gdSkip = () => { save({ guided: true }); location.hash = '#/target'; };
+
   // ---------------- the 6 April review
   function reviewView() {
     const T = plan();
@@ -432,7 +474,7 @@ export function installTarget(api) {
     if (!T || T.needDob || !T.rows.length) return views.target();
     const P = periods(T), S = stressTests(L(), todayISO(), dobOf()), E = estateAtEnd(L(), todayISO(), T);
     const c = T.cfg;
-    return `<header class="no-print"><a href="#/target" class="back">‹ Your plan</a><button class="link" data-act="tgPrint">Print or save as PDF</button></header>
+    return `<header class="no-print"><a href="#/target" class="back">‹ Your plan</a><span><button class="link" data-act="tgCSV">Spreadsheet for an adviser</button> <button class="link" data-act="tgPrint">Print or save as PDF</button></span></header>
       <article class="ip-report">
       <h1>Retirement income plan</h1>
       <p class="small">Prepared ${fmtDate(todayISO())} with Mark's Finance System. A model, not advice: figures depend on the assumptions below.</p>
@@ -501,6 +543,47 @@ export function installTarget(api) {
   actions.scLoad = (el) => { const x = (L().settings?.penScenarios || [])[+el.dataset.i]; if (!x) return; save(x.cfg); api.toast(`Your plan is now “${x.name}”`); location.hash = '#/target'; };
   actions.scDel = (el) => { const list = [...(L().settings?.penScenarios || [])]; const [x] = list.splice(+el.dataset.i, 1); if (x && confirm(`Delete “${x.name}”?`)) api.store.apply({ type: 'setSettings', settings: { penScenarios: list }, noUndo: true }); };
   actions.tgPrint = () => window.print();
+  actions.tgCSV = () => {
+    const T = plan(); if (!T || !T.rows.length) return;
+    const blob = new Blob(['\ufeff' + planCSV(L(), todayISO(), T)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Income plan ${todayISO()}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+
+  // ---------------- check the tax against HMRC's own calculator
+  function checkView() {
+    const T = plan();
+    if (!T || T.needDob || !T.rows.length) return views.target();
+    const y = taxYearOf(todayISO()), row = T.rows.find((r) => r.y === y);
+    const saved = JSON.parse(sessionStorage.getItem('tgCheck') || 'null');
+    const other = saved?.other ?? (row ? Math.round(row.other / Math.max(row.frac, 0.01)) : (T.rows[0].other ? Math.round(T.rows[0].other / Math.max(T.rows[0].frac, 0.01) / T.rows[0].k) : 3000000));
+    const savings = saved?.savings ?? 0;
+    const X = taxSteps(y, { other, savings, scot: T.scot });
+    const hmrc = saved?.hmrc ?? null;
+    const diff = hmrc != null ? hmrc - X.total : null;
+    return `${head('Check the tax', '', '#/target', 'Your plan')}
+      <p class="pad small ip-intro">Check the app's tax sums against HMRC's own calculator, for this tax year (${X.label}). Enter a year's income, see the app's working, then type the same figures into HMRC's calculator and compare.</p>
+      <section class="card"><div class="ip-fields">
+        <label class="ip-field"><span>Pensions and earnings £ a year (before tax)</span><input inputmode="decimal" data-on="change" data-act="tcOther" value="${Math.round(other / 100)}"></label>
+        <label class="ip-field"><span>Savings interest £ a year</span><input inputmode="decimal" data-on="change" data-act="tcSavings" value="${Math.round(savings / 100)}"></label></div>
+        <p class="small">${row ? "Filled in from your plan's income this year, for a full year: final salary, State Pension and the taxed part of what you take from pots." : 'Your plan hasn\'t started, so this is an example; change it to any income.'}</p></section>
+      <h2 class="pad ip-h">The app's working</h2>
+      <section class="card"><ul class="ip-kept">${X.steps.map((st) => `<li><span>${st.what}${st.rate ? ` at ${+(st.rate * 100).toFixed(2)}%` : ''}: ${gbp(st.amount)}</span><span>${st.rate ? gbp(st.tax) : '£0'}</span></li>`).join('')}
+        ${X.savings ? `<li><span>Tax on savings interest</span><span>${gbp(X.savings)}</span></li>` : ''}
+        <li class="ip-sum"><span><b>Income tax for the year</b></span><span><b>${gbp(X.total)}</b></span></li></ul>
+        ${T.scot ? '<p class="small">Scottish rates on pensions and earnings; savings at UK rates.</p>' : ''}${X.est.personalAllowance < 1257000 ? '<p class="small">Your personal allowance is reduced: income over £100,000 loses £1 of it for every £2.</p>' : ''}</section>
+      <h2 class="pad ip-h">Check it with HMRC</h2>
+      <section class="card"><ol class="ip-checklist"><li>Open <a href="https://www.gov.uk/estimate-income-tax" target="_blank" rel="noopener">Estimate your Income Tax</a> on GOV.UK (it opens in your browser; nothing is sent from here).</li>
+        <li>Enter ${gbp(other)} as pension income for the year${savings ? `, and ${gbp(savings)} of savings interest` : ''}${T.scot ? ', and say you live in Scotland' : ''}.</li>
+        <li>Type HMRC's Income Tax figure here:</li></ol>
+        <label class="ip-field"><span>HMRC's figure £</span><input inputmode="decimal" data-on="change" data-act="tcHmrc" value="${hmrc != null ? (hmrc / 100).toFixed(2) : ''}" placeholder="0.00"></label>
+        ${diff == null ? '' : Math.abs(diff) <= 500 ? `<p class="bill-ok">✓ The same, to within £5.</p>` : `<p class="bill-warn">${gbp(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} on HMRC's figure. Check you entered the same income, and that HMRC's includes no National Insurance (there's none on pension income) or other income. If it still differs, tell me what you entered.</p>`}
+        <p class="small">HMRC's calculator covers the current tax year only. For capital gains, HMRC also has a <a href="https://www.gov.uk/tax-sell-shares/work-out-your-gain" target="_blank" rel="noopener">shares calculator</a>.</p></section>`;
+  }
+  const tcSave = (patch) => { const c = JSON.parse(sessionStorage.getItem('tgCheck') || '{}'); sessionStorage.setItem('tgCheck', JSON.stringify({ ...c, ...patch })); api.render(); };
+  actions.tcOther = (el) => tcSave({ other: Math.max(0, parseMoney(el.value) || 0), hmrc: null });
+  actions.tcSavings = (el) => tcSave({ savings: Math.max(0, parseMoney(el.value) || 0), hmrc: null });
+  actions.tcHmrc = (el) => tcSave({ hmrc: el.value.trim() === '' ? null : parseMoney(el.value) });
   actions.tgGrowth2 = (el) => save({ growth: { ...cfg().growth, mode: el.dataset.v } });
   actions.tgLeftMoney = (el) => { sessionStorage.setItem('tgLeftMoney', el.dataset.v); api.render(); };
   actions.tgSaveTo = (el) => save({ save: { to: (el.value ?? el.dataset.v) || null } });

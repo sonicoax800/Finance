@@ -10,6 +10,7 @@ import { valueOf } from './invest.js';
 import { installRetire } from './ui-retire.js';
 import { installTarget } from './ui-target.js';
 import { installOdds } from './ui-odds.js';
+import { installPenImport } from './ui-penimport.js';
 import { INCREASE_MODES } from './retire.js';
 
 // Categorical series colours (validated for both themes; the legend list gives names and values)
@@ -23,6 +24,7 @@ export function installPension(api) {
   actions.penScot = (el) => api.store.apply({ type: 'setSettings', settings: { scottish: !!el.checked } });
   installTarget(api);
   installOdds(api);
+  installPenImport(api);
   const dob = () => L().settings?.dob || L().settings?.retire?.birthYear || null;
   const pct = (r, dp = 1) => (r == null || !isFinite(r) ? '—' : `${r < 0 ? '−' : r > 0 ? '+' : ''}${Math.abs(r * 100).toFixed(dp)}%`);
   const rate = (r) => (r == null || !isFinite(r) ? '—' : `${r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(1)}%`);
@@ -208,6 +210,7 @@ export function installPension(api) {
         ${mv ? `<div><span>Since ${short(mv.from)}</span><b class="${mv.gain < 0 ? 'neg' : 'pos'}">${pct(mv.pct)}</b><small class="small">${signed(mv.gain, cur)} growth</small></div>` : ''}
         ${o ? `<div><span>Growth a year</span><b class="${o.gain < 0 ? 'neg' : 'pos'}">${o.pa != null ? rate(o.pa) : pct(o.pct)}</b><small class="small">over ${yrs(o.from, o.to)}</small></div>` : ''}</div>
       <button class="primary wide" data-act="penValNew" data-id="${id}">Update value</button>
+      <label class="btn wide pi-pick">Import a statement (PDF or screenshot)<input type="file" accept="application/pdf,image/*" data-on="change" data-act="piFile" data-id="${id}" hidden></label>
       ${chart}
       ${o ? `<p class="small">From ${whole(o.start, cur)} on ${fmtDate(o.from)} to ${whole(o.end, cur)} on ${fmtDate(o.to)}: ${whole(Math.abs(o.paid), cur)} ${o.paid < 0 ? 'taken out' : 'paid in'}${a.ras && o.paid > 0 ? ' (with tax relief)' : ''} and ${signed(o.gain, cur)} growth. The yearly rate allows for when the money went in, like a savings rate.</p>` : ''}
       ${table}</section>`;
@@ -232,6 +235,7 @@ export function installPension(api) {
         ${latest.lump ? `<div><span>Lump sum</span><b>${fmt(latest.lump, cur)}</b></div>` : ''}</div>` : '<p>No estimate yet. Add the figures from your latest statement.</p>'}
       ${cetv || growthStat ? `<div class="stat-row">${cetv ? `<div><span>Pot size (transfer value)</span><b>${fmt(cetv.value, cur)}</b><small class="small">${fmtDate(cetv.date)}${g.cetvGrowth?.pa != null ? ` · ${pa(g.cetvGrowth.pa)}` : ''}</small></div>` : ''}${growthStat}</div>` : ''}
       <button class="primary wide" data-act="penValNew" data-id="${id}">Add statement</button>
+      <label class="btn wide pi-pick">Import a statement (PDF or screenshot)<input type="file" accept="application/pdf,image/*" data-on="change" data-act="piFile" data-id="${id}" hidden></label>
       ${chart}${cchart}
       ${g.all.length > g.st.length ? `<p class="foot">Growth compares estimates ${latest ? basisLabel(latest) : ''} only. Estimates for other ages or dates are in the list.</p>` : ''}
       ${table}</section>`;
