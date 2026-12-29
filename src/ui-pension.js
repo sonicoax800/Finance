@@ -93,7 +93,10 @@ export function installPension(api) {
     let body;
     if (tab === 'income') {
       const eaNote = ea ? `<p class="foot pad">${ea.date <= today ? `You've been able to take a pension pot since ${fmtDate(ea.date)} (age ${ea.age}).` : `You can usually take a pension pot from ${fmtDate(ea.date)} (age ${ea.age}).`}${ea.window ? ' The minimum age rises from 55 to 57 on 6 April 2028, unless a scheme gives you a protected pension age.' : ''}</p>` : '';
-      body = `${dobBit}${api.targetCard()}${R.incomeCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${eaNote}`;
+      body = `${dobBit}${api.targetSummary ? api.targetSummary() : api.targetCard()}
+        <details class="card ip-older" data-fold="older-income"><summary><b>Annuities and other ways to take your pots</b><small class="ip-blk">Compare annuity and drawdown, phases and tax-free cash for each pot</small></summary>
+          <p class="small">This view spreads each pot evenly to your end age, in today's money, to compare ways of taking it. Your income plan above is the one to go by: it fills your target year by year, with tax, so its figures differ.</p>
+          ${R.incomeCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}</details>${eaNote}`;
     } else if (tab === 'tax') {
       body = `${R.tfcCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${R.allowanceCard(s)}${R.estateCard(s)}`;
     } else {

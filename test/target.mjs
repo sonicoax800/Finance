@@ -1,7 +1,7 @@
 // Income target, tax year by tax year, in each year's money
 import assert from 'node:assert/strict';
 import { demoLedger } from '../src/demo.js';
-import { targetPlan, taxFor, periods, suggestions, maxTake } from '../src/target.js';
+import { targetPlan, taxFor, periods, suggestions, maxTake, stressTests, estateAtEnd, isasFirst, thisYear } from '../src/target.js';
 const today = '2026-12-28';
 const L = demoLedger(), dob = L.settings.dob;
 const sipp = L.accounts.find((a) => a.name === 'SIPP'), isa = L.accounts.find((a) => a.type === 'isa' && /stocks/i.test(a.name));
@@ -99,4 +99,30 @@ if (W.costs.annual) {
   assert.ok(W.rows.every((x) => x.left === x.net - x.cost));
 }
 console.log('INCOME PLAN OK');
+}
+{
+// stress tests, inheritance tax, this tax year, care costs
+const L = demoLedger(), dob = L.settings.dob;
+const T = targetPlan(L, today, dob);
+const S = stressTests(L, today, dob, { leave: 20000000, keep: [], keepIsas: true });
+const base = S.find((x) => x.id === 'base'), crash = S.find((x) => x.id === 'crash'), low = S.find((x) => x.id === 'low');
+assert.ok(crash.leftReal < base.leftReal && low.leftReal < base.leftReal, 'worse cases leave less');
+assert.ok((crash.take ?? 0) <= base.take && (low.take ?? 0) <= base.take, 'and allow less to be taken');
+// inheritance tax: pots, ISAs and the rest, less the bands at 40%
+const E = estateAtEnd(L, today, T);
+assert.equal(E.estate, E.pots + E.rest + E.other);
+assert.equal(E.tax, Math.round(Math.max(0, E.estate - E.bands) * 0.4));
+assert.equal(E.net, E.estate - E.tax);
+const I = isasFirst(L, today, dob, T);
+assert.ok(I.srcs.filter((s) => s.kind !== 'pot' && s.role === 'use').length >= 1);
+// this tax year: what's been taken from each pot this year
+const Y = thisYear(L, today, T);
+assert.equal(Y.label, '2026/27');
+assert.ok(Y.daysLeft > 0);
+// care costs from 85 raise what the plan must pay from that age
+const Cr = targetPlan(L, today, dob, { care: { on: true, age: 85, annual: 6000000 } });
+const r84 = Cr.rows.find((r) => r.age === 84), r85 = Cr.rows.find((r) => r.age === 85);
+assert.equal(r84.care, 0); assert.ok(r85.care > 6000000);
+assert.equal(r85.target - r85.care, T.rows.find((r) => r.age === 85).target);
+console.log('STRESS, IHT, CARE OK');
 }

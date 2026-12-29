@@ -10,6 +10,8 @@ import { estimateTax, taxRates } from './tax.js';
 import { pensionAccounts, kindOf } from './pension.js';
 import { incomePlan, planSettings, monthlyIn, potGrowthRate, taxFreeCash } from './retire.js';
 import { costLines } from './plan.js';
+import { NRB, RNRB, RNRB_TAPER } from './retire.js';
+import { inNetWorth } from './ledger.js';
 
 const YEAR = 365.25 * 86400000;
 const addMonths = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, Math.min(d, 28))).toISOString().slice(0, 10); };
@@ -77,7 +79,8 @@ export function costsByYear(L, today) {
 }
 
 export function targetPlan(L, today, dob, override = {}) {
-  const plan = planSettings(L), base = targetSettings(L);
+  const base = targetSettings(L), stress = override.stress || null;
+  const plan0 = planSettings(L), plan = stress?.inflation != null ? { ...plan0, inflation: stress.inflation } : plan0;
   const cfg = { ...base, ...override, growth: { ...base.growth, ...(override.growth || {}) }, shape: { ...base.shape, ...(override.shape || {}) }, save: { ...base.save, ...(override.save || {}) } };
   if (!dob || /^\d{4}$/.test(String(dob))) return { needDob: true };
   const P = incomePlan(L, today, dob);
@@ -100,7 +103,10 @@ export function targetPlan(L, today, dob, override = {}) {
     ...P.states.filter((x) => x.amount && x.from).map((x) => ({ id: 'state', a: x.a, from: x.from, base: x.amount, at: today, inc: x.inc })),
   ];
   const monthOf = (st, iso) => (iso < st.from ? 0 : (st.base / 12) * Math.pow(1 + st.inc / 100, Math.max(0, yearsBetween(st.at, iso))));
-  const srcs = targetSources(L, cfg, plan);
+  const srcs = targetSources(L, cfg, plan0);
+  // stress tests: lower growth on investments, or a fall in the first year
+  const invested = (s) => s.kind === 'pot' || ['isa', 'investment'].includes(s.a.type);
+  if (stress?.growth) for (const s of srcs) if (invested(s)) s.growth = Math.max(0, s.growth + stress.growth);
   const months = Math.max(0, Math.round(yearsBetween(today, start) * 12));
   for (const s of srcs) {
     let v = toBase(L, valueOf(L, s.id, today), currencyOf(L, s.id));
@@ -127,7 +133,8 @@ export function targetPlan(L, today, dob, override = {}) {
     state = Math.round(state); db = Math.round(db);
     const later = cfg.shape.kind === 'step' && age >= cfg.shape.age;
     const monthly = later ? cfg.shape.later : cfg.monthly;
-    const target = Math.round(monthly * 12 * targetAt(tyStart) * frac);
+    const care = cfg.care?.on && age >= (cfg.care.age || 85) ? Math.round((cfg.care.annual || 0) * targetAt(tyStart) * frac) : 0;
+    const target = Math.round(monthly * 12 * targetAt(tyStart) * frac) + care;
     // ISA top-ups each April, from a savings account, within the yearly allowance
     let isaIn = 0;
     if (y > taxYearOf(today)) for (const s of srcs) {
@@ -195,7 +202,9 @@ export function targetPlan(L, today, dob, override = {}) {
     if (saveTo && costs.annual && net > cost) { saved = Math.min(net - cost, Math.max(0, ISA_LIMIT - isaIn)); }
     // growth and charges on what's left (interest paid out isn't added)
     const bal = {};
+    const crash = stress?.crash && y === y0 ? 1 - stress.crash : 1;
     for (const s of srcs) {
+      if (crash !== 1 && invested(s)) s.bal = Math.round(s.bal * crash);
       const c = chargeOn(s, tyStart);
       const grew = interest[s.id] - (per[s.id]?.interest || 0);
       const ch = Math.round(s.bal * c / 100 * frac);
@@ -204,7 +213,7 @@ export function targetPlan(L, today, dob, override = {}) {
       if (s.bal < 100 && per[s.id] && s.runsOut == null) { s.runsOut = y; s.bal = 0; }
       bal[s.id] = Math.round(s.bal);
     }
-    rows.push({ y, label: tyLabel(y), age, from, frac, k: priceAt(tyStart), state, db, per, open, after, cash, other, savingsIncome, tax: t.tax, over: t.over, limit: t.limit, net, target, diff: net - target, bal, cost, left: net - cost, saved, later, isaIn });
+    rows.push({ y, label: tyLabel(y), age, from, frac, k: priceAt(tyStart), state, db, per, open, after, cash, other, savingsIncome, tax: t.tax, over: t.over, limit: t.limit, net, target, diff: net - target, bal, cost, left: net - cost, saved, later, isaIn, care });
   }
   const short = rows.filter((r) => r.diff < -1200);
   const end = rows[rows.length - 1];
@@ -270,7 +279,7 @@ const money = (p) => '£' + Math.round((p || 0) / 100).toLocaleString('en-GB');
 
 // What can I take? The most a month, level or more-early-less-later, while leaving an amount at the
 // end (in today's money). Pots are used biggest first, paying 40% if needed; your reserves are kept.
-export function maxTake(L, today, dob, { leave = 50000000, keep = [], keepIsas = true, kind = 'level', age = 75, later = 350000 } = {}) {
+export function maxTake(L, today, dob, { leave = 50000000, keep = [], keepIsas = true, kind = 'level', age = 75, later = 350000, stress = null, quick = false } = {}) {
   const T0 = targetPlan(L, today, dob);
   if (T0.needDob) return null;
   const sources = {}, order = [];
@@ -282,11 +291,76 @@ export function maxTake(L, today, dob, { leave = 50000000, keep = [], keepIsas =
     sources[s.id] = { ...(T0.cfg.sources?.[s.id] || {}), role, how: isa ? 'capital' : 'capital' };
     order.push(s.id);
   }
-  const run = (m) => targetPlan(L, today, dob, { monthly: m, sources, order, shape: { kind, age, later }, save: { to: null } });
+  const run = (m) => targetPlan(L, today, dob, { monthly: m, sources, order, shape: { kind, age, later }, save: { to: null }, ...(stress ? { stress } : {}) });
   const ok = (X) => !X.short.length && X.leftReal >= leave;
   let lo = 0, hi = 3000000;
   if (!ok(run(lo + 10000))) return { monthly: 0, X: run(0), sources, order, kind, age, later };
-  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (ok(run(m))) lo = m; else hi = m; }
+  for (let i = 0; i < (quick ? 15 : 24); i++) { const m = (lo + hi) / 2; if (ok(run(m))) lo = m; else hi = m; }
   const monthly = Math.floor(lo / 1000) * 1000;
   return { monthly, X: run(monthly), sources, order, kind, age, later };
+}
+
+// ---------- stress tests
+export const STRESS = [
+  { id: 'base', name: 'As planned', note: 'Your growth and inflation' },
+  { id: 'low', name: 'Lower returns', note: 'Investments grow 2% a year less', stress: { growth: -2 } },
+  { id: 'infl', name: 'Higher inflation', note: 'Inflation of 4% a year', stress: { inflation: 4 } },
+  { id: 'crash', name: 'Early 30% fall', note: 'Investments fall 30% in the first year, then recover at your rates', stress: { crash: 0.3 } },
+];
+export function stressTests(L, today, dob, take = null) {
+  return STRESS.map((x) => {
+    const T = targetPlan(L, today, dob, x.stress ? { stress: x.stress } : {});
+    const M = take ? maxTake(L, today, dob, { ...take, stress: x.stress, quick: true }) : null;
+    return { ...x, T, short: T.short.length, firstShort: T.firstShort, leftReal: T.leftReal, take: M?.monthly ?? null };
+  });
+}
+
+// ---------- inheritance tax at the end of the plan, in today's money
+// Pension pots count from 6 April 2027. Bands are frozen to April 2031, then assumed to rise with prices.
+export function estateAtEnd(L, today, T) {
+  const end = T.rows[T.rows.length - 1]; if (!end) return null;
+  const k = end.k;
+  const inPlan = new Set(T.srcs.map((s) => s.id));
+  let other = 0, home = 0;
+  for (const a of L.accounts.filter((x) => !x.closed && inNetWorth(x) && !inPlan.has(x.id))) {
+    if (a.type === 'pension') continue; // final salary pensions end with you
+    const v = toBase(L, valueOf(L, a.id, today), currencyOf(L, a.id));
+    if (a.type === 'property' && a.home !== false && !a.property?.let) home += v;
+    other += v;
+  }
+  const pots = T.srcs.filter((s) => s.kind === 'pot').reduce((t, s) => t + s.bal, 0) / k;
+  const rest = T.srcs.filter((s) => s.kind !== 'pot').reduce((t, s) => t + s.bal, 0) / k;
+  const est = L.settings?.estate || {};
+  // frozen bands lose value until April 2031, then keep pace
+  const shrink = Math.pow(1 + T.inflation / 100, Math.max(0, Math.min(2031, +end.from.slice(0, 4)) - +today.slice(0, 4)));
+  const nrb = NRB * (1 + (+est.transferNRB || 0)) / shrink;
+  const estate = pots + rest + other;
+  const taper = Math.max(0, (estate - RNRB_TAPER / shrink) / 2);
+  const rnrb = home > 0 ? Math.max(0, Math.min(RNRB * (1 + (+est.transferRNRB || 0)) / shrink, home) - taper) : 0;
+  const taxable = Math.max(0, estate - nrb - rnrb);
+  const tax = Math.round(taxable * 0.4);
+  return { pots: Math.round(pots), rest: Math.round(rest), other: Math.round(other), home: Math.round(home), estate: Math.round(estate), bands: Math.round(nrb + rnrb), tax, net: Math.round(estate - tax), potsTax: estate ? Math.round(tax * pots / estate) : 0, age: end.age + 1 };
+}
+// The same plan, with your ISAs and savings spent before your pots
+export function isasFirst(L, today, dob, T) {
+  const sources = { ...T.cfg.sources }, order = [];
+  for (const s of T.srcs.filter((x) => x.kind !== 'pot' && x.role !== 'off')) { sources[s.id] = { ...(sources[s.id] || {}), role: 'use', how: 'capital' }; order.push(s.id); }
+  for (const s of T.srcs) if (!order.includes(s.id)) order.push(s.id);
+  return targetPlan(L, today, dob, { sources, order });
+}
+
+// ---------- this tax year: what the plan says against what you've taken
+export function thisYear(L, today, T) {
+  const y = taxYearOf(today), row = T.rows.find((r) => r.y === y);
+  const from = `${y}-04-06`, to = `${y + 1}-04-05`;
+  const pots = T.srcs.filter((s) => s.kind === 'pot');
+  const items = pots.map((s) => {
+    const taken = -L.transactions.filter((t) => t.account === s.id && t.date >= from && t.date <= today && t.amount < 0).reduce((a, t) => a + t.amount, 0);
+    const planned = row?.per[s.id]?.cash || 0;
+    return { s, taken: toBase(L, taken, currencyOf(L, s.id)), planned, left: Math.max(0, planned - taken) };
+  }).filter((x) => x.taken || x.planned);
+  const daysLeft = Math.max(0, Math.round((Date.parse(to) - Date.parse(today)) / 86400000));
+  const firstEver = pots.every((s) => !L.transactions.some((t) => t.account === s.id && t.amount < 0 && t.date < from));
+  const contributing = pots.some((s) => s.a.pension?.status === 'active');
+  return { y, label: tyLabel(y), row, items, daysLeft, to, firstEver, contributing, started: T.start <= to };
 }

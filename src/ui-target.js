@@ -5,7 +5,7 @@
 //   #/target/take     what can I take, leaving an amount at the end
 //   #/target/left     your costs plan against this income, and what's left each month
 import { fmt, fmtDate, todayISO, parseMoney } from './ledger.js';
-import { targetPlan, targetSettings, periods, suggestions, maxTake, POT_MODES, ACCT_MODES, ROLES, ISA_LIMIT, tyLabel } from './target.js';
+import { targetPlan, targetSettings, periods, suggestions, maxTake, POT_MODES, ACCT_MODES, ROLES, ISA_LIMIT, tyLabel, STRESS, stressTests, estateAtEnd, isasFirst, thisYear } from './target.js';
 
 const C = { db: '#2a6fd0', state: '#8b6fd6', free: '#7fd1b4' };
 const SRC_COLORS = ['#13a37a', '#e3a72f', '#e0743a', '#5d8a99', '#c2549d', '#7a8f2e'];
@@ -54,12 +54,26 @@ export function installTarget(api) {
     return `<a class="card link-card target-link" href="#/target"><span><b>Your income plan: ${gbp(T.cfg.monthly)} a month after tax</b><small>${msg}${T.higher.length ? ` · 40% tax in ${T.higher.length} year${T.higher.length === 1 ? '' : 's'}` : ''}. Worked out step by step, with what you can take and what's left each month.</small></span><span class="chev">›</span></a>`;
   };
 
+  // the income plan at the top of Pensions › Income
+  api.targetSummary = () => {
+    const T = plan(); if (!T || T.needDob) return '';
+    if (!T.rows.length) return api.targetCard();
+    const r = showRow(T);
+    const msg = T.firstShort ? `<p class="bill-warn">Short from ${T.firstShort.label}. <a href="#/target">See ways to fill it</a>.</p>` : `<p class="bill-ok">✓ Met every year to ${T.rows[T.rows.length - 1].label}${T.higher.length ? '' : ', no 40% tax'}.</p>`;
+    return `<section class="card ip-summary"><div class="ip-ph"><b>Your income plan</b><span>${r.label}</span></div>
+      <p class="ip-sumline"><b>${gbp(perMonth(r, r.net))}</b> a month after tax · target ${gbp(perMonth(r, r.target))}</p>
+      ${bar(T, r, 16)}${msg}
+      <div class="ip-sumnav"><a class="btn primary" href="#/target">Open my plan</a><a class="btn" href="#/target/take">What can I take?</a></div></section>`;
+  };
+
   // ---------------- 1. the plan, worked out
   views.target = (arg) => {
     if (arg === 'periods') return periodsView();
     if (arg === 'order') return orderView();
     if (arg === 'take') return takeView();
     if (arg === 'left') return leftView();
+    if (arg === 'compare') return compareView();
+    if (arg === 'report') return reportView();
     const T = plan();
     if (!T || T.needDob) return `${head('Your income plan')}<section class="card"><p class="small">Add your date of birth on the Pensions tab first.</p></section>`;
     if (!T.rows.length) return `${head('Your income plan')}<section class="card"><p class="small">Your plan's end age has already passed. Change it under Pensions › Income.</p></section>`;
@@ -104,11 +118,16 @@ export function installTarget(api) {
       ${sugg.length ? `<h2 class="pad ip-h">Ways to fill the gap</h2><p class="pad small">From ${T.firstShort.label}, ${T.short.length} year${T.short.length === 1 ? '' : 's'} in all. Each option changes one thing.</p>
         <div class="ip-opts">${sugg.map((x, i) => `<section class="card ip-opt"><span><b>${esc(x.title)}</b><small>${esc(x.note)} ${x.left ? `Still short in ${x.left} year${x.left === 1 ? '' : 's'}.` : 'Then met every year.'}</small></span><button class="${i === 0 ? 'primary' : ''}" data-act="tgSugg" data-i="${i}">Use this</button></section>`).join('')}</div>` : ''}
       ${kept.length ? `<section class="card"><h3 class="ip-h3">Left untouched</h3><ul class="ip-kept">${kept.map((s) => `<li><span>${esc(s.a.name)}</span><span>${short(s.start)} at the start${s.role === 'suggest' ? ' · offered if short' : s.role === 'off' ? ' · kept' : ''}</span></li>`).join('')}</ul></section>` : ''}
+      ${yearCard(T)}
+      ${stressCard(T)}
+      ${careCard(T)}
       <nav class="ip-nav">
         <a class="card link-card ip-primary" href="#/target/take"><span><b>What can I take?</b><small>The most you can spend and still leave an amount at ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/left"><span><b>What's left each month</b><small>Your costs plan against this income, and what to do with the rest</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/periods"><span><b>How it changes over time</b><small>Each income as it starts, and your pots to ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/order"><span><b>Change the order or a pot</b><small>Which goes first, how it's taken, growth and charges</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/target/compare"><span><b>Saved plans</b><small>Keep versions of your plan and compare them side by side</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/target/report"><span><b>Plan report</b><small>One page to print or save as a PDF, for an adviser or family</small></span><span class="chev">›</span></a>
       </nav>
       <p class="foot pad">A guide, not advice. Tax uses each year's announced rates (savings interest at 24% from April 2027), thresholds frozen to April 2031 and rising with prices after. Tax-free cash stops once your lump sum allowance (${gbp(T.tfcAllowance)} left) is used.</p>`;
   };
@@ -225,6 +244,9 @@ export function installTarget(api) {
       <section class="card"><ul class="ip-kept">${X.srcs.map((s) => `<li><span>${esc(s.a.name)}${s.role === 'off' ? ', kept' : ''}</span><span>${fate(s)}</span></li>`).join('')}
         <li class="ip-sum"><span><b>Left at ${T.untilAge}</b></span><span><b>${short(X.leftReal)}</b></span></li></ul></section>
       ${X.higher.length ? `<p class="bill-warn pad">The catch: some income is taxed at 40% in ${X.higher.length} year${X.higher.length === 1 ? '' : 's'}, from ${X.higher[0].label}, because the pots pay more than your 20% band allows. Using some ISA interest instead keeps more at 20%.</p>` : '<p class="bill-ok pad">✓ No income taxed at 40%.</p>'}` : ''}
+      ${M?.monthly ? (() => { const S = stressTests(L(), todayISO(), dobOf(), { leave: tk.leave, keep, keepIsas: tk.keepIsas, kind: tk.kind, age: tk.age, later: tk.later }).filter((x) => x.stress);
+        return `<h2 class="pad ip-h">If things go worse than planned</h2><section class="card"><ul class="ip-kept">${S.map((x) => `<li><span><b>${x.name}</b><small class="ip-blk">${x.note}</small></span><span>${x.take ? gbp(x.take) : 'Not possible'}${step && x.take ? '<small class="ip-blk">until ' + tk.age + '</small>' : ''}</span></li>`).join('')}</ul>
+          <p class="foot">The most you could take in each case, leaving the same amount. Planning on the lowest of these gives you a margin.</p></section>${estateCard(X, 'on this plan')}`; })() : ''}
       <p class="foot pad">Pots are used biggest first, as needed, with a quarter of each slice tax-free. Uses your pots' growth and charges and your plan's inflation. A bad run of returns early on would lower these figures. Not advice.</p>`;
   }
 
@@ -278,6 +300,106 @@ export function installTarget(api) {
       <p class="foot pad">Costs come from Reports › Budgets › Costs from my last 12 months. Untick any that end, such as car finance, there.</p>`;
   }
 
+  // ---------------- this tax year: plan against what you've taken, and the checks for it
+  function yearCard(T) {
+    const Y = thisYear(L(), todayISO(), T);
+    const startsSoon = T.start <= `${Y.y + 2}-04-05`;
+    if (!Y.started && !startsSoon) return '';
+    const checks = [];
+    if (Y.started) checks.push(`<li>Take what's planned before <b>5 April ${Y.y + 1}</b> (${Y.daysLeft} days): the 20% band left unused this year doesn't carry over.</li>`);
+    if (Y.firstEver) checks.push(`<li>Your first withdrawal from a pot is often taxed on an emergency code. Claim the extra back with form P55 (or P53Z/P50Z), or wait for HMRC to adjust your code.</li>`);
+    if (Y.contributing) checks.push(`<li>Once you take taxable money from a pot, you can only pay in £10,000 a year to money purchase pensions (the money purchase annual allowance). Taking only tax-free cash doesn't trigger it.</li>`);
+    checks.push(`<li>Tell your provider how much to crystallise, and check the tax-free part is 25% of the slice.</li>`);
+    const rows = Y.items.map((x) => `<li><span>${esc(x.s.a.name)}</span><span>${gbp(x.taken)} of ${gbp(x.planned)}${x.left ? ` · ${gbp(x.left)} still to take` : ' ✓'}</span></li>`).join('');
+    return `<section class="card ip-year"><h3 class="ip-h3">${Y.started ? `This tax year, ${Y.label}` : `When your plan starts, ${tyLabel(taxYearStart(T))}`}</h3>
+      ${Y.started ? (rows ? `<ul class="ip-kept">${rows}</ul>` : '<p class="small">Nothing planned from your pots this year.</p>') : `<p class="small">Your plan starts on ${fmtDate(T.start)}. Each year, this card will show what's planned from each pot against what you've taken.</p>`}
+      <details class="tg-more" data-fold="checks" ${isOpen('checks') ? 'open' : ''}><summary>Things to check</summary><ul class="ip-checklist">${checks.join('')}</ul></details></section>`;
+  }
+  const taxYearStart = (T) => T.rows[0].y;
+
+  // ---------------- stress tests on the plan
+  function stressCard(T) {
+    const S = STRESS.filter((x) => x.stress).map((x) => ({ ...x, X: targetPlan(L(), todayISO(), dobOf(), { stress: x.stress }) }));
+    const line = (x) => x.X.short.length ? `<span class="neg">Short from ${x.X.firstShort.label}</span>` : '<span class="pos">✓ Still met</span>';
+    return `<section class="card"><h3 class="ip-h3">If things go worse than planned</h3>
+      <ul class="ip-kept">${S.map((x) => `<li><span><b>${x.name}</b><small class="ip-blk">${x.note}</small></span>${line(x)}</li>`).join('')}</ul>
+      <p class="foot"><a href="#/target/take">What can I take?</a> shows the safe amount in each case.</p></section>`;
+  }
+
+  // ---------------- later-life care
+  function careCard(T) {
+    const c = T.cfg.care || {};
+    return `<section class="card"><label class="check"><input type="checkbox" data-on="change" data-act="tgCare" ${c.on ? 'checked' : ''}> <b>Allow for care costs later in life</b></label>
+      ${c.on ? `<div class="ip-fields"><label class="ip-field"><span>From age</span><input inputmode="numeric" data-on="change" data-act="tgCareAge" value="${c.age || 85}"></label><label class="ip-field"><span>£ a year, today's money</span><input inputmode="decimal" data-on="change" data-act="tgCareAmt" value="${Math.round((c.annual || 6000000) / 100)}"></label></div>
+        <p class="foot">Added to what your plan must pay from that age, rising like your target. Residential care in England often costs £50,000 to £70,000 a year.</p>` : '<p class="foot">Adds a yearly cost from an age you choose, such as 85, so you can see whether your plan could pay for it.</p>'}</section>`;
+  }
+
+  // ---------------- inheritance: what your family gets
+  function estateCard(T, label) {
+    const E = estateAtEnd(L(), todayISO(), T); if (!E) return '';
+    const I = isasFirst(L(), todayISO(), dobOf(), T), EI = estateAtEnd(L(), todayISO(), I);
+    return `<section class="card"><h3 class="ip-h3">What your family gets${label ? `, ${label}` : ''}</h3>
+      <ul class="ip-kept"><li><span>Pension pots</span><span>${short(E.pots)}</span></li><li><span>ISAs, savings and investments</span><span>${short(E.rest)}</span></li><li><span>Home and everything else</span><span>${short(E.other)}</span></li>
+        <li><span>Inheritance tax</span><span class="${E.tax ? 'neg' : ''}">${E.tax ? '−' + short(E.tax) : '£0'}</span></li><li class="ip-sum"><span><b>To your family, at ${E.age}</b></span><span><b>${short(E.net)}</b></span></li></ul>
+      <p class="foot">In today's money. Pension pots count for inheritance tax from 6 April 2027. If you die after 75, whoever inherits a pot also pays income tax on what they take out. Tax-free bands (${short(E.bands)} here) are frozen to April 2031 and assumed to rise with prices after; uses any unused bands set under Estate.</p>
+      ${EI ? `<p class="small ip-cmp">If you spent your ISAs and savings <b>before</b> your pots: ${short(EI.net)} to your family, ${EI.tax ? `${short(EI.tax)} inheritance tax` : 'no inheritance tax'}${I.short.length !== T.short.length ? `, and your target is ${I.short.length < T.short.length ? 'met more often' : 'missed more often'}` : ''}.</p>` : ''}</section>`;
+  }
+
+  // ---------------- saved plans, side by side
+  function compareView() {
+    const T = plan();
+    if (!T || T.needDob || !T.rows.length) return views.target();
+    const saved = L().settings?.penScenarios || [];
+    const sum = (X) => ({ monthly: X.cfg.monthly, short: X.short.length, first: X.firstShort?.label, tax: X.tax, left: X.leftReal, higher: X.higher.length, est: estateAtEnd(L(), todayISO(), X) });
+    const cur = sum(T);
+    const crash = (over) => targetPlan(L(), todayISO(), dobOf(), { ...over, stress: { crash: 0.3 } });
+    const items = [{ name: 'Your plan now', cfg: null, m: cur, c: crash({}) }, ...saved.map((x, i) => { const X = targetPlan(L(), todayISO(), dobOf(), x.cfg); return { name: x.name, i, cfg: x.cfg, m: sum(X), c: crash(x.cfg) }; })];
+    const cell = (x) => `<section class="card ip-scen"><div class="ip-ph"><b>${esc(x.name)}</b>${x.cfg ? `<span><button class="link" data-act="scLoad" data-i="${x.i}">Use</button> · <button class="link" data-act="scDel" data-i="${x.i}">Delete</button></span>` : ''}</div>
+      <ul class="ip-kept"><li><span>Target</span><span>${gbp(x.m.monthly)} a month</span></li>
+      <li><span>Target met</span><span class="${x.m.short ? 'neg' : 'pos'}">${x.m.short ? `short from ${x.m.first}` : '✓ every year'}</span></li>
+      <li><span>Income tax, in all</span><span>${short(x.m.tax)}</span></li>
+      <li><span>Years with 40% tax</span><span>${x.m.higher}</span></li>
+      <li><span>Left at ${T.untilAge}, today's money</span><span>${short(x.m.left)}</span></li>
+      <li><span>To your family after IHT</span><span>${x.m.est ? short(x.m.est.net) : '—'}</span></li>
+      <li><span>With an early 30% fall</span><span class="${x.c.short.length ? 'neg' : 'pos'}">${x.c.short.length ? `short from ${x.c.firstShort.label}` : '✓ still met'}</span></li></ul></section>`;
+    return `${head('Saved plans', '', '#/target', 'Your plan')}
+      <section class="card"><label class="ip-field"><span>Save your plan as it is now</span><input id="scName" placeholder="e.g. Spend more until 70" maxlength="40"></label><button class="primary wide" data-act="scSave">Save this plan</button>
+      <p class="foot">Saves your target, order, how each pot is taken and your spending pattern. Growth and charges stay with each pension.</p></section>
+      <div class="ip-scens">${items.map(cell).join('')}</div>`;
+  }
+
+  // ---------------- a plan report to print or save as PDF
+  function reportView() {
+    const T = plan();
+    if (!T || T.needDob || !T.rows.length) return views.target();
+    const P = periods(T), S = stressTests(L(), todayISO(), dobOf()), E = estateAtEnd(L(), todayISO(), T);
+    const c = T.cfg;
+    return `<header class="no-print"><a href="#/target" class="back">‹ Your plan</a><button class="link" data-act="tgPrint">Print or save as PDF</button></header>
+      <article class="ip-report">
+      <h1>Retirement income plan</h1>
+      <p class="small">Prepared ${fmtDate(todayISO())} with Mark's Finance System. A model, not advice: figures depend on the assumptions below.</p>
+      <h2>Summary</h2>
+      <p>Target: <b>${gbp(c.monthly)} a month after tax</b> in today's money, ${growthWords(T)}${c.shape.kind === 'step' ? `, then ${gbp(c.shape.later)} from age ${c.shape.age}` : ''}${c.care?.on ? `, plus care of ${gbp(c.care.annual)} a year from ${c.care.age}` : ''}. Starts ${fmtDate(T.start)}, to age ${T.untilAge}.</p>
+      <p>${T.firstShort ? `The target is met until ${tyLabel(T.firstShort.y - 1)} and is short in ${T.short.length} year${T.short.length === 1 ? '' : 's'} from ${T.firstShort.label}.` : 'The target is met every year.'} ${T.higher.length ? `Some income is taxed at 40% in ${T.higher.length} year${T.higher.length === 1 ? '' : 's'}.` : 'No income is taxed at 40%.'} Income tax over the plan: ${short(T.tax)}. Left at ${T.untilAge}: ${short(T.leftReal)} in today's money${E ? `; ${short(E.net)} to family after ${E.tax ? short(E.tax) : 'no'} inheritance tax` : ''}.</p>
+      <h2>Assumptions</h2>
+      <ul>${T.srcs.map((s) => `<li>${esc(s.a.name)}: ${short(s.now)} now; ${ROLES[s.role].toLowerCase()}${s.role === 'use' ? `, ${(s.kind === 'pot' ? POT_MODES : ACCT_MODES)[s.how].toLowerCase()}` : ''}; growth ${s.growth}%${s.charge ? `, charges ${s.charge}%${s.charge2 != null && s.chargeFrom ? ` (${s.charge2}% from ${fmtDate(s.chargeFrom)})` : ''}` : ''}${s.kind === 'pot' ? (s.tfc ? '; a quarter of each slice tax-free' : '; already crystallised') : ''}.</li>`).join('')}
+        ${T.finals.filter((x) => x.amount).map((x) => `<li>${esc(x.a.name)}: ${gbp(x.amount)} a year from ${fmtDate(x.from)}.</li>`).join('')}
+        ${T.states.filter((x) => x.amount).map((x) => `<li>${esc(x.a.name)}: ${gbp(x.amount)} a year (today's money) from ${fmtDate(x.from)}.</li>`).join('')}
+        <li>Inflation ${T.inflation}% a year. Tax: each year's announced rates; thresholds frozen to April 2031 then rising with prices; savings interest taxed at 24% basic rate from April 2027. Lump sum allowance left: ${gbp(T.tfcAllowance)}.</li></ul>
+      <h2>How the income is made up</h2>
+      <div class="table-wrap"><table class="ip-table"><thead><tr><th>Years</th><th>Ages</th>${['Final salary', 'State Pension'].map((h) => `<th>${h}</th>`).join('')}<th>From pots and savings</th><th>Total</th><th>Target</th></tr></thead><tbody>
+        ${P.map((p) => { const r = p.show, f = (v) => gbp(today$(r, perMonth(r, v))); const fromSrc = Object.keys(r.after).filter((k) => k !== 'db' && k !== 'state').reduce((t, k) => t + r.after[k], 0); return `<tr><td>${p.first.label}${p.rows.length > 1 ? `–${p.last.label}` : ''}</td><td>${p.first.age}–${p.last.age}</td><td>${f(r.after.db || 0)}</td><td>${f(r.after.state || 0)}</td><td>${f(fromSrc)}</td><td>${f(r.net)}</td><td>${f(r.target)}</td></tr>`; }).join('')}
+      </tbody></table></div><p class="small">A month after tax, in today's money, for a typical year in each period.</p>
+      <h2>Stress tests</h2>
+      <table class="ip-table"><thead><tr><th>Case</th><th>Target</th><th>Left at ${T.untilAge}</th></tr></thead><tbody>
+        ${S.map((x) => `<tr><td>${x.name}<small>${x.note}</small></td><td>${x.short ? `short from ${x.firstShort.label}` : 'met'}</td><td>${short(x.leftReal)}</td></tr>`).join('')}</tbody></table>
+      <h2>Year by year</h2>
+      <div class="table-wrap"><table class="ip-table ip-wide"><thead><tr><th>Tax year</th><th>Age</th><th>Guaranteed</th><th>From pots</th><th>Tax-free</th><th>Tax</th><th>After tax</th><th>Target</th></tr></thead><tbody>
+        ${T.rows.map((r) => `<tr><td>${r.label}</td><td>${r.age}</td><td>${short(r.db + r.state)}</td><td>${short(Object.values(r.per).reduce((t, x) => t + x.cash, 0))}</td><td>${short(Object.values(r.per).reduce((t, x) => t + x.free, 0))}</td><td>${short(r.tax)}${r.over > 100 ? '*' : ''}</td><td>${short(r.net)}</td><td>${short(r.target)}</td></tr>`).join('')}
+      </tbody></table></div><p class="small">A year, in the pounds of each year. * Some income taxed at 40%.</p>
+      </article>`;
+  }
+
   // ---------------- actions
   actions.tgMonthly = (el) => { const v = parseMoney(el.value); if (v > 0) save({ monthly: v }); else api.render(); };
   actions.tgStartDate = (el) => save({ start: el.value || null });
@@ -302,6 +424,19 @@ export function installTarget(api) {
     save(over);
     api.toast('Plan updated');
   };
+  actions.tgCare = (el) => save({ care: { age: 85, annual: 6000000, ...(cfg().care || {}), on: el.checked } });
+  actions.tgCareAge = (el) => { const v = parseInt(el.value, 10); save({ care: { ...(cfg().care || {}), age: v > 50 && v < 110 ? v : 85 } }); };
+  actions.tgCareAmt = (el) => save({ care: { ...(cfg().care || {}), annual: Math.max(0, parseMoney(el.value) || 0) } });
+  const PLAN_KEYS = ['monthly', 'start', 'growth', 'shape', 'sources', 'order', 'save', 'care'];
+  actions.scSave = () => {
+    const name = (document.getElementById('scName')?.value || '').trim() || `Plan ${(L().settings?.penScenarios || []).length + 1}`;
+    const c = cfg(), snap = {}; for (const k of PLAN_KEYS) if (c[k] !== undefined) snap[k] = c[k];
+    api.store.apply({ type: 'setSettings', settings: { penScenarios: [...(L().settings?.penScenarios || []), { name, cfg: JSON.parse(JSON.stringify(snap)) }] }, noUndo: true });
+    api.toast(`Saved “${name}”`);
+  };
+  actions.scLoad = (el) => { const x = (L().settings?.penScenarios || [])[+el.dataset.i]; if (!x) return; save(x.cfg); api.toast(`Your plan is now “${x.name}”`); location.hash = '#/target'; };
+  actions.scDel = (el) => { const list = [...(L().settings?.penScenarios || [])]; const [x] = list.splice(+el.dataset.i, 1); if (x && confirm(`Delete “${x.name}”?`)) api.store.apply({ type: 'setSettings', settings: { penScenarios: list }, noUndo: true }); };
+  actions.tgPrint = () => window.print();
   actions.tgGrowth2 = (el) => save({ growth: { ...cfg().growth, mode: el.dataset.v } });
   actions.tgLeftMoney = (el) => { sessionStorage.setItem('tgLeftMoney', el.dataset.v); api.render(); };
   actions.tgSaveTo = (el) => save({ save: { to: (el.value ?? el.dataset.v) || null } });

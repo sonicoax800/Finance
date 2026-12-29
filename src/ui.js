@@ -401,6 +401,43 @@ function heroMoney(p) {
   const [whole, pence] = fmt(p).split('.');
   return `${esc(whole)}<span class="pence">.${pence}</span>`;
 }
+// How fresh each account's figures are: the latest entry or valuation. Statements come monthly for
+// bank accounts and cards, less often for investments and pensions, and yearly for property.
+const STALE_DAYS = { current: 35, credit: 35, savings: 35, cash: 35, loan: 45, isa: 100, investment: 100, pension: 400, property: 400 };
+let lastCache = { key: null, map: null };
+function lastUpdated(a, today) {
+  const L = store.ledger, key = `${today}:${L.transactions.length}:${L.valuations.length}:${L.transactions[L.transactions.length - 1]?.id || ''}`;
+  if (lastCache.key !== key || lastCache.L !== L) {
+    const map = new Map(), put = (id, d) => { if (id && d <= today && (!map.has(id) || d > map.get(id))) map.set(id, d); };
+    for (const t of L.transactions) { put(t.account, t.date); put(t.to, t.date); }
+    for (const v of L.valuations) put(v.account, v.date);
+    lastCache = { key, L, map };
+  }
+  return lastCache.map.get(a.id) || null;
+}
+function staleness(a, today) {
+  if (a.closed || (a.type === 'pension' && a.pension?.kind === 'db')) return null;
+  const d = lastUpdated(a, today); if (!d) return null;
+  const days = Math.round((Date.parse(today) - Date.parse(d)) / 86400000);
+  const limit = STALE_DAYS[a.type] ?? 60;
+  return days > limit ? { d, days } : null;
+}
+const ago = (days) => (days < 14 ? `${days} days` : days < 70 ? `${Math.round(days / 7)} weeks` : days < 730 ? `${Math.round(days / 30.4)} months` : `${Math.round(days / 365)} years`);
+const staleChip = (a, today) => { const st = staleness(a, today); return st ? `<span class="chip stale" title="Last entry ${fmtDate(st.d)}">Updated ${ago(st.days)} ago</span>` : ''; };
+notices.push(() => {
+  const today = todayISO();
+  const list = store.ledger.accounts.filter((a) => staleness(a, today));
+  return list.length ? `<a class="notice" href="#/stale"><b>${list.length} account${list.length === 1 ? '' : 's'} not updated for a while</b><span>${list.slice(0, 2).map((a) => esc(a.name)).join(', ')}${list.length > 2 ? '…' : ''}</span></a>` : '';
+});
+views.stale = () => {
+  const today = todayISO();
+  const list = store.ledger.accounts.map((a) => ({ a, st: staleness(a, today) })).filter((x) => x.st).sort((x, y) => y.st.days - x.st.days);
+  return `<header><a href="#/" class="back">‹ Accounts</a></header><h1 class="pad">Accounts to update</h1>
+    ${list.length ? `<p class="pad small">These have had no entries or valuations for longer than their statements usually take. Import a statement, or add a valuation.</p>
+    <ul class="list">${list.map(({ a, st }) => `<li><a class="row acct" href="${a.type === 'pension' ? `#/pension/${a.id}` : `#/acct/${a.id}`}"><span class="p"><b>${esc(a.name)}</b><small>Last entry ${fmtDate(st.d)}, ${ago(st.days)} ago</small></span><span class="chev">›</span></a></li>`).join('')}</ul>
+    <div class="pad"><a class="btn primary" href="#/bank">Import a statement</a></div>` : '<section class="card"><p class="small">✓ Every account is up to date.</p></section>'}`;
+};
+
 function acctRow(a, today) {
   const b = valueOf(store.ledger, a.id, today);
   const cur = currencyOf(store.ledger, a.id);
@@ -408,11 +445,11 @@ function acctRow(a, today) {
   const dbYear = a.type === 'pension' && a.pension?.kind === 'db' ? [...store.ledger.valuations].filter((v) => v.account === a.id && v.pension).sort((x, y) => y.date.localeCompare(x.date))[0] : null;
   if (a.type === 'pension') return `<li><a href="#/pension/${a.id}" class="row acct">
     <span class="mono" aria-hidden="true">${esc(initials(a))}</span>
-    <span class="p"><b>${esc(a.name)}</b>${meta ? `<small>${meta}</small>` : ''}</span>
+    <span class="p"><b>${esc(a.name)}</b>${meta || staleness(a, today) ? `<small>${meta}${staleChip(a, today)}</small>` : ''}</span>
     <span class="amt">${dbYear && !b ? `${fmt(dbYear.pension, cur)}<small class="per">a year</small>` : fmt(b, cur)}</span></a></li>`;
   return `<li><a href="#/acct/${a.id}" class="row acct">
     <span class="mono" aria-hidden="true">${esc(initials(a))}</span>
-    <span class="p"><b>${esc(a.name)}</b>${meta || a.maturity ? `<small>${meta}${a.maturity ? ' ' + maturityChip(a) : ''}</small>` : ''}</span>
+    <span class="p"><b>${esc(a.name)}</b>${meta || a.maturity || staleness(a, today) ? `<small>${meta}${a.maturity ? ' ' + maturityChip(a) : ''}${staleChip(a, today)}</small>` : ''}</span>
     <span class="amt ${b < 0 ? 'neg' : ''}">${fmt(b, cur)}</span></a></li>`;
 }
 

@@ -2,6 +2,14 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.62', date: '2026-12-29', items: [
+    'Stress tests: your income plan with lower returns, higher inflation and an early 30% fall, and the safe monthly figure in each.',
+    'What your family gets: what\'s left at the end after inheritance tax, with pension pots counted from April 2027, and the result if you spent ISAs before pots.',
+    'This tax year: planned against taken from each pot, what\'s still to take before 5 April, and checks for emergency tax and the money purchase annual allowance.',
+    'Saved plans side by side, an optional care cost later in life, and a plan report to print or save as a PDF.',
+    'Pensions › Income now leads with your income plan, with the older annuity and drawdown views folded underneath.',
+    'Accounts not updated for longer than their statements usually take are marked, with a notice listing them.',
+  ] },
   { v: '1.61', date: '2026-12-28', items: [
     'Your income plan, rebuilt as five screens: the plan worked out step by step; how it changes as each income starts; the order and each pot; what can I take; and what\'s left each month against your costs plan.',
     'It fills your target for you: guaranteed income first, then each pot up to the 40% line and ISA interest as needed, in your order. When there\'s a gap it suggests ways to fill it, each with its cost.',
