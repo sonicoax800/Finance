@@ -3,6 +3,7 @@ export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 Octobe
 
 export const CHANGES = [
   { v: '1.72', date: '2026-12-29', items: [
+    'Investment accounts are no longer flagged as not updated, like ISAs and pensions.',
     'Accounts: a switch at the top between At a glance (net worth, things to look at, this month\'s spending, what\'s coming up and your income plan) and All accounts. Each device remembers its choice.',
   ] },
   { v: '1.71', date: '2026-12-29', items: [

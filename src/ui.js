@@ -412,7 +412,7 @@ function heroMoney(p) {
 }
 // How fresh each account's figures are: the latest entry or valuation. Statements come monthly for
 // bank accounts and cards, less often for investments and pensions, and yearly for property.
-const STALE_DAYS = { current: 35, credit: 35, savings: 35, cash: 35, loan: 45, investment: 100, property: 400 };
+const STALE_DAYS = { current: 35, credit: 35, savings: 35, cash: 35, loan: 45, property: 400 };
 let lastCache = { key: null, map: null };
 function lastUpdated(a, today) {
   const L = store.ledger, key = `${today}:${L.transactions.length}:${L.valuations.length}:${L.transactions[L.transactions.length - 1]?.id || ''}`;
@@ -425,7 +425,7 @@ function lastUpdated(a, today) {
   return lastCache.map.get(a.id) || null;
 }
 function staleness(a, today) {
-  if (a.closed || a.type === 'isa' || a.type === 'pension') return null; // ISAs and pensions change too rarely to remind about
+  if (a.closed || ['isa', 'pension', 'investment'].includes(a.type)) return null; // ISAs, pensions and investments: checked by hand, from prices
   const d = lastUpdated(a, today); if (!d) return null;
   const days = Math.round((Date.parse(today) - Date.parse(d)) / 86400000);
   const limit = STALE_DAYS[a.type] ?? 60;
