@@ -314,9 +314,10 @@ function maturityChip(a, long = false) {
 // Totals by kind under net worth: cash to hand (current and savings accounts), ISAs and pensions
 function heroTotals(open, baseBal) {
   const sum = (types) => { const list = open.filter((a) => types.includes(a.type)); return list.length ? list.reduce((t, a) => t + baseBal(a), 0) : null; };
-  const parts = [['Available cash', sum(['current', 'savings']), '#/'], ['ISAs', sum(['isa']), '#/'], ['Pensions', sum(['pension']), '#/pensions']].filter(([, v]) => v !== null);
+  // shares outside ISAs and pensions (investment accounts); shares inside an ISA stay in the ISA figure
+  const parts = [['Available cash', sum(['current', 'savings']), '#/'], ['ISAs', sum(['isa']), '#/'], ['Shares', sum(['investment']), '#/shares'], ['Pensions', sum(['pension']), '#/pensions']].filter(([, v]) => v !== null);
   if (!parts.length) return '';
-  return `<div class="hero-totals">${parts.map(([k, v, h]) => `<a href="${h}"${k === 'Pensions' ? '' : ` data-act="jumpGroup" data-g="${k === 'ISAs' ? 'isa' : 'current'}"`}><span>${k}</span><b>${fmtWhole(v)}</b></a>`).join('')}</div>`;
+  return `<div class="hero-totals${parts.length > 3 ? ' four' : ''}">${parts.map(([k, v, h]) => `<a href="${h}"${k === 'Pensions' || k === 'Shares' ? '' : ` data-act="jumpGroup" data-g="${k === 'ISAs' ? 'isa' : 'current'}"`}><span>${k}</span><b>${fmtWhole(v)}</b></a>`).join('')}</div>`;
 }
 actions.jumpGroup = (el, e) => { e?.preventDefault?.(); const g = document.querySelector(`[data-group=${el.dataset.g}]`) || document.querySelector(`[data-group=savings]`); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 

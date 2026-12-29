@@ -6,6 +6,7 @@ export const CHANGES = [
     'Add shares you hold: the share, its code (such as SMWH), how many, what you paid and when, from Your shares, New account, or any investment or ISA account.',
     'Your shares (More): each share by its code, with today\'s price, value and gain, and charts of each share and the total over time.',
     'Share prices from a London code update once a day, with the last 100 days the first time, and pence converted to pounds automatically.',
+    'Accounts header: a Shares total beside Available cash, ISAs and Pensions.',
     'ISAs and pensions are no longer flagged as not updated.',
   ] },
   { v: '1.66', date: '2026-12-29', items: [
