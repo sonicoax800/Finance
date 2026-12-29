@@ -1,0 +1,10 @@
+Example Employer Ltd                     PAYSLIP
+Employee: A N Example        Pay Date: 28/11/2026      Tax Code: 1257L
+Payments                               Deductions
+Basic Salary   7,291.67               PAYE Tax   1,766.42
+Car Allowance   312.50                Employee NIC   258.91
+                                      Pension SS   570.31
+Total Gross Pay   7,604.17            Total Deductions   2,595.64
+Employer Pension   911.46
+Net Pay   5,008.53
+Year to date: Gross Pay TD 61,015.43   Tax Paid TD 14,140.02

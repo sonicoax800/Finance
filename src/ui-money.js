@@ -425,6 +425,8 @@ export function installMoney(api) {
     if (b.pick === 'add' && b.payer) out.txns.push({ id: uid('t'), date: s.due, account: b.payer, to: card, amount: -s.closing, payee: accountById(l, card)?.name || 'Card payment', memo: `Statement balance, due ${fmtDate(s.due)}`, category: null, cleared: false });
     return out;
   }
+  // each page's text of a PDF, read on this device
+  api.pdfPages = async (file) => (await pdfText(file)).split(PAGE_BREAK).map((t) => t.trim()).filter(Boolean);
   // the text of a PDF or a screenshot, read on this device
   api.readText = async (file) => {
     if (/\.pdf$/i.test(file.name || '') || file.type === 'application/pdf') return pdfText(file);

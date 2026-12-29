@@ -1232,3 +1232,15 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .big-field input { font-size: 20px; font-weight: 600; }
 .gd-form .ip-h3 { margin-top: 14px; } .gd-form .check-row { padding: 6px 0; } .gd-form input[type=date] { font: inherit; }
 .pi-form label.check-row, .gd-form label.check-row { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; }
+
+/* Pay records */
+.pt-list { list-style: none; margin: 0; padding: 0; } .pt-list li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line-2); }
+.pt-list li > span { flex: 1; min-width: 0; } .pt-l { display: block; font-size: 14px; overflow-wrap: anywhere; } .pt-list b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.pt-list select { flex: none; width: 150px; min-height: 40px; font: inherit; font-size: 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.pt-list select.set { border-color: var(--brand); background: var(--brand-soft); }
+.py-bars { display: flex; align-items: flex-end; gap: 4px; height: 170px; }
+.py-bar { flex: 1; min-width: 0; max-width: 60px; display: flex; flex-direction: column; gap: 0; padding: 0; border: 0; background: none; border-radius: 3px; overflow: hidden; }
+.py-bar span { display: block; width: 100%; flex: none; } .py-bar .net { background: #13a37a; } .py-bar .tax { background: #c45a2b; } .py-bar .ni { background: #e3a72f; } .py-bar .pen { background: #2a6fd0; }
+.py-flag { display: block; font-size: 12px; font-family: var(--sans); font-weight: 500; }
+.py-bar.sel { outline: 3px solid var(--ink); outline-offset: 1px; }
+.pad-x { margin-left: 16px; margin-right: 16px; }
