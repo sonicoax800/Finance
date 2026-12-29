@@ -63,7 +63,7 @@ export function installTarget(api) {
     return `<section class="card ip-summary"><div class="ip-ph"><b>Your income plan</b><span>${r.label}</span></div>
       <p class="ip-sumline"><b>${gbp(perMonth(r, r.net))}</b> a month after tax · target ${gbp(perMonth(r, r.target))}</p>
       ${bar(T, r, 16)}${msg}
-      <div class="ip-sumnav"><a class="btn primary" href="#/target">Open my plan</a><a class="btn" href="#/target/take">What can I take?</a></div></section>`;
+      <div class="ip-sumnav"><a class="btn primary" href="#/target">Open my plan</a><a class="btn" href="#/target/take">What can I take?</a><a class="btn" href="#/odds">Will it last?</a></div></section>`;
   };
 
   // ---------------- 1. the plan, worked out
@@ -122,6 +122,7 @@ export function installTarget(api) {
       ${stressCard(T)}
       ${careCard(T)}
       <nav class="ip-nav">
+        ${api.oddsLink ? api.oddsLink() : ''}
         <a class="card link-card ip-primary" href="#/target/take"><span><b>What can I take?</b><small>The most you can spend and still leave an amount at ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/left"><span><b>What's left each month</b><small>Your costs plan against this income, and what to do with the rest</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/periods"><span><b>How it changes over time</b><small>Each income as it starts, and your pots to ${T.untilAge}</small></span><span class="chev">›</span></a>

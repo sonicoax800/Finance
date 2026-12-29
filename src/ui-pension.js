@@ -9,6 +9,7 @@ import {
 import { valueOf } from './invest.js';
 import { installRetire } from './ui-retire.js';
 import { installTarget } from './ui-target.js';
+import { installOdds } from './ui-odds.js';
 import { INCREASE_MODES } from './retire.js';
 
 // Categorical series colours (validated for both themes; the legend list gives names and values)
@@ -20,6 +21,7 @@ export function installPension(api) {
   const L = () => api.L;
   const R = installRetire(api);
   installTarget(api);
+  installOdds(api);
   const dob = () => L().settings?.dob || L().settings?.retire?.birthYear || null;
   const pct = (r, dp = 1) => (r == null || !isFinite(r) ? '—' : `${r < 0 ? '−' : r > 0 ? '+' : ''}${Math.abs(r * 100).toFixed(dp)}%`);
   const rate = (r) => (r == null || !isFinite(r) ? '—' : `${r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(1)}%`);

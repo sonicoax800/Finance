@@ -1,0 +1,182 @@
+// Will the income plan last? The plan run on real UK history and on random runs built from it.
+// Everything here is worked out on the device; nothing is sent anywhere.
+import { HIST_FROM, HIST_TO, SHARES, GILTS, CASH, INFL } from './history-uk.js';
+import { targetPlan, targetSettings, clearPlanCache } from './target.js';
+
+export const ODDS_DEFAULT = { age: 90, conf: 90, show: 'pct', runs: 1000, guard: { on: false, cut: 10, floor: null, up: true, upPct: 10 } };
+export const CONFS = [80, 90, 95];
+const N_HIST = HIST_TO - HIST_FROM + 1;
+
+export function oddsSettings(L) {
+  const c = L.settings?.odds || {};
+  return { ...ODDS_DEFAULT, ...c, guard: { ...ODDS_DEFAULT.guard, ...(c.guard || {}) } };
+}
+
+// a small seeded random number generator, so the same futures come back each time and comparisons are fair
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const slice = (from, len) => {
+  const p = { shares: [], gilts: [], cash: [], infl: [] };
+  for (let i = 0; i < len; i++) { const j = (from + i) % N_HIST; p.shares.push(SHARES[j]); p.gilts.push(GILTS[j]); p.cash.push(CASH[j]); p.infl.push(INFL[j]); }
+  return p;
+};
+// Random futures: runs of 5 real years in a row, picked at random and joined, so a bad year keeps the
+// inflation and interest rates that came with it
+export function randomPaths(n, len, seed = 20261229, block = 5) {
+  const r = rng(seed), out = [];
+  for (let k = 0; k < n; k++) {
+    const p = { shares: [], gilts: [], cash: [], infl: [] };
+    while (p.shares.length < len) {
+      const s = slice(Math.floor(r() * N_HIST), Math.min(block, len - p.shares.length));
+      for (const key of Object.keys(p)) p[key].push(...s[key]);
+    }
+    out.push(p);
+  }
+  return out;
+}
+// Every start year with a full run of history after it
+export function historyPaths(len) {
+  const out = [];
+  for (let y = HIST_FROM; y + len - 1 <= HIST_TO; y++) out.push({ year: y, ...slice(y - HIST_FROM, len) });
+  return out;
+}
+
+const pctl = (xs, p) => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1) + 0.5)))]; };
+const invested = (s) => s.kind === 'pot' || ['isa', 'investment'].includes(s.a.type);
+
+// One run of the plan on one path, boiled down to what the screens need
+function one(L, today, dob, opts, path) {
+  const T = targetPlan(L, today, dob, { ...opts.override, monthly: opts.monthly, untilAge: opts.age, path, guard: opts.guard });
+  const real = T.rows.map((r) => Object.values(r.bal).reduce((a, v) => a + v, 0) / r.k);
+  const full = T.rows.filter((r) => r.frac > 0.99);
+  const lowMonth = full.length ? Math.min(...full.map((r) => r.net / 12 / r.k)) : 0;
+  return { ok: !T.short.length, shortAge: T.firstShort?.age ?? null, left: T.leftReal, real, cutYears: T.cutYears, upYears: T.upYears, lowMonth };
+}
+
+// What everything needs to run: the plan's settings, the guardrail baseline, the length in years
+export function prepare(L, today, dob, o = {}) {
+  const os = { ...oddsSettings(L), ...o, guard: { ...oddsSettings(L).guard, ...(o.guard || {}) } };
+  const cfg = targetSettings(L);
+  const monthly = o.monthly ?? cfg.monthly;
+  const T0 = targetPlan(L, today, dob, { ...(o.override || {}), monthly, untilAge: os.age });
+  if (T0.needDob) return { needDob: true };
+  const len = T0.rows.length;
+  const ids = T0.srcs.filter(invested).map((s) => s.id);
+  const base = T0.rows.map((r) => ids.reduce((t, id) => t + (r.bal[id] || 0), 0) / r.k);
+  const guard = os.guard.on ? { cut: os.guard.cut, floor: os.guard.floor ?? Math.round(monthly * 0.9), up: os.guard.up, upPct: os.guard.upPct, base } : null;
+  return { os, monthly, len, guard, T0, ages: T0.rows.map((r) => r.age), override: o.override || {}, age: os.age };
+}
+
+// The chance the plan lasts, and the spread of outcomes, over random futures
+export function odds(L, today, dob, o = {}) {
+  const P = prepare(L, today, dob, o);
+  if (P.needDob) return P;
+  const n = o.runs ?? P.os.runs;
+  const paths = randomPaths(n, P.len, o.seed);
+  const runs = paths.map((p) => one(L, today, dob, P, p));
+  const ok = runs.filter((r) => r.ok).length;
+  const fails = runs.filter((r) => !r.ok);
+  const fan = P.ages.map((age, i) => {
+    const xs = runs.map((r) => r.real[i]);
+    return { age, p10: pctl(xs, 0.1), p50: pctl(xs, 0.5), p90: pctl(xs, 0.9) };
+  });
+  // the bad case: the run at the 10th percentile of money left
+  const byLeft = [...runs].sort((a, b) => a.left - b.left);
+  const bad = byLeft[Math.floor(n * 0.1)];
+  return {
+    n, ok, pct: Math.round((ok / n) * 100), age: P.age, monthly: P.monthly, ages: P.ages,
+    shortAt: fails.length ? Math.round(fails.reduce((t, r) => t + (r.shortAge ?? 0), 0) / fails.length) : null,
+    fan, left: { p10: pctl(runs.map((r) => r.left), 0.1), p50: pctl(runs.map((r) => r.left), 0.5), p90: pctl(runs.map((r) => r.left), 0.9) },
+    bad: { shortAge: bad.shortAge, lowMonth: bad.lowMonth, cutYears: bad.cutYears },
+    cutYears: Math.round(pctl(runs.map((r) => r.cutYears), 0.5)), upYears: Math.round(pctl(runs.map((r) => r.upYears), 0.5)),
+    lowMonth: pctl(runs.map((r) => r.lowMonth), 0.1),
+    badIncome: oneRows(L, today, dob, P, paths[runs.indexOf(bad)]),
+    guard: P.guard ? { ...P.os.guard, floor: P.guard.floor } : null,
+  };
+}
+// Income each year on one path, in today's money, for the bar chart
+function oneRows(L, today, dob, P, path) {
+  const T = targetPlan(L, today, dob, { ...P.override, monthly: P.monthly, untilAge: P.age, path, guard: P.guard });
+  return T.rows.map((r) => ({ age: r.age, month: Math.round(r.net / 12 / r.k / Math.max(r.frac, 0.01)), want: Math.round(r.target / 12 / r.k / Math.max(r.frac, 0.01)), guarded: r.guarded, short: r.diff < -1200 }));
+}
+
+// The most a month that still lasts in at least `conf`% of futures
+export function safeAmount(L, today, dob, conf = 90, o = {}) {
+  const P0 = prepare(L, today, dob, o);
+  if (P0.needDob) return P0;
+  const n = Math.min(o.runs ?? 400, P0.os.runs);
+  const paths = randomPaths(n, P0.len, o.seed);
+  const pass = (m) => {
+    const P = prepare(L, today, dob, { ...o, monthly: m });
+    let ok = 0, need = Math.ceil((conf / 100) * n);
+    for (let k = 0; k < n; k++) { if (one(L, today, dob, P, paths[k]).ok) ok++; if (ok >= need) return true; if (ok + (n - k - 1) < need) return false; }
+    return ok >= need;
+  };
+  let lo = 0, hi = Math.max(P0.monthly * 2, 100000);
+  for (let i = 0; i < 14 && hi - lo > 2500; i++) { const m = (lo + hi) / 2; if (pass(m)) lo = m; else hi = m; }
+  return { conf, monthly: Math.floor(lo / 1000) * 1000, target: P0.monthly, runs: n };
+}
+
+// Every start year since 1900
+export function history(L, today, dob, o = {}) {
+  const P = prepare(L, today, dob, o);
+  if (P.needDob) return P;
+  const years = historyPaths(P.len).map((p) => {
+    const r = one(L, today, dob, P, p);
+    const sh5 = p.shares.slice(0, 5).reduce((t, x) => t * (1 + x), 1) - 1;
+    const in10 = Math.pow(p.infl.slice(0, 10).reduce((t, x) => t * (1 + x), 1), 1 / Math.min(10, p.infl.length)) - 1;
+    return { year: p.year, ok: r.ok, shortAge: r.shortAge, left: r.left, shares5: sh5, infl10: in10 };
+  });
+  return { len: P.len, age: P.age, years, ok: years.filter((y) => y.ok).length, worst: years.filter((y) => !y.ok).sort((a, b) => a.shortAge - b.shortAge || a.year - b.year).slice(0, 5) };
+}
+
+// What would change the odds most, each tried on its own on the same futures
+export function levers(L, today, dob, o = {}) {
+  const P = prepare(L, today, dob, o);
+  if (P.needDob) return P;
+  const n = Math.min(o.runs ?? 500, P.os.runs);
+  const paths = randomPaths(n, P.len, o.seed);
+  const rate = (x = {}) => {
+    const Q = prepare(L, today, dob, { ...o, ...x, override: { ...(o.override || {}), ...(x.override || {}) }, guard: { ...P.os.guard, ...(x.guard || {}) } });
+    const rs = paths.map((p) => one(L, today, dob, Q, p));
+    return { pct: Math.round((rs.filter((r) => r.ok).length / n) * 100), left: pctl(rs.map((r) => r.left), 0.5) };
+  };
+  const now = rate();
+  const cfg = targetSettings(L), T0 = P.T0;
+  const out = [];
+  const pots = T0.srcs.filter((s) => s.kind === 'pot');
+  const inv = T0.srcs.filter((s) => !s.cashLike);
+  const srcOver = (fn) => { const so = { ...(cfg.sources || {}) }; for (const s of T0.srcs) { const v = fn(s); if (v) so[s.id] = { ...(so[s.id] || {}), ...v }; } return { sources: so }; };
+  const m = P.monthly, f = (p) => '£' + Math.round(p / 100).toLocaleString('en-GB');
+  if (!P.os.guard.on) out.push({ id: 'guard', name: 'Add guardrails', note: `Spend ${P.os.guard.cut}% less in a year after investments fall, never below ${f(Math.round(m * 0.9))} a month.`, act: 'guard', ...rate({ guard: { on: true } }) });
+  const less = Math.max(0, m - 20000);
+  out.push({ id: 'less', name: `Start at ${f(less)} a month`, note: `${f(m - less)} a month less, every year.`, act: 'monthly', value: less, ...rate({ monthly: less }) });
+  if (cfg.shape.kind !== 'step') {
+    const later = Math.round((m * 0.85) / 5000) * 5000;
+    out.push({ id: 'step', name: 'Spend more early, less from 75', note: `${f(m)} until 75, then ${f(later)}. Your guaranteed pensions cover more of it by then.`, act: 'step', value: later, ...rate({ override: { shape: { kind: 'step', age: 75, later } } }) });
+  }
+  if (pots.length > 1) {
+    const small = [...pots].sort((a, b) => a.now - b.now)[0];
+    if (small.role !== 'off') out.push({ id: 'reserve', name: `Keep ${small.a.name} in reserve`, note: 'Leave it invested and untouched, as a back-up.', act: 'reserve', value: small.id, ...rate({ override: srcOver((s) => (s.id === small.id ? { role: 'off' } : null)) }) });
+    else out.push({ id: 'reserve', name: `Use ${small.a.name} as well`, note: 'Take from it when needed, instead of keeping it in reserve.', act: 'useReserve', value: small.id, ...rate({ override: srcOver((s) => (s.id === small.id ? { role: 'use', how: 'need' } : null)) }) });
+  }
+  if (inv.length) {
+    out.push({ id: 'more', name: 'More shares in your investments', note: 'All in shares: usually more left, but bad early years hurt more.', act: 'mix', value: 100, ...rate({ override: srcOver((s) => (!s.cashLike ? { shares: 100 } : null)) }) });
+    out.push({ id: 'fewer', name: 'Fewer shares in your investments', note: '40% shares, 60% gilts: steadier, but less growth.', act: 'mix', value: 40, ...rate({ override: srcOver((s) => (!s.cashLike ? { shares: 40 } : null)) }) });
+  }
+  for (const x of out) x.gain = x.pct - now.pct;
+  out.sort((a, b) => b.gain - a.gain || b.left - a.left);
+  return { now, levers: out, runs: n };
+}
+
+// One call for the worker
+export function runJob(job, L, today, dob, args) {
+  clearPlanCache();
+  if (job === 'odds') return odds(L, today, dob, args);
+  if (job === 'safe') return Object.fromEntries((args.confs || CONFS).map((c) => [c, safeAmount(L, today, dob, c, args)]));
+  if (job === 'history') return history(L, today, dob, args);
+  if (job === 'levers') return levers(L, today, dob, args);
+  throw new Error('unknown job ' + job);
+}

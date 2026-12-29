@@ -1,0 +1,225 @@
+// Pensions › Income › Your income plan › Will it last? Four screens:
+//   #/odds         the chance it lasts, or the safe amount; the spread of outcomes
+//   #/odds/years   every start year since 1900
+//   #/odds/levers  what improves your odds
+//   #/odds/guard   guardrails
+// The sums run in a background worker on the device (odds-worker.js); nothing is sent anywhere.
+import { todayISO } from './ledger.js';
+import { targetSettings, targetPlan } from './target.js';
+import { oddsSettings, CONFS, runJob } from './odds.js';
+import { HIST_FROM, HIST_TO } from './history-uk.js';
+
+export function installOdds(api) {
+  const { esc, actions, views } = api;
+  const L = () => api.L;
+  const gbp = (p) => '£' + Math.round((p || 0) / 100).toLocaleString('en-GB');
+  const short = (p) => { const v = Math.round((p || 0) / 100); return Math.abs(v) >= 1e6 ? `£${(v / 1e6).toFixed(1)}m` : Math.abs(v) >= 1e4 ? `£${Math.round(v / 1000)}k` : `£${v.toLocaleString('en-GB')}`; };
+  const dobOf = () => { const d = L().settings?.dob; return d && !/^\d{4}$/.test(String(d)) ? d : null; };
+  const os = () => oddsSettings(L());
+  const saveOdds = (patch) => api.store.apply({ type: 'setSettings', settings: { odds: { ...os(), ...patch, guard: { ...os().guard, ...(patch.guard || {}) } } }, noUndo: true, noAudit: true });
+  const tcfg = () => targetSettings(L());
+  const saveTarget = (patch) => api.store.apply({ type: 'setSettings', settings: { penTarget: { ...tcfg(), ...patch } } });
+  const saveSrcs = (fn) => { const c = tcfg(), so = { ...(c.sources || {}) }; const T = targetPlan(L(), todayISO(), dobOf(), {}); for (const s of T.srcs || []) { const v = fn(s); if (v) so[s.id] = { ...(so[s.id] || {}), ...v }; } saveTarget({ sources: so }); };
+
+  // ---------- background sums: remembered until anything changes
+  let rev = 0, worker = null, seq = 0;
+  const cache = new Map(), waiting = new Map();
+  api.store.on(() => { rev++; cache.clear(); });
+  const done = (key, val) => { cache.set(key, val); if (location.hash.startsWith('#/odds')) api.render(); };
+  const startWorker = () => {
+    if (worker !== null) return worker;
+    try { worker = typeof Worker === 'function' ? new Worker('./odds-worker.js') : false; } catch { worker = false; }
+    if (worker) {
+      worker.onmessage = (e) => { const w = waiting.get(e.data.id); if (!w) return; waiting.delete(e.data.id); done(w.key, e.data.error ? { error: e.data.error } : e.data.result); };
+      worker.onerror = () => { worker.terminate?.(); worker = false; for (const w of waiting.values()) local(w.key, w.msg); waiting.clear(); };
+    }
+    return worker;
+  };
+  const local = (key, m) => setTimeout(() => { try { done(key, runJob(m.job, m.L, m.today, m.dob, m.args)); } catch (err) { done(key, { error: String(err.message || err) }); } }, 30);
+  const get = (job, args = {}) => {
+    const dob = dobOf(); if (!dob) return { needDob: true };
+    const key = rev + '|' + job + '|' + JSON.stringify(args);
+    if (cache.has(key)) return cache.get(key);
+    cache.set(key, null);
+    const m = { id: ++seq, job, L: L(), today: todayISO(), dob, args };
+    const w = startWorker();
+    if (w) { waiting.set(m.id, { key, msg: m }); try { w.postMessage(m); } catch { waiting.delete(m.id); local(key, m); } }
+    else local(key, m);
+    return null;
+  };
+  const busy = (what = 'Working it out') => `<section class="card od-busy" aria-live="polite"><span class="od-spin" aria-hidden="true"></span><span>${what}: running your plan through ${os().runs.toLocaleString('en-GB')} futures…</span></section>`;
+  const failed = (r) => `<section class="card"><p class="bill-warn">Couldn't work this out: ${esc(r.error)}</p></section>`;
+
+  const head = (title, back = '#/odds', backLabel = 'Will it last?') => `<header><a href="${back}" class="back">‹ ${backLabel}</a><a class="link" href="#/help/pensions">Help</a></header><h1 class="pad">${title}</h1>`;
+  const guardArgs = () => { const g = os().guard; return g.on ? { guard: g } : { guard: { on: false } }; };
+  const base = () => ({ age: os().age, ...guardArgs() });
+
+  // ---------- 1. Will it last?
+  const ring = (pct) => { const c = 238.8; return `<svg class="od-ring" width="92" height="92" viewBox="0 0 92 92" role="img" aria-label="${pct}%"><circle cx="46" cy="46" r="38" fill="none" stroke="var(--line-2)" stroke-width="10"/><circle cx="46" cy="46" r="38" fill="none" stroke="${pct >= 85 ? 'var(--series-in)' : pct >= 70 ? '#e3a72f' : 'var(--bad)'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c}" transform="rotate(-90 46 46)"/><text x="46" y="53" text-anchor="middle" font-size="23" font-weight="700" fill="currentColor" font-family="var(--serif)">${pct}%</text></svg>`; };
+  const fanChart = (O, endAge = O.age) => {
+    const W = 330, H = 190, l = 44, r = 6, t = 10, b = 26, f = O.fan;
+    const max = Math.max(...f.map((x) => x.p90), 1);
+    const step = max > 4e8 ? 2e8 : max > 2e8 ? 1e8 : max > 8e7 ? 5e7 : 2e7;
+    const top = Math.ceil(max / step) * step;
+    const X = (i) => l + (W - l - r) * (f.length > 1 ? i / (f.length - 1) : 0), Y = (v) => t + (H - t - b) * (1 - v / top);
+    const line = (k) => f.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(x[k]).toFixed(1)}`).join(' ');
+    const band = `${line('p90')} ${[...f].reverse().map((x, j) => `L${X(f.length - 1 - j).toFixed(1)} ${Y(x.p10).toFixed(1)}`).join(' ')} Z`;
+    let grid = ''; for (let v = 0; v <= top; v += step) grid += `<line x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line-2)"/><text x="${l - 5}" y="${Y(v) + 3}" text-anchor="end" font-size="10" fill="var(--muted)">${short(v)}</text>`;
+    const ticks = f.map((x, i) => ({ x, i })).filter(({ x, i }) => i === 0 || i === f.length - 1 || (x.age % 10 === 0 && i < f.length - 3));
+    return `<svg class="od-fan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your money in today's money: middle outcome ${short(f[f.length - 1].p50)} at ${f[f.length - 1].age}; 8 in 10 futures between ${short(f[f.length - 1].p10)} and ${short(f[f.length - 1].p90)}">${grid}
+      <path d="${band}" fill="var(--series-in)" fill-opacity=".16"/><path d="${line('p10')}" fill="none" stroke="#c46a2b" stroke-width="2" stroke-dasharray="5 4"/><path d="${line('p50')}" fill="none" stroke="var(--series-line)" stroke-width="2.5"/>
+      ${ticks.map(({ x, i }) => `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === f.length - 1 ? 'end' : 'middle'}" font-size="10" fill="var(--muted)">${i === f.length - 1 ? endAge : x.age}</text>`).join('')}</svg>`;
+  };
+  const mixCard = () => {
+    const T = targetPlan(L(), todayISO(), dobOf(), {});
+    const inv = (T.srcs || []).filter((s) => !s.cashLike);
+    const cash = (T.srcs || []).filter((s) => s.cashLike);
+    const pick = (T.srcs || []).filter((s) => s.kind === 'pot' || ['isa', 'investment'].includes(s.a.type));
+    const opts = [0, 20, 40, 60, 80, 100];
+    return `<details class="card od-mix" data-fold="odMix"><summary><b>How your money is invested</b><small>${inv.map((s) => `${esc(s.a.name)} ${s.shares}% shares`).join(', ')}${cash.length ? `; ${cash.map((s) => esc(s.a.name)).join(', ')} in cash` : ''}. Tap to change.</small></summary>
+      <p class="small">Shares, with the rest in gilts (UK government bonds). The odds use what each actually returned in the past; your charges come off as in your plan.</p>
+      ${pick.map((s) => `<label class="ip-field"><span>${esc(s.a.name)}</span><select data-on="change" data-act="odMix" data-id="${s.id}" aria-label="${esc(s.a.name)}: how it's invested">${s.kind === 'pot' ? '' : `<option value="cash" ${s.cashLike ? 'selected' : ''}>Cash</option>`}${opts.map((o) => `<option value="${o}" ${!s.cashLike && s.shares === o ? 'selected' : ''}>${o}% shares</option>`).join('')}</select></label>`).join('')}
+      ${cash.length ? `<p class="small">Cash savings and cash ISAs earn what cash paid each year.</p>` : ''}</details>`;
+  };
+  const howCard = () => `<p class="foot pad">How this works: your plan, with its tax, charges and income, is run on ${os().runs.toLocaleString('en-GB')} futures made from real UK returns and inflation, ${HIST_FROM} to ${HIST_TO}, joined in runs of 5 years so bad years keep the inflation that came with them. Your final salary pensions rise with prices up to 5% a year, the State Pension by at least 2.5%, and tax thresholds follow prices after April 2031. In a bad year the plan uses anything you haven't kept in reserve, paying 40% if it must. "Lasts" means your income target is met every year to ${os().age}. Past returns don't promise future ones: this is a guide, not advice. Data: Jordà-Schularick-Taylor Macrohistory Database, CC BY-NC-SA 4.0.</p>`;
+
+  views.odds = (arg) => {
+    if (arg === 'years') return yearsView();
+    if (arg === 'levers') return leversView();
+    if (arg === 'guard') return guardView();
+    const o = os(), c = tcfg();
+    if (!dobOf()) return `${head('Will it last?', '#/target', 'Your plan')}<section class="card"><p class="small">Add your date of birth on the Pensions tab first.</p></section>`;
+    const amt = o.show === 'amt';
+    const O = get('odds', base());
+    const S = amt ? get('safe', { ...base(), confs: CONFS }) : null;
+    let res = '';
+    if (!amt) {
+      if (!O) res = busy();
+      else if (O.error) res = failed(O);
+      else if (O.needDob) res = '';
+      else res = `<div class="od-res">${ring(O.pct)}<p><b>Lasts to ${o.age} in ${O.pct} of 100 futures.</b>${O.pct < 100 ? ` In the other ${100 - O.pct}, money runs short${O.shortAt ? `, at ${O.shortAt} on average` : ''}.` : ''}</p></div>
+        <p class="od-note ${O.pct >= 85 ? 'ok' : 'warn'}">${O.pct >= 95 ? 'Very safe. You may be able to spend more: switch to Safe monthly amount to see how much.' : O.pct >= 85 ? 'Good: planners usually aim for 85% or more, and adjust if markets go badly.' : O.pct >= 70 ? 'Below the usual 85%. See what improves your odds, below.' : 'A real risk of running short. See what improves your odds, below.'}</p>`;
+    } else {
+      const s = S && !S.error ? S[o.conf] : null;
+      res = `<p class="small od-q">How sure do you want to be?</p>
+        <div class="seg small od-seg" role="radiogroup" aria-label="How sure">${CONFS.map((v, i) => `<button role="radio" aria-checked="${o.conf === v}" class="${o.conf === v ? 'on' : ''}" data-act="odConf" data-v="${v}">${v}%<small>${['Some risk', 'Usual', 'Very safe'][i]}</small></button>`).join('')}</div>
+        ${!S ? busy('Finding your safe amount') : S.error ? failed(S) : `<div class="od-safe"><small>${o.conf}% sure it lasts to ${o.age}, you can take</small><b>${gbp(s.monthly)} <span>a month</span></b><small>${s.monthly >= c.monthly ? `${gbp(s.monthly - c.monthly)} more than` : `${gbp(c.monthly - s.monthly)} less than`} your ${gbp(c.monthly)} target</small>
+          ${Math.abs(s.monthly - c.monthly) >= 1000 ? `<button class="od-use" data-act="odUse" data-v="${s.monthly}">Use this as my target</button>` : ''}</div>`}`;
+    }
+    const fan = O && !O.error && !O.needDob ? `<h2 class="pad ip-h">What your money could do</h2><p class="pad small">Pensions, ISAs and savings together, in today's money.</p>
+      <section class="card">${fanChart(O)}
+        <ul class="od-key"><li><i class="mid"></i><span>Middle outcome</span><b>${short(O.fan[O.fan.length - 1].p50)} at ${o.age}</b></li>
+        <li><i class="band"></i><span>8 in 10 futures end in here</span><b>${short(O.fan[O.fan.length - 1].p10)} to ${short(O.fan[O.fan.length - 1].p90)}</b></li>
+        <li><i class="bad"></i><span>A bad case, 1 in 10</span><b>${O.fan[O.fan.length - 1].p10 < 1000000 ? `runs out${O.bad.shortAge ? ` at ${O.bad.shortAge}` : ''}` : `${short(O.fan[O.fan.length - 1].p10)} left`}</b></li></ul></section>` : '';
+    return `${head('Will it last?', '#/target', 'Your plan')}
+      <section class="card od-top">
+        <p class="small">${gbp(c.monthly)} a month after tax${c.shape.kind === 'step' ? `, ${gbp(c.shape.later)} from ${c.shape.age}` : ''}, ${c.growth.mode === 'inflation' ? 'rising with inflation' : 'rising as in your plan'}${o.guard.on ? ', with guardrails' : ''}</p>
+        <div class="ip-stepper"><span>Plan to age</span><button data-act="odAge" data-v="-1" aria-label="Younger">−</button><b>${o.age}</b><button data-act="odAge" data-v="1" aria-label="Older">+</button></div>
+        <div class="seg small od-seg" role="radiogroup" aria-label="Show the answer as"><button role="radio" aria-checked="${!amt}" class="${amt ? '' : 'on'}" data-act="odShow" data-v="pct">Chance it lasts</button><button role="radio" aria-checked="${amt}" class="${amt ? 'on' : ''}" data-act="odShow" data-v="amt">Safe monthly amount</button></div>
+        ${res}
+      </section>
+      ${fan}
+      <nav class="ip-nav">
+        <a class="card link-card" href="#/odds/years"><span><b>Every start year since ${HIST_FROM}</b><small>What would have happened if you'd retired then</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/odds/levers"><span><b>What improves your odds</b><small>Each change, ranked by how much it helps</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/odds/guard"><span><b>Guardrails</b><small>${o.guard.on ? `On: ${o.guard.cut}% less after a bad year` : 'Spend a little less after bad years'}</small></span><span class="chev">›</span></a>
+      </nav>
+      ${mixCard()}
+      ${howCard()}`;
+  };
+
+  // ---------- 2. Every start year
+  const yearsView = () => {
+    const H = get('history', base());
+    if (!H) return `${head('If you\'d retired in…')}${busy('Running every start year')}`;
+    if (H.error) return `${head('If you\'d retired in…')}${failed(H)}`;
+    if (H.needDob || !H.years.length) return `${head('If you\'d retired in…')}<section class="card"><p class="small">Your plan is longer than the history there is to test it on. Try a lower age to plan to.</p></section>`;
+    const pick = +sessionStorage.getItem('odYear') || (H.worst[0]?.year ?? H.years[0].year);
+    const y = H.years.find((x) => x.year === pick) || H.years[0];
+    const cls = (x) => (x.ok ? 'ok' : x.shortAge > 85 ? 'late' : 'early');
+    const pc = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v * 100))}%`;
+    const story = y.ok ? `Your plan lasted to ${H.age}, with ${short(y.left)} left in today's money.` : `Money ran short at ${y.shortAge}: your income kept rising with prices while your investments couldn't keep up.`;
+    return `${head('If you\'d retired in…')}
+      <p class="pad small ip-intro">Your plan, started in every year from ${H.years[0].year} to ${H.years[H.years.length - 1].year}, with what markets and prices actually did next. <b>${H.ok} of ${H.years.length} lasted to ${H.age}.</b></p>
+      <section class="card"><div class="od-grid" role="group" aria-label="Start years">${H.years.map((x) => `<button class="${cls(x)} ${x.year === y.year ? 'sel' : ''}" data-act="odYear" data-v="${x.year}" aria-label="${x.year}: ${x.ok ? 'lasted' : `short at ${x.shortAge}`}" aria-pressed="${x.year === y.year}">${String(x.year).slice(2)}</button>`).join('')}</div>
+        <div class="od-legend"><span><i class="ok"></i>Lasted</span><span><i class="late"></i>Short after 85</span><span><i class="early"></i>Short by 85</span></div></section>
+      <section class="card od-year ${cls(y)}"><div class="od-yh"><b>Retiring in ${y.year}</b><span>${y.ok ? `✓ Lasted to ${H.age}` : `Short at ${y.shortAge}`}</span></div>
+        <p class="small">${story}</p>
+        <div class="od-facts"><div><small>Shares, first 5 years</small><b>${pc(y.shares5)}</b></div><div><small>Inflation, first 10</small><b>${(y.infl10 * 100).toFixed(1)}% a year</b></div><div><small>Left at ${H.age}</small><b>${short(y.left)}</b></div></div></section>
+      ${H.worst.length ? `<h2 class="pad ip-h">The hardest starts</h2><section class="card od-worst">${H.worst.map((w) => `<button data-act="odYear" data-v="${w.year}"><span><b>${w.year}</b><small>Shares ${pc(w.shares5)} over 5 years, inflation ${(w.infl10 * 100).toFixed(1)}% a year</small></span><span class="bad">short at ${w.shortAge}</span></button>`).join('')}</section>` : `<p class="pad bill-ok">✓ Every start year lasted.</p>`}
+      <p class="foot pad">Uses UK returns and inflation from ${HIST_FROM} to ${HIST_TO}, so only start years with ${H.len} full years of history after them are shown. In today's money.</p>`;
+  };
+
+  // ---------- 3. What improves your odds
+  const leversView = () => {
+    const V = get('levers', { ...base(), runs: os().runs });
+    if (!V) return `${head('What improves your odds')}${busy('Trying each change')}`;
+    if (V.error) return `${head('What improves your odds')}${failed(V)}`;
+    if (V.needDob) return head('What improves your odds');
+    return `${head('What improves your odds')}
+      <p class="pad small ip-intro">Your plan lasts in <b>${V.now.pct} of 100</b> futures now. Each change below is tried on its own, on the same futures, so the differences are fair.</p>
+      <div class="od-levers">${V.levers.map((x) => `<section class="card od-lever"><div class="od-lh"><b>${esc(x.name)}</b><span class="${x.gain > 0 ? 'up' : x.gain < 0 ? 'down' : ''}">${V.now.pct}% → ${x.pct}%</span></div>
+        <div class="od-meter" aria-hidden="true"><i style="width:${Math.min(V.now.pct, x.pct)}%"></i><i class="${x.gain >= 0 ? 'add' : 'lose'}" style="width:${Math.abs(x.gain)}%"></i></div>
+        <p class="small">${esc(x.note)} Typically ${short(x.left)} left at ${os().age}${x.left !== V.now.left ? `, ${x.left > V.now.left ? 'up' : 'down'} from ${short(V.now.left)}` : ''}.</p>
+        ${x.gain > 0 || x.act === 'guard' ? `<button data-act="odLever" data-a="${x.act}" data-v="${x.value ?? ''}">${x.act === 'guard' ? 'Set up guardrails' : 'Use this'}</button>` : ''}</section>`).join('')}</div>
+      <p class="foot pad">Tried on ${V.runs.toLocaleString('en-GB')} futures. "Use this" changes your income plan; you can change it back on the plan's screens.</p>`;
+  };
+
+  // ---------- 4. Guardrails
+  const guardView = () => {
+    const g = os().guard, c = tcfg();
+    const floor = g.floor ?? Math.round(c.monthly * 0.9);
+    const O = get('odds', { age: os().age, guard: { ...g, on: true, floor } });
+    const O0 = get('odds', { age: os().age, guard: { on: false } });
+    const sw = (on, act, label) => `<button role="switch" aria-checked="${on}" class="od-switch ${on ? 'on' : ''}" data-act="${act}" aria-label="${label}"><i></i></button>`;
+    const stats = !O || !O0 ? busy('Testing the guardrails') : O.error ? failed(O) : `<div class="od-stats">
+        <div><small>Chance it lasts</small><b>${O.pct}%</b><small>${O0.pct}% without</small></div>
+        <div><small>Years with a cut</small><b>${O.cutYears}</b><small>of ${O.fan.length}, typical future</small></div>
+        <div><small>Lowest month, bad case</small><b>${gbp(O.lowMonth)}</b><small>1 in 10 futures</small></div>
+        <div><small>Left at ${os().age}, typical</small><b>${short(O.left.p50)}</b><small>${short(O0.left.p50)} without</small></div></div>`;
+    const bars = O && !O.error ? (() => {
+      const xs = O.badIncome, max = Math.max(...xs.map((x) => Math.max(x.month, x.want)), 1);
+      return `<h2 class="pad ip-h">Your income, year by year</h2><p class="pad small">In a bad-case future (1 in 10), in today's money, with guardrails.</p>
+        <section class="card"><div class="od-bars" role="img" aria-label="Monthly income each year in a bad case">${xs.map((x) => `<i class="${x.short ? 'short' : x.guarded === 'cut' ? 'cut' : x.guarded === 'up' ? 'up' : ''}" style="height:${Math.max(2, x.month / max * 100).toFixed(0)}%" title="${x.age}: ${gbp(x.month)}"></i>`).join('')}</div>
+        <div class="od-axis"><span>${xs[0].age}</span><span>${xs[Math.floor(xs.length / 2)].age}</span><span>${xs[xs.length - 1].age}</span></div>
+        <div class="od-legend"><span><i class="ok"></i>Full target</span><span><i class="late"></i>Cut year</span><span><i class="up"></i>Rise</span><span><i class="early"></i>Short</span></div></section>`;
+    })() : '';
+    return `${head('Guardrails')}
+      <p class="pad small ip-intro">Simple rules for bad and good years. When they're on, the odds and your safe amount use them, and the plan shows what to take each April.</p>
+      <section class="card od-guard">
+        <div class="od-row"><b>Use guardrails</b>${sw(g.on, 'odGuardOn', 'Use guardrails')}</div>
+        <div class="od-sub"><b>After a bad year, spend</b><small>A bad year: your investments fell in value</small>
+          <div class="ip-stepper"><button data-act="odCut" data-v="-5" aria-label="Smaller cut">−</button><b>${g.cut}% less</b><button data-act="odCut" data-v="5" aria-label="Bigger cut">+</button></div></div>
+        <div class="od-sub"><b>Never go below</b><small>In today's money</small>
+          <div class="ip-stepper"><button data-act="odFloor" data-v="-5000" aria-label="Lower">−</button><b>${gbp(floor)} a month</b><button data-act="odFloor" data-v="5000" aria-label="Higher">+</button></div></div>
+        <div class="od-row"><span><b>After a good run, give yourself a rise</b><small>${g.upPct}% extra in a year when your investments are 20% above where your plan expected</small></span>${sw(g.up, 'odGuardUp', 'Rise after good years')}</div>
+      </section>
+      <h2 class="pad ip-h">What it does to your plan</h2>
+      ${stats}${bars}`;
+  };
+
+  // ---------- actions
+  actions.odAge = (el) => saveOdds({ age: Math.max(70, Math.min(105, os().age + +el.dataset.v)) });
+  actions.odShow = (el) => saveOdds({ show: el.dataset.v });
+  actions.odConf = (el) => saveOdds({ conf: +el.dataset.v });
+  actions.odUse = (el) => { saveTarget({ monthly: +el.dataset.v }); api.toast(`Your target is now ${gbp(+el.dataset.v)} a month`); };
+  actions.odYear = (el) => { sessionStorage.setItem('odYear', el.dataset.v); api.render(); };
+  actions.odMix = (el) => saveSrcs((s) => (s.id === el.dataset.id ? { shares: el.value === 'cash' ? 'cash' : +el.value } : null));
+  actions.odGuardOn = () => saveOdds({ guard: { on: !os().guard.on } });
+  actions.odGuardUp = () => saveOdds({ guard: { up: !os().guard.up } });
+  actions.odCut = (el) => saveOdds({ guard: { cut: Math.max(5, Math.min(30, os().guard.cut + +el.dataset.v)) } });
+  actions.odFloor = (el) => { const g = os().guard, f = g.floor ?? Math.round(tcfg().monthly * 0.9); saveOdds({ guard: { floor: Math.max(0, f + +el.dataset.v) } }); };
+  actions.odLever = (el) => {
+    const a = el.dataset.a, v = el.dataset.v;
+    if (a === 'guard') { saveOdds({ guard: { on: true } }); location.hash = '#/odds/guard'; return; }
+    if (a === 'monthly') saveTarget({ monthly: +v });
+    else if (a === 'step') saveTarget({ shape: { kind: 'step', age: 75, later: +v } });
+    else if (a === 'reserve') saveSrcs((s) => (s.id === v ? { role: 'off' } : null));
+    else if (a === 'useReserve') saveSrcs((s) => (s.id === v ? { role: 'use', how: 'need' } : null));
+    else if (a === 'mix') saveSrcs((s) => (!s.cashLike ? { shares: +v } : null));
+    api.toast('Your plan has been changed');
+  };
+
+  // the link from the income plan
+  api.oddsLink = () => `<a class="card link-card ip-primary" href="#/odds"><span><b>Will it last?</b><small>The chance your plan lasts, tested on real UK markets since ${HIST_FROM}</small></span><span class="chev">›</span></a>`;
+}

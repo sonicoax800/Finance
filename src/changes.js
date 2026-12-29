@@ -2,6 +2,14 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.63', date: '2026-12-29', items: [
+    'Will it last? Your income plan tested on real UK shares, gilts, cash and inflation since 1900: the chance it lasts to an age you choose, or the most you can take and still be 80%, 90% or 95% sure.',
+    'What your money could do: the middle outcome and the range 8 in 10 futures fall in, in today\'s money.',
+    'Every start year since 1900: what would have happened if you\'d retired then, and the hardest starts.',
+    'What improves your odds: each change tried on the same 1,000 futures and ranked, with Use this to change your plan.',
+    'Guardrails: spend less after a bad year, never below a floor, and a rise after a good run.',
+    'Set how each pot and ISA is invested, from cash to all shares. Everything is worked out on your device.',
+  ] },
   { v: '1.62', date: '2026-12-29', items: [
     'Stress tests: your income plan with lower returns, higher inflation and an early 30% fall, and the safe monthly figure in each.',
     'What your family gets: what\'s left at the end after inheritance tax, with pension pots counted from April 2027, and the result if you spent ISAs before pots.',
