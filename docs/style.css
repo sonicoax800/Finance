@@ -1256,3 +1256,7 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 
 .hero-totals.four { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; }
 @media (min-width: 700px) { .hero-totals.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.py-fix { list-style: none; margin: 4px 0 8px; padding: 0; } .py-fix li { border-top: 1px solid var(--line-2); padding: 8px 0; display: grid; gap: 6px; }
+.py-fixrow { display: flex; gap: 6px; } .py-fixrow select, .py-fixrow input { flex: 1; min-width: 0; min-height: 40px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); padding: 0 8px; }
+.py-docs li > span { display: flex; align-items: center; gap: 6px; }

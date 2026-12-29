@@ -312,13 +312,20 @@ export function installMoney(api) {
     return true;
   }
   // Text-based PDF statements: the text is read on this device with PDF.js, line by line
-  async function pdfText(blob) {
+  // forms: also the PDF's title and what's typed into any form boxes (HMRC's P11D and P60 are forms)
+  async function pdfText(blob, { forms = false } = {}) {
     const lib = await import(/* @vite-ignore */ new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
     lib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
     const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, disableFontFace: true }).promise;
     const out = [];
+    let title = '';
+    if (forms) { try { const m = await doc.getMetadata(); title = [m?.info?.Title, m?.info?.Subject].filter(Boolean).join(' '); } catch { /* none */ } }
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
+      if (forms) {
+        if (title) out.push(title);
+        try { for (const an of await page.getAnnotations()) { const v = an.fieldValue ?? an.textContent?.join?.(' '); if (typeof v === 'string' && v.trim()) out.push(`${an.alternativeText || an.fieldName || ''} ${v}`.trim()); } } catch { /* no form boxes */ }
+      }
       const tc = await page.getTextContent();
       const rows = new Map();
       // words on one printed line can sit at slightly different heights (a bold amount beside
@@ -426,7 +433,8 @@ export function installMoney(api) {
     return out;
   }
   // each page's text of a PDF, read on this device
-  api.pdfPages = async (file) => (await pdfText(file)).split(PAGE_BREAK).map((t) => t.trim()).filter(Boolean);
+  // one entry per page, blank ones (scans) included so page numbers stay right
+  api.pdfPages = async (file) => (await pdfText(file, { forms: true })).split(PAGE_BREAK).slice(0, -1).map((t) => t.trim());
   // the text of a PDF or a screenshot, read on this device
   api.readText = async (file) => {
     if (/\.pdf$/i.test(file.name || '') || file.type === 'application/pdf') return pdfText(file);

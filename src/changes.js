@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.71', date: '2026-12-29', items: [
+    'Pay records: P11Ds and P60s are recognised more reliably, including from form boxes and the PDF\'s title, with more ways of writing the tax year.',
+    'Anything undated or not recognised is listed before saving, to choose what it is and its date or tax year; Change corrects one already saved.',
+  ] },
   { v: '1.68', date: '2026-12-29', items: [
     'Add shares you hold: the share, its code (such as SMWH), how many, what you paid and when, from Your shares, New account, or any investment or ISA account.',
     'Your shares (More): each share by its code, with today\'s price, value and gain, and charts of each share and the total over time.',
