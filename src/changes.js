@@ -2,6 +2,9 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.72', date: '2026-12-29', items: [
+    'Accounts: a switch at the top between At a glance (net worth, things to look at, this month\'s spending, what\'s coming up and your income plan) and All accounts. Each device remembers its choice.',
+  ] },
   { v: '1.71', date: '2026-12-29', items: [
     'Pay records: P11Ds and P60s are recognised more reliably, including from form boxes and the PDF\'s title, with more ways of writing the tax year.',
     'Anything undated or not recognised is listed before saving, to choose what it is and its date or tax year; Change corrects one already saved.',

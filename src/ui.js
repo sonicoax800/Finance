@@ -34,6 +34,7 @@ import { installSetup } from './ui-setup.js';
 import { installInbox } from './ui-inbox.js';
 import { installPay } from './ui-pay.js';
 import { installShares } from './ui-shares.js';
+import { installGlance, homeMode } from './ui-glance.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
@@ -68,7 +69,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -352,7 +353,17 @@ function accountsView() {
   for (const a of open) if (!pinIds.has(a.id)) (groups[a.type] ||= []).push(a);
   const closed = L.accounts.filter((a) => a.closed);
   const spark = series.slice(-24).map((p) => p.value);
+  const glance = homeMode() === 'glance' && api.glanceView;
+  const modeSeg = `<div class="seg small home-mode" role="radiogroup" aria-label="Show"><button role="radio" aria-checked="${!!glance}" class="${glance ? 'on' : ''}" data-act="homeMode" data-v="glance">At a glance</button><button role="radio" aria-checked="${!glance}" class="${glance ? '' : 'on'}" data-act="homeMode" data-v="all">All accounts</button></div>`;
+  const todo = hide.has('notices') ? '' : todoCard([
+      ...notices.map((fn) => { try { return fn() || ''; } catch (e) { return ''; } }),
+      noRate.length ? `<a class="notice" href="#/settings"><b>Set an exchange rate for ${noRate.join(', ')}</b><span>Settings</span></a>` : '',
+      due.length ? `<a class="notice" href="#/bills"><b>${due.length} scheduled payment${due.length > 1 ? 's' : ''} due</b><span>Review</span></a>` : '',
+      ...maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`),
+    ].filter(Boolean));
+  const pinsHtml = pins.length ? `<div class="group-head"><h2>Favourites</h2><span></span></div><ul class="list accts">${pins.map((a) => acctRow(a, today)).join('')}</ul>` : '';
   return `<header class="top"><h1>Accounts</h1><button class="icon" data-act="newAccount" aria-label="Add account">＋</button></header>
+    ${modeSeg}
     <section class="hero">
       <div class="hero-label">Net worth today</div>
       <div class="hero-value">${heroMoney(net)}</div>
@@ -360,14 +371,9 @@ function accountsView() {
       ${spark.length > 2 && !hide.has('chart') ? chart((h) => sparkline(h, spark, { color: 'var(--brass)' })) : ''}
       ${heroTotals(open, baseBal)}
     </section>
-    ${hide.has('notices') ? '' : todoCard([
-      ...notices.map((fn) => { try { return fn() || ''; } catch (e) { return ''; } }),
-      noRate.length ? `<a class="notice" href="#/settings"><b>Set an exchange rate for ${noRate.join(', ')}</b><span>Settings</span></a>` : '',
-      due.length ? `<a class="notice" href="#/bills"><b>${due.length} scheduled payment${due.length > 1 ? 's' : ''} due</b><span>Review</span></a>` : '',
-      ...maturing.map((a) => `<a class="notice" href="#/acct/${a.id}"><b>${esc(a.name)}</b><span>${maturityChip(a)}</span></a>`),
-    ].filter(Boolean))}
+    ${glance ? api.glanceView({ todo, pins: pinsHtml }) : `${todo}
     ${pinnedReports.length ? `<div class="home-reps">${pinnedReports.map((r) => `<button class="chip-btn" data-act="homeRep" data-id="${r.id}">${esc(r.name)}</button>`).join('')}</div>` : ''}
-    ${pins.length ? `<div class="group-head"><h2>Favourites</h2><span></span></div><ul class="list accts">${pins.map((a) => acctRow(a, today)).join('')}</ul>` : ''}
+    ${pinsHtml}
 
     ${Object.keys(ACCOUNT_TYPES).filter((t) => groups[t]).map((t) => {
       const sub = groups[t].filter(inNetWorth).reduce((s, a) => s + baseBal(a), 0);
@@ -375,7 +381,7 @@ function accountsView() {
       return `<div class="group-head" data-group="${t}"><h2>${ACCOUNT_TYPES[t]}</h2><span>${fmt(sub)}</span></div>
       <ul class="list accts">${groups[t].map((a) => acctRow(a, today)).join('')}</ul>`;
     }).join('')}
-    ${closed.length && !hide.has('closed') ? `<details><summary>Closed accounts (${closed.length})</summary><ul class="list accts">${closed.map((a) => acctRow(a, today)).join('')}</ul></details>` : ''}
+    ${closed.length && !hide.has('closed') ? `<details><summary>Closed accounts (${closed.length})</summary><ul class="list accts">${closed.map((a) => acctRow(a, today)).join('')}</ul></details>` : ''}`}
     <p class="center"><button class="link" data-act="homeEdit">Customise this screen</button></p>
     <button class="fab" data-act="newTxn" aria-label="New transaction">＋</button>`;
 }

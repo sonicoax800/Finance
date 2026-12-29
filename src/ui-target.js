@@ -55,6 +55,15 @@ export function installTarget(api) {
   };
 
   // the income plan at the top of Pensions › Income
+  // one line for the home screen: the target, this tax year, and the chance it lasts
+  api.targetLine = () => {
+    const T = plan();
+    if (!T || T.needDob || !T.rows.length) return '';
+    if (!L().settings?.penTarget) return `<a class="card link-card" href="#/target"><span><b>Your income plan</b><small>Set it up: three questions</small></span><span class="chev">›</span></a>`;
+    const y = taxYearOf(todayISO()), r = T.rows.find((x) => x.y === y), O = api.oddsNow ? api.oddsNow() : null;
+    const status = !r ? `Starts ${fmtDate(T.start)}` : r.diff < -1200 ? `${gbp(-r.diff)} short this tax year` : 'On track this tax year';
+    return `<a class="card link-card gl-plan" href="#/target"><span><b>Income plan: ${gbp(T.cfg.monthly)} a month</b><small>${status}${O ? ` · lasts in ${O.pct}% of futures` : ''}</small></span><span class="chev">›</span></a>`;
+  };
   api.targetSummary = () => {
     const T = plan(); if (!T || T.needDob) return '';
     if (!T.rows.length) return api.targetCard();
