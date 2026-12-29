@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.68', date: '2026-12-29', items: [
+    'Add shares you hold: the share, its ticker, how many, what you paid and when, from More, New account, or any investment or ISA account.',
+    'ISAs and pensions are no longer flagged as not updated.',
+  ] },
   { v: '1.66', date: '2026-12-29', items: [
     'Pay records (More): add your payslips, P60s and P11Ds as PDFs. One big PDF is split into a PDF for each pay date, kept in your OneDrive app folder and listed by tax year to open.',
   ] },

@@ -33,6 +33,7 @@ import { installRecords } from './ui-records.js';
 import { installSetup } from './ui-setup.js';
 import { installInbox } from './ui-inbox.js';
 import { installPay } from './ui-pay.js';
+import { installShares } from './ui-shares.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
@@ -67,7 +68,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -404,7 +405,7 @@ function heroMoney(p) {
 }
 // How fresh each account's figures are: the latest entry or valuation. Statements come monthly for
 // bank accounts and cards, less often for investments and pensions, and yearly for property.
-const STALE_DAYS = { current: 35, credit: 35, savings: 35, cash: 35, loan: 45, isa: 100, investment: 100, pension: 400, property: 400 };
+const STALE_DAYS = { current: 35, credit: 35, savings: 35, cash: 35, loan: 45, investment: 100, property: 400 };
 let lastCache = { key: null, map: null };
 function lastUpdated(a, today) {
   const L = store.ledger, key = `${today}:${L.transactions.length}:${L.valuations.length}:${L.transactions[L.transactions.length - 1]?.id || ''}`;
@@ -417,7 +418,7 @@ function lastUpdated(a, today) {
   return lastCache.map.get(a.id) || null;
 }
 function staleness(a, today) {
-  if (a.closed || (a.type === 'pension' && a.pension?.kind === 'db')) return null;
+  if (a.closed || a.type === 'isa' || a.type === 'pension') return null; // ISAs and pensions change too rarely to remind about
   const d = lastUpdated(a, today); if (!d) return null;
   const days = Math.round((Date.parse(today) - Date.parse(d)) / 86400000);
   const limit = STALE_DAYS[a.type] ?? 60;
@@ -1036,7 +1037,7 @@ function openAccount(id) {
   if (a.type === 'pension' && api.editPension) { api.editPension(a.id); return; }
   const tf = isTaxFree(a);
   const wrap = modal(id ? 'Edit account' : 'New account', `<form class="form">
-    ${id ? '' : '<button type="button" class="pen-switch" data-pen>Adding a pension? <b>Use Pensions</b> to set up a pension pot or a final salary scheme ›</button>'}
+    ${id ? '' : '<button type="button" class="pen-switch" data-pen>Adding a pension? <b>Use Pensions</b> to set up a pension pot or a final salary scheme ›</button><button type="button" class="pen-switch" data-shares>Adding shares you already hold? <b>Add shares</b>: the share, how many, and what you paid ›</button>'}
     <label><span>Name</span><input name="name" value="${esc(a.name)}" required autocomplete="off"></label>
     <label><span>Type</span><select name="type">${Object.entries(ACCOUNT_TYPES).filter(([k]) => k !== 'pension').map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label><span>Provider</span><input name="institution" value="${esc(a.institution)}" placeholder="e.g. Nationwide" autocomplete="off"></label>
@@ -1060,6 +1061,7 @@ function openAccount(id) {
   </form>`);
   const form = $('form', wrap);
   $('[data-pen]', form)?.addEventListener('click', () => { closeModal(); api.newPension?.(); });
+  $('[data-shares]', form)?.addEventListener('click', () => { closeModal(); setTimeout(() => api.addShares?.(), 200); });
   let tfTouched = a.taxFree !== undefined;
   form.taxFree.addEventListener('change', () => { tfTouched = true; });
   form.type.addEventListener('change', () => { if (!tfTouched) form.taxFree.checked = ['isa', 'pension'].includes(form.type.value); });
@@ -1347,6 +1349,7 @@ function moreView() {
       row('#/data', 'down', 'b', 'Data in and out', api.inboxCount?.() ? `<i class="count">${api.inboxCount()}</i>` : '<small>statements, Excel, Quicken</small>'),
       row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),
       row('#', 'plus', 'g', 'Add an account', '', 'newAccount'),
+      row('#', 'invest', 'g', 'Add shares you hold', '', 'addShares'),
     ])}
     ${group('Understand my money', [
       row('#/review', 'review', 'g', 'Monthly review'),

@@ -31,7 +31,7 @@ export function installInvest(api) {
     const cur = currencyOf(l, a.id);
     if (a.type === 'pension' && !hasHoldings(l, a.id)) return `<a class="notice" href="#/pension/${a.id}"><b>Valuations, growth and pension details</b><span>Open</span></a>`;
     const hold = hasHoldings(l, a.id), hasVals = l.valuations.some((v) => v.account === a.id);
-    if (!hold && !hasVals && a.type === 'isa') return /cash|fix|saver|easy|bond|notice|regular|lifetime/i.test(a.name) ? '' : `<section class="card panel slim"><p class="small">Stocks and shares ISA? <a href="#" data-act="invNew" data-id="${a.id}" data-a="buy">Record a purchase</a> to track its holdings, or <a href="#" data-act="valNew" data-id="${a.id}">add a valuation</a>.</p></section>`;
+    if (!hold && !hasVals && a.type === 'isa') return /cash|fix|saver|easy|bond|notice|regular|lifetime/i.test(a.name) ? '' : `<section class="card panel slim"><p class="small">Stocks and shares ISA? <a href="#" data-act="addShares" data-id="${a.id}">Add the shares you hold</a> to track them, or <a href="#" data-act="valNew" data-id="${a.id}">add a valuation</a>.</p></section>`;
     if (hold || (!hasVals && a.type === 'investment')) {
       const hs = holdings(l, a.id, today);
       const hv = hs.reduce((s, h) => s + h.value, 0), hc = hs.reduce((s, h) => s + h.cost, 0);
@@ -42,8 +42,8 @@ export function installInvest(api) {
           <table class="tbl hold"><thead><tr><th>Holding</th><th>Value</th><th>Gain</th></tr></thead><tbody>
           ${hs.map((h) => `<tr data-act="goSec" data-id="${h.security}"><td><b>${esc(h.sec?.name || '?')}</b><small>${units(h.units)} units${h.price != null ? ` @ ${money4(h.price, cur)}` : ''}${h.priceDate ? ` · ${fmtDate(h.priceDate)}` : ''}</small></td>
             <td>${fmt(h.value, cur)}</td><td class="${h.gain < 0 ? 'neg' : 'pos'}">${fmt(h.gain, cur)}<small>${pct(h.gain, h.cost)}</small></td></tr>`).join('')}
-          </tbody></table>` : '<p class="small">Record a purchase to start tracking holdings, units and gains. Money paid into the account shows as cash until you buy something.</p>'}
-        <div class="btn-row"><button data-act="invNew" data-id="${a.id}" data-a="buy">Buy</button><button data-act="invNew" data-id="${a.id}" data-a="sell">Sell</button><button data-act="invNew" data-id="${a.id}" data-a="div">Dividend</button><button data-act="invNew" data-id="${a.id}" data-a="">More…</button></div>
+          </tbody></table>` : '<p class="small">Add the shares you hold (the share, how many, and what you paid) to track their value and gains. Use Buy for new purchases paid from the account\'s cash.</p>'}
+        <div class="btn-row"><button data-act="addShares" data-id="${a.id}">Add shares I hold</button><button data-act="invNew" data-id="${a.id}" data-a="buy">Buy</button><button data-act="invNew" data-id="${a.id}" data-a="sell">Sell</button><button data-act="invNew" data-id="${a.id}" data-a="div">Dividend</button><button data-act="invNew" data-id="${a.id}" data-a="">More…</button></div>
         ${!hasHoldings(l, a.id) ? `<p class="foot">Prefer to just record what it's worth? <a href="#" data-act="valNew" data-id="${a.id}">Add a valuation</a> instead.</p>` : ''}
       </section>`;
     }

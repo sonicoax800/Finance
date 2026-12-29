@@ -1248,3 +1248,6 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .py-year summary { display: flex; justify-content: space-between; align-items: baseline; cursor: pointer; list-style: none; min-height: 32px; } .py-year summary small { color: var(--muted); }
 .py-docs { list-style: none; margin: 8px 0 0; padding: 0; } .py-docs li { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line-2); min-height: 44px; }
 .py-docs .link { text-align: left; font-size: 15px; }
+
+.sh-way { display: flex; margin: 4px 0; } .sh-way button { flex: 1; min-height: 40px; }
+.pen-switch + .pen-switch { margin-top: -4px; }

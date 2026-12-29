@@ -181,7 +181,8 @@ export const HELP = [
 <li><b>Prices</b> (More › Investments and prices): tap “Enter today's prices” to type them in, “Import prices” to paste a list or load a CSV (name, ticker or ISIN, price, and optionally a date), or “Fetch prices” if you've added an Alpha Vantage key in Settings. Fetching sends only the ticker. The free key allows 25 look-ups a day and covers London-listed shares and ETFs (ending .LON), but not most UK funds. If a ticker's fetched price is in pence, tick that option on the investment.</li>
 <li>Without a recent price, a holding is valued at the price of its last transaction. Prices over a month old are flagged on the Accounts screen.</li>
 <li>Reports › Investments shows the value of every investment, pension and property account, and your holdings by type.</li>
-</ul>`,
+</ul>
+<p><b>Shares you already hold</b>: More › <b>Add shares you hold</b> (or <b>Add shares I hold</b> on an investment or ISA account, or the link in New account). Choose the account they're held in, or make a new one (a broker, or share certificates), then the share's name, its ticker if you want prices looked up, the number of shares, what you paid (per share, or the total including costs) and the date. Optionally add today's price. Nothing is taken from any account's cash; the cost is kept for gains and capital gains tax. <b>Save and add another</b> keeps the same account and date for the next one.</p>`,
   },
   {
     id: 'gains', title: 'Capital gains', html: `
