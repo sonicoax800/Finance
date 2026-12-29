@@ -2,6 +2,9 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.76', date: '2026-12-29', items: [
+    'Delete an account\'s transactions between two dates, from the account\'s Edit form. Only that account changes, and its balance today can be kept the same.',
+  ] },
   { v: '1.75', date: '2026-12-29', items: [
     'Credit cards: spending is money out and payments to the card money in. Imports that print spending as positive are turned round automatically.',
     'A card whose spending was saved as money in is spotted, with Turn them round to put every entry right in one go (and undo).',

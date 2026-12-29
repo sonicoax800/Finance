@@ -35,6 +35,7 @@ import { installInbox } from './ui-inbox.js';
 import { installPay } from './ui-pay.js';
 import { installShares } from './ui-shares.js';
 import { installGlance, homeMode } from './ui-glance.js';
+import { installDeleteRange } from './ui-delrange.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
@@ -69,7 +70,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -1063,12 +1064,14 @@ function openAccount(id) {
     <label><span>Currency</span><select name="currency">${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${k === (a.currency || BASE) ? 'selected' : ''}>${k} · ${v}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" name="taxFree" ${tf ? 'checked' : ''}> Tax-free (ISA, pension, Premium Bonds), so its interest and dividends are left out of tax reports</label>
     <label class="check"><input type="checkbox" name="inNW" ${a.excludeNW ? '' : 'checked'}> Count in net worth (untick for money you hold for someone else)</label>
-    ${id ? `<label class="check"><input type="checkbox" name="closed" ${a.closed ? 'checked' : ''}> Account closed (hide it)</label>` : ''}
+    ${id ? `<label class="check"><input type="checkbox" name="closed" ${a.closed ? 'checked' : ''}> Account closed (hide it)</label>
+      <p><button type="button" class="link" data-delrange>Delete this account's transactions between two dates…</button></p>` : ''}
     <div class="buttons">${id ? '<button type="button" class="danger" data-del>Delete</button>' : ''}<button class="primary">Save</button></div>
   </form>`);
   const form = $('form', wrap);
   $('[data-pen]', form)?.addEventListener('click', () => { closeModal(); api.newPension?.(); });
   $('[data-shares]', form)?.addEventListener('click', () => { closeModal(); setTimeout(() => api.addShares?.(), 200); });
+  $('[data-delrange]', form)?.addEventListener('click', () => { closeModal(); setTimeout(() => api.deleteRange?.(id), 200); });
   let tfTouched = a.taxFree !== undefined;
   form.taxFree.addEventListener('change', () => { tfTouched = true; });
   form.type.addEventListener('change', () => { if (!tfTouched) form.taxFree.checked = ['isa', 'pension'].includes(form.type.value); });
