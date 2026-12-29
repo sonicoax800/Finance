@@ -3,7 +3,9 @@ export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 Octobe
 
 export const CHANGES = [
   { v: '1.68', date: '2026-12-29', items: [
-    'Add shares you hold: the share, its ticker, how many, what you paid and when, from More, New account, or any investment or ISA account.',
+    'Add shares you hold: the share, its code (such as SMWH), how many, what you paid and when, from Your shares, New account, or any investment or ISA account.',
+    'Your shares (More): each share by its code, with today\'s price, value and gain, and charts of each share and the total over time.',
+    'Share prices from a London code update once a day, with the last 100 days the first time, and pence converted to pounds automatically.',
     'ISAs and pensions are no longer flagged as not updated.',
   ] },
   { v: '1.66', date: '2026-12-29', items: [

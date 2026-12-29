@@ -1251,3 +1251,5 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 
 .sh-way { display: flex; margin: 4px 0; } .sh-way button { flex: 1; min-height: 40px; }
 .pen-switch + .pen-switch { margin-top: -4px; }
+
+.sh-mode { display: flex; margin: 8px 0; } .sh-mode button { flex: 1; min-height: 40px; }

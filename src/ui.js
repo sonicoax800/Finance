@@ -203,7 +203,7 @@ function navLabel(h) {
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
     import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
-    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Your plan', odds: 'Will it last?', pay: 'Pay records' };
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Your plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Your shares', security: 'Investment' };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -1349,7 +1349,7 @@ function moreView() {
       row('#/data', 'down', 'b', 'Data in and out', api.inboxCount?.() ? `<i class="count">${api.inboxCount()}</i>` : '<small>statements, Excel, Quicken</small>'),
       row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),
       row('#', 'plus', 'g', 'Add an account', '', 'newAccount'),
-      row('#', 'invest', 'g', 'Add shares you hold', '', 'addShares'),
+      row('#/shares', 'invest', 'g', 'Your shares', '<small>prices and value</small>'),
     ])}
     ${group('Understand my money', [
       row('#/review', 'review', 'g', 'Monthly review'),

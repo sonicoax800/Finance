@@ -171,7 +171,7 @@ export function installInvest(api) {
     wrap.innerHTML = `<div class="sheet"><div class="sheet-head"><button class="link" data-x>Cancel</button><h3>${existing ? 'Edit investment' : 'New investment'}</h3><span></span></div>
       <form class="form">
         <label><span>Name</span><input name="name" required value="${esc(s.name)}" placeholder="e.g. Vanguard FTSE Global All Cap"></label>
-        <div class="two"><label><span>Ticker</span><input name="ticker" value="${esc(s.ticker)}" placeholder="e.g. VWRL.LON"></label><label><span>ISIN</span><input name="isin" value="${esc(s.isin)}" placeholder="e.g. GB00BD3RZ582"></label></div>
+        <div class="two"><label><span>Share code</span><input name="ticker" value="${esc(s.ticker)}" placeholder="e.g. SMWH"></label><label><span>ISIN</span><input name="isin" value="${esc(s.isin)}" placeholder="e.g. GB00BD3RZ582"></label></div>
         <label><span>Type</span><select name="kind">${Object.entries(SEC_KINDS).map(([k, v]) => `<option value="${k}" ${k === s.kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label><span>Mostly invested in</span><select name="asset">${Object.entries(ASSET_CLASSES).map(([k, v]) => `<option value="${k}" ${k === assetOf(s) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label class="check"><input type="checkbox" name="pence" ${s.pence ? 'checked' : ''}> Fetched prices are in pence (GBX), as many London-listed shares are</label>
@@ -215,12 +215,14 @@ export function installInvest(api) {
       <h1 class="pad">${esc(s.name)}</h1>
       <section class="card"><p class="small">${esc([s.ticker, s.isin, SEC_KINDS[s.kind]].filter(Boolean).join(' · '))}</p>
         ${ser.length > 1 ? `<div class="legend"><span><i style="background:var(--series-line)"></i>Price</span></div>${api.chart((h) => multiLine(h, ser.map((p) => fmtDate(p.date).replace(/ \d{4}$/, '')), [{ name: 'Price', color: 'var(--series-line)', values: ser.map((p) => Math.round(p.price * 100)) }], { tips: ser.map((p) => fmtDate(p.date)) }))}` : ''}
-        <button data-act="priceAdd" data-id="${id}">＋ Add a price</button></section>
+        ${api.shareValueChart ? api.shareValueChart(id) : ''}
+        <button data-act="priceAdd" data-id="${id}">＋ Add a price</button>${s.ticker && l.settings?.avKey ? ` <button data-act="secFetch" data-id="${id}">Update price</button>` : ''}</section>
       <div class="period-head"><h2>Prices</h2><span>${prices.length}</span></div>
       <ul class="list">${prices.slice(0, 60).map((p) => `<li><a href="#" class="row" data-act="priceDel" data-id="${id}" data-d="${p.date}"><span>${fmtDate(p.date)}</span><span class="amt">${money4(p.price)}</span></a></li>`).join('') || '<li class="empty">No prices yet</li>'}</ul>
       <div class="period-head"><h2>Transactions</h2><span>${txns.length}</span></div>
       <ul class="list reg">${txns.map((t) => api.resultRow({ txn: t, amount: t.amount, account: t.account })).join('') || '<li class="empty">None</li>'}</ul>`;
   };
+  actions.secFetch = async (el) => { api.toast('Getting prices…'); const r = await fetchShares({ only: [el.dataset.id] }); if (r.fail?.length) alert('No price found for ' + r.fail.join(', ') + '. Check its code in Edit.'); };
   actions.secEdit = (el) => newSecurity(() => api.render(), { ...L().securities.find((s) => s.id === el.dataset.id) });
   actions.priceAdd = (el) => {
     const wrap = api.modal('Add a price', `<form class="form"><label><span>Date</span><input type="date" name="date" value="${todayISO()}" required></label>
@@ -266,45 +268,87 @@ export function installInvest(api) {
       alert(`${out.length} price${out.length === 1 ? '' : 's'} imported.${miss.length ? `\nNot matched: ${miss.slice(0, 8).join(', ')}` : ''}`);
     });
   };
+  // ---------- share prices from Alpha Vantage: only each share's code is sent, never your holdings
+  // A London code on its own (SMWH) is looked up as SMWH.LON. London prices come in pence, so each
+  // price is checked against the last one known (or what you paid) and converted when needed.
+  const avSymbol = (x) => (x.ticker.includes('.') ? x.ticker : `${x.ticker}.LON`);
+  const heldNow = (l) => { const m = new Map(); for (const a of l.accounts) for (const h of holdings(l, a.id, todayISO())) m.set(h.security, (m.get(h.security) || 0) + h.units); return m; };
+  async function fetchShares({ quiet = false, only = null } = {}) {
+    const l = L(), key = l.settings?.avKey, today = todayISO();
+    if (!key) { if (!quiet) alert('Add a free Alpha Vantage key in Settings › Share and fund prices first.'); return { out: [], fail: [] }; }
+    const held = heldNow(l);
+    const list = l.securities.filter((x) => x.ticker && (only ? only.includes(x.id) : held.get(x.id) > 0 || !held.has(x.id)));
+    const out = [], fail = [], fixes = [];
+    for (const x of list) {
+      try {
+        const r = await fetch(`https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&outputsize=compact&symbol=${encodeURIComponent(avSymbol(x))}&apikey=${encodeURIComponent(key)}`);
+        const j = await r.json();
+        const ser = j['Time Series (Daily)'];
+        if (!ser) { fail.push(x.ticker + (j.Note || j.Information ? ' (daily limit reached)' : '')); continue; }
+        const rows = Object.entries(ser).map(([d, v]) => [d, parseFloat(v['4. close'])]).filter(([, p]) => p > 0).sort((a, b) => a[0].localeCompare(b[0]));
+        if (!rows.length) { fail.push(x.ticker); continue; }
+        // pence or pounds: whichever is nearer the last price known before these
+        const ref = priceOn(l, x.id, rows[0][0])?.price || priceOn(l, x.id)?.price;
+        let pence = x.pence ?? avSymbol(x).endsWith('.LON');
+        if (ref) { const raw = rows[0][1]; pence = Math.abs(Math.log(raw / 100 / ref)) < Math.abs(Math.log(raw / ref)); }
+        if (pence !== !!x.pence) fixes.push({ ...x, pence });
+        for (const [d, p] of rows) out.push({ security: x.id, date: d, price: Math.round((pence ? p / 100 : p) * 10000) / 10000 });
+      } catch { fail.push(x.ticker); }
+    }
+    const ops = [];
+    if (out.length) ops.push({ type: 'setPrices', prices: out });
+    for (const f of fixes) ops.push({ type: 'upsertSecurity', security: f });
+    ops.push({ type: 'setSettings', settings: { pricesFetched: today }, noUndo: true, noAudit: true });
+    api.store.apply(...ops);
+    return { out, fail, n: list.length - fail.length };
+  }
   actions.pricesFetch = async () => {
-    const l = L(), key = l.settings?.avKey, eod = l.settings?.eodKey, today = todayISO();
-    const byIsin = (x) => eod && x.isin && (x.kind === 'fund' || !x.ticker || !key);
-    const list = l.securities.filter((x) => byIsin(x) || (key && x.ticker));
-    if (!list.length) { alert(key || eod ? 'Add a ticker (shares and ETFs) or an ISIN (funds) to your investments first, using Edit on each one.' : 'Add a price key in Settings › Share and fund prices first.'); return; }
-    api.toast('Fetching prices…');
+    const l = L();
+    if (!l.settings?.avKey && l.settings?.eodKey) return fundsFetch();
+    api.toast('Getting prices…');
+    const { n, fail } = await fetchShares();
+    if (L().settings?.eodKey) await fundsFetch(true);
+    alert(`${n || 0} share price${n === 1 ? '' : 's'} updated, with the last 100 days.${fail.length ? `\nNo price for: ${fail.join(', ')}` : ''}`);
+  };
+  // once a day, when the app opens: quietly
+  api.bootHooks.push(async () => {
+    const l = L();
+    if (!l.settings?.avKey || l.settings?.autoPrices === false || l.settings?.pricesFetched === todayISO()) return;
+    if (!l.securities.some((x) => x.ticker)) return;
+    await new Promise((r) => setTimeout(r, 4000));
+    await fetchShares({ quiet: true });
+  });
+  api.fetchSharePrices = fetchShares;
+  async function fundsFetch(quiet = false) {
+    const l = L(), eod = l.settings?.eodKey, today = todayISO();
+    const list = l.securities.filter((x) => x.isin && !x.ticker);
+    if (!list.length) { if (!quiet) alert('Add an ISIN to your funds first, using Edit on each one.'); return; }
     const out = [], fail = [];
     const since = new Date(Date.now() - 12 * 86400000).toISOString().slice(0, 10);
     for (const x of list) {
       try {
-        if (byIsin(x)) {
-          // only the fund's ISIN is sent
-          const r = await fetch(`https://eodhd.com/api/eod/${encodeURIComponent(x.isin)}.EUFUND?api_token=${encodeURIComponent(eod)}&fmt=json&from=${since}`);
-          const j = r.ok ? await r.json() : null;
-          const q = Array.isArray(j) ? j[j.length - 1] : null;
-          const p = q && parseFloat(q.close);
-          if (p > 0) out.push({ security: x.id, date: q.date || today, price: x.pence ? p / 100 : p });
-          else fail.push(x.isin + (r.status === 402 || r.status === 429 ? ' (limit reached)' : ''));
-          continue;
-        }
-        const r = await fetch(`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(x.ticker)}&apikey=${encodeURIComponent(key)}`);
-        const j = await r.json();
-        const q = j['Global Quote'];
-        const p = q && parseFloat(q['05. price']);
-        if (p > 0) out.push({ security: x.id, date: q['07. latest trading day'] || today, price: x.pence ? p / 100 : p });
-        else fail.push(x.ticker + (j.Note || j.Information ? ' (limit reached)' : ''));
-      } catch { fail.push(x.ticker || x.isin); }
+        // only the fund's ISIN is sent
+        const r = await fetch(`https://eodhd.com/api/eod/${encodeURIComponent(x.isin)}.EUFUND?api_token=${encodeURIComponent(eod)}&fmt=json&from=${since}`);
+        const j = r.ok ? await r.json() : null;
+        const q = Array.isArray(j) ? j[j.length - 1] : null;
+        const p = q && parseFloat(q.close);
+        if (p > 0) out.push({ security: x.id, date: q.date || today, price: x.pence ? p / 100 : p });
+        else fail.push(x.isin + (r.status === 402 || r.status === 429 ? ' (limit reached)' : ''));
+      } catch { fail.push(x.isin); }
     }
     if (out.length) api.store.apply({ type: 'setPrices', prices: out });
-    alert(`${out.length} price${out.length === 1 ? '' : 's'} updated.${fail.length ? `\nNo price for: ${fail.join(', ')}` : ''}`);
-  };
+    if (!quiet) alert(`${out.length} fund price${out.length === 1 ? '' : 's'} updated.${fail.length ? `\nNo price for: ${fail.join(', ')}` : ''}`);
+  }
 
   api.moreItems.push({ html: () => `<li><a class="row" href="#/securities"><span>Investments and prices</span><span>${L().securities.length} ›</span></a></li>` });
   api.settingsSections.push(() => `<section class="card"><h2>Share and fund prices</h2>
-    <p class="foot">To fetch prices automatically, get a free key from Alpha Vantage (alphavantage.co) and paste it here. Only each investment's ticker is sent, never your holdings. The free key allows 25 lookups a day. London-listed tickers end in .LON, for example VWRL.LON. Many UK funds (OEICs) aren't covered; use the EODHD key below, or enter or import those prices.</p>
+    <p class="foot">To fetch share prices, get a free key from Alpha Vantage (alphavantage.co) and paste it here. Give each share its code (for London, just the code, such as SMWH). Prices then update once a day when you open the app, with the last 100 days the first time. Only each investment's ticker is sent, never your holdings. The free key allows 25 lookups a day. London-listed tickers end in .LON, for example VWRL.LON. Many UK funds (OEICs) aren't covered; use the EODHD key below, or enter or import those prices.</p>
     <label class="rate-in wide-in"><input data-act="setAvKey" placeholder="Alpha Vantage key" value="${esc(L().settings?.avKey || '')}" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" data-on="change" data-act="setAutoPrices" ${L().settings?.autoPrices === false ? '' : 'checked'}> Update share prices once a day when I open the app</label>
     <p class="foot">For UK funds (OEICs and unit trusts), a free key from EODHD (eodhd.com) fetches the latest price from each fund's ISIN: only the ISIN is sent. The free key allows 20 lookups a day. Keys are kept with your data in OneDrive.</p>
     <label class="rate-in wide-in"><input data-act="setEodKey" placeholder="EODHD key" value="${esc(L().settings?.eodKey || '')}" autocomplete="off"></label></section>`);
   actions.setEodKey = (el) => { clearTimeout(actions._ek); actions._ek = setTimeout(() => api.store.apply({ type: 'setSettings', settings: { eodKey: el.value.trim() } }), 700); };
+  actions.setAutoPrices = (el) => api.store.apply({ type: 'setSettings', settings: { autoPrices: !!el.checked } });
   actions.setAvKey = (el) => { clearTimeout(actions._ak); actions._ak = setTimeout(() => api.store.apply({ type: 'setSettings', settings: { avKey: el.value.trim() } }), 700); };
 
   // ---------------- notices

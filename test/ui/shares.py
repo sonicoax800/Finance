@@ -11,13 +11,13 @@ async def main():
         b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 390, 'height': 844})
         pg.on('pageerror', lambda e: errs.append(str(e)))
         S = "window.__mfsStore.ledger"
-        await pg.goto('http://localhost:8875/?demo#/more'); await asyncio.sleep(1)
-        await pg.click('[data-act=addShares]'); await asyncio.sleep(0.4)
+        await pg.goto('http://localhost:8875/?demo#/shares'); await asyncio.sleep(1)
+        await pg.click('[data-act=addShares] >> nth=0'); await asyncio.sleep(0.4)
         f = '.sh-form'
         await pg.select_option(f + ' [name=account]', '__new')
         await pg.fill(f + ' [name=acctName]', 'Share certificates')
         await pg.fill(f + ' [name=name]', 'Example Plc')
-        await pg.fill(f + ' [name=ticker]', 'exm.lon')
+        await pg.fill(f + ' [name=ticker]', 'smwh')
         await pg.fill(f + ' [name=units]', '1,000')
         await pg.fill(f + ' [name=price]', '2.50')
         await pg.fill(f + ' [name=date]', '2015-06-01')
@@ -31,17 +31,47 @@ async def main():
         t = await pg.evaluate(f"{S}.transactions.find(t => t.inv?.action === 'sharesIn' && t.payee === 'Example Plc')")
         if not t or t['amount'] != 0 or t['inv']['units'] != 1000 or t['inv']['cost'] != 251000: errs.append(f'transaction wrong: {t}')
         sec = await pg.evaluate(f"{S}.securities.find(s => s.name === 'Example Plc')")
-        if not sec or sec['ticker'] != 'EXM.LON': errs.append('ticker not saved')
+        if not sec or sec['ticker'] != 'SMWH': errs.append('ticker not saved')
         txt = await pg.inner_text('main')
         if 'Example Plc' not in txt or '£3,100' not in txt or '£590' not in txt: errs.append('holding not shown: ' + txt[:500])
         await pg.screenshot(path='/tmp/shares-acct.png', full_page=True)
         # add another to an existing account, by total paid
-        await pg.click('[data-act=addShares]'); await asyncio.sleep(0.4)
+        await pg.evaluate("location.hash='#/shares'"); await asyncio.sleep(0.4)
+        await pg.click('[data-act=addShares] >> nth=-1'); await asyncio.sleep(0.4)
         await pg.fill(f + ' [name=name]', 'Another Plc'); await pg.fill(f + ' [name=units]', '200')
         await pg.click(f + ' [data-way=total]'); await pg.fill(f + ' [name=total]', '1000'); await pg.fill(f + ' [name=date]', '2018-03-01')
         await pg.click(f + ' button.primary'); await asyncio.sleep(0.6)
         t2 = await pg.evaluate(f"{S}.transactions.find(t => t.payee === 'Another Plc')")
         if not t2 or t2['account'] != a['id'] or t2['inv']['price'] != 5: errs.append(f'second holding wrong: {t2}')
+        # prices from Alpha Vantage, in pence, for the London code: 100 days, converted to pounds
+        import json, datetime
+        days = {}
+        for i in range(100):
+            d = (datetime.date(2026, 12, 29) - datetime.timedelta(days=i)).isoformat()
+            days[d] = {'4. close': f'{300 + (i % 7):.2f}'}
+        asked = []
+        async def av(route):
+            asked.append(route.request.url)
+            await route.fulfill(status=200, content_type='application/json', body=json.dumps({'Time Series (Daily)': days}))
+        await pg.route('https://www.alphavantage.co/**', av)
+        await pg.evaluate("window.__mfsStore.apply({ type: 'setSettings', settings: { avKey: 'demo' } })")
+        await pg.evaluate("location.hash='#/shares'"); await asyncio.sleep(0.5)
+        pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+        await pg.click('[data-act=pricesFetch]'); await asyncio.sleep(1.5)
+        if not any('symbol=SMWH.LON' in u for u in asked): errs.append(f'London code not used: {asked[:2]}')
+        if any('units' in u or 'cost' in u for u in asked): errs.append('holdings sent')
+        n = await pg.evaluate(f"{S}.prices.filter(p => p.security === '{sec['id']}').length")
+        if n < 100: errs.append(f'{n} prices stored')
+        last = await pg.evaluate(f"{S}.prices.filter(p => p.security === '{sec['id']}').sort((a,b) => b.date.localeCompare(a.date))[0].price")
+        if abs(last - 3.0) > 0.01: errs.append(f'pence not converted: {last}')
+        t = await pg.inner_text('main')
+        if 'SMWH' not in t or '£3,000.00' not in t: errs.append('shares screen wrong: ' + t[:400])
+        if not await pg.query_selector('.chart svg, svg.chart, .chart'): errs.append('no chart')
+        await pg.click('[data-act=shMode][data-v=each]'); await asyncio.sleep(0.4)
+        await pg.screenshot(path='/tmp/shares-list.png', full_page=True)
+        await pg.evaluate(f"location.hash='#/security/{sec['id']}'"); await asyncio.sleep(0.6)
+        if 'Value of your 1,000 shares' not in await pg.inner_text('main'): errs.append('no value chart on the share')
+        await pg.screenshot(path='/tmp/shares-sec.png', full_page=True)
         # New account offers it too
         await pg.evaluate("location.hash='#/accounts'"); await asyncio.sleep(0.4)
         await pg.evaluate("window.__mfsApi?.actions?.newAccount?.()")

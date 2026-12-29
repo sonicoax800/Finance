@@ -1,6 +1,8 @@
 // Add shares you already hold: the share, how many, what you paid and when. Recorded as shares
 // moved into an investment account (no cash leaves any account), so holdings, value and gains follow.
-import { todayISO, uid, parseMoney, accountById } from './ledger.js';
+import { todayISO, uid, parseMoney, fmtDate } from './ledger.js';
+import { holdings, priceOn } from './invest.js';
+import { multiLine } from './charts.js';
 
 export function installShares(api) {
   const { esc, $, actions } = api;
@@ -9,12 +11,14 @@ export function installShares(api) {
 
   api.addShares = (acct = null, last = {}) => {
     const hs = holders();
-    const pick = acct || last.account || hs[0]?.id || '__new';
+    // the account you last added shares to, if none is given
+    const recent = [...L().transactions].reverse().find((t) => t.inv?.action === 'sharesIn' && hs.some((a) => a.id === t.account))?.account;
+    const pick = acct || last.account || recent || hs[0]?.id || '__new';
     const wrap = api.modal('Add shares you hold', `<form class="form sh-form" autocomplete="off">
       <label><span>Held in</span><select name="account">${hs.map((a) => `<option value="${a.id}" ${a.id === pick ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="__new" ${pick === '__new' ? 'selected' : ''}>＋ A new account…</option></select></label>
       <label class="sh-new"><span>Account name</span><input name="acctName" placeholder="e.g. Hargreaves Lansdown, or Share certificates"></label>
       <label><span>Share or fund name</span><input name="name" required list="shList" placeholder="e.g. Lloyds Banking Group"><datalist id="shList">${L().securities.map((s) => `<option value="${esc(s.name)}">${esc(s.ticker || '')}</option>`).join('')}</datalist></label>
-      <label><span>Ticker <small>(optional, for looking up prices)</small></span><input name="ticker" placeholder="e.g. LLOY.LON" autocapitalize="characters"></label>
+      <label><span>Share code <small>(optional, for prices: e.g. SMWH for London)</small></span><input name="ticker" placeholder="e.g. SMWH" autocapitalize="characters"></label>
       <label><span>Number of shares</span><input name="units" inputmode="decimal" required></label>
       <div class="seg small sh-way" role="radiogroup" aria-label="What you paid"><button type="button" role="radio" aria-checked="true" class="on" data-way="each">Price per share</button><button type="button" role="radio" aria-checked="false" data-way="total">Total paid</button></div>
       <label class="sh-each"><span>Price paid per share (£)</span><input name="price" inputmode="decimal" placeholder="e.g. 0.52 for 52p"></label>
@@ -64,7 +68,7 @@ export function installShares(api) {
       }
       const name = form.name.value.trim(), ticker = form.ticker.value.trim().toUpperCase();
       let sec = L().securities.find((s) => (ticker && s.ticker === ticker) || s.name.toLowerCase() === name.toLowerCase());
-      if (!sec) { sec = { id: uid('s'), name, ticker, isin: '', kind: 'share', pence: /\.(LON|L)$/.test(ticker) }; ops.push({ type: 'upsertSecurity', security: sec }); }
+      if (!sec) { sec = { id: uid('s'), name, ticker, isin: '', kind: 'share', pence: null }; ops.push({ type: 'upsertSecurity', security: sec }); }
       else if (ticker && !sec.ticker) ops.push({ type: 'upsertSecurity', security: { ...sec, ticker } });
       ops.push({ type: 'upsertTxn', txn: { id: uid('t'), account, date: form.date.value, amount: 0, payee: sec.name, memo: 'Shares added', category: null, to: null, cleared: true, inv: { action: 'sharesIn', security: sec.id, units, price: Math.round(price * 10000) / 10000, cost } } });
       const now = parseFloat(form.now.value);
@@ -78,4 +82,63 @@ export function installShares(api) {
     setTimeout(() => form.name.focus(), 60);
   };
   actions.addShares = (el) => api.addShares(el?.dataset?.id || null);
+
+  // ---------- Your shares: each share by its code, its price and value over time, and the total
+  const gbp = (p) => '£' + ((p || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const px = (v) => (v == null ? '—' : v < 1 ? `${(v * 100).toFixed(2)}p` : `£${v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`);
+  // shares of each kind held across all accounts, now
+  function held() {
+    const l = L(), today = todayISO(), m = new Map();
+    for (const a of l.accounts.filter((x) => !x.closed)) for (const h of holdings(l, a.id, today)) {
+      if (!(h.units > 1e-9) || h.sec?.kind === 'fund') continue;
+      const x = m.get(h.security) || { sec: h.sec, units: 0, cost: 0, value: 0, accounts: [] };
+      x.units += h.units; x.cost += h.cost; x.value += h.value; x.accounts.push(a.name); m.set(h.security, x);
+    }
+    return [...m.values()].sort((a, b) => b.value - a.value);
+  }
+  // units of a share held on each date, from its transactions
+  function unitsOn(secId) {
+    const ev = L().transactions.filter((t) => t.inv?.security === secId && t.inv.units).map((t) => ({ d: t.date, u: (['sell', 'sharesOut'].includes(t.inv.action) ? -1 : 1) * t.inv.units })).sort((a, b) => a.d.localeCompare(b.d));
+    return (date) => ev.reduce((n, e) => (e.d <= date ? n + e.u : n), 0);
+  }
+  function series(secs, days) {
+    const l = L(), from = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const ids = new Set(secs.map((x) => x.sec.id));
+    const dates = [...new Set(l.prices.filter((p) => ids.has(p.security) && p.date >= from).map((p) => p.date))].sort();
+    return { dates, lines: secs.map((x) => { const u = unitsOn(x.sec.id); return { x, values: dates.map((d) => { const p = priceOn(l, x.sec.id, d); return p ? Math.round(u(d) * p.price * 100) : null; }) }; }) };
+  }
+  const COLORS = ['#13a37a', '#2a6fd0', '#c46a2b', '#8a4fc7', '#b07a12', '#1b8a9a', '#c4457a', '#5b6660'];
+  api.views.shares = (arg) => {
+    const H = held(), l = L();
+    const days = +(sessionStorage.getItem('shDays') || 100);
+    const total = H.reduce((t, x) => t + x.value, 0), cost = H.reduce((t, x) => t + x.cost, 0);
+    const last = (id) => { const ps = l.prices.filter((p) => p.security === id).sort((a, b) => b.date.localeCompare(a.date)); return { now: ps[0], prev: ps[1] }; };
+    const S = series(H, days);
+    const mode = sessionStorage.getItem('shMode') || 'total';
+    const chart = S.dates.length > 1 ? api.chart((h) => multiLine(h, S.dates.map((d) => fmtDate(d).replace(/ \d{4}$/, '')),
+      mode === 'total' ? [{ name: 'Total', color: 'var(--series-line)', values: S.dates.map((_, i) => S.lines.reduce((t, s) => t + (s.values[i] || 0), 0)) }]
+        : S.lines.map((s, k) => ({ name: s.x.sec.ticker || s.x.sec.name, color: COLORS[k % COLORS.length], values: s.values })), { tips: S.dates.map((d) => fmtDate(d)), totalTip: mode !== 'total' })) : '<p class="small">Prices show here once they\'ve been fetched or entered for a few days.</p>';
+    const key = !!l.settings?.avKey;
+    return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/investments">Help</a></header><h1 class="pad">Your shares</h1>
+      ${H.length ? `<section class="card"><div class="stat-row"><div><span>Value</span><b>${gbp(total)}</b></div><div><span>Paid</span><b>${gbp(cost)}</b></div><div><span>Gain</span><b class="${total - cost < 0 ? 'neg' : 'pos'}">${gbp(total - cost)}</b></div></div>
+        <div class="seg small sh-mode" role="radiogroup" aria-label="Show"><button role="radio" aria-checked="${mode === 'total'}" class="${mode === 'total' ? 'on' : ''}" data-act="shMode" data-v="total">Total value</button><button role="radio" aria-checked="${mode !== 'total'}" class="${mode !== 'total' ? 'on' : ''}" data-act="shMode" data-v="each">Each share</button></div>
+        ${mode !== 'total' ? `<div class="legend">${S.lines.map((s, k) => `<span><i style="background:${COLORS[k % COLORS.length]}"></i>${esc(s.x.sec.ticker || s.x.sec.name)}</span>`).join('')}</div>` : ''}
+        ${chart}
+        <div class="seg small sh-mode" role="radiogroup" aria-label="Period">${[[30, '1 month'], [100, '100 days'], [365, '1 year'], [3650, 'All']].map(([d, t]) => `<button role="radio" aria-checked="${days === d}" class="${days === d ? 'on' : ''}" data-act="shDays" data-v="${d}">${t}</button>`).join('')}</div></section>
+      <section class="card"><table class="tbl hold"><thead><tr><th>Share</th><th>Value</th><th>Gain</th></tr></thead><tbody>
+        ${H.map((x) => { const L2 = last(x.sec.id), ch = L2.now && L2.prev ? (L2.now.price - L2.prev.price) / L2.prev.price : null;
+          return `<tr data-act="goSec" data-id="${x.sec.id}"><td><b>${esc(x.sec.ticker || x.sec.name)}</b><small>${esc(x.sec.name)}<br>${x.units.toLocaleString('en-GB')} at ${px(L2.now?.price ?? null)}${ch != null ? ` <span class="${ch < 0 ? 'neg' : 'pos'}">${ch >= 0 ? '+' : ''}${(ch * 100).toFixed(1)}%</span>` : ''}${L2.now ? ` · ${fmtDate(L2.now.date)}` : ' · no price yet'}</small></td>
+            <td>${gbp(x.value)}</td><td class="${x.value - x.cost < 0 ? 'neg' : 'pos'}">${gbp(x.value - x.cost)}<small>${x.cost ? `${(((x.value - x.cost) / x.cost) * 100).toFixed(1)}%` : ''}</small></td></tr>`; }).join('')}</tbody></table></section>`
+        : api.emptyState('No shares yet. Add the shares you hold, with their codes, and their prices are tracked here.', 'Add shares you hold', 'data-act="addShares"')}
+      <div class="buttons pad">${key ? '<button data-act="pricesFetch">Update prices now</button>' : '<a class="btn" href="#/settings">Add a price key in Settings</a>'}<button data-act="addShares">Add shares you hold</button></div>
+      <p class="foot pad">${key ? `Prices update once a day when you open the app${l.settings?.pricesFetched ? `; last ${fmtDate(l.settings.pricesFetched)}` : ''}. Only each share's code is sent to Alpha Vantage, never what you hold.` : 'To get prices automatically, add a free Alpha Vantage key in Settings › Share and fund prices.'}</p>`;
+  };
+  actions.shMode = (el) => { sessionStorage.setItem('shMode', el.dataset.v); api.render(); };
+  actions.shDays = (el) => { sessionStorage.setItem('shDays', el.dataset.v); api.render(); };
+  // on a share's own page: its value over time, as well as its price
+  api.shareValueChart = (secId) => {
+    const x = held().find((h) => h.sec.id === secId); if (!x) return '';
+    const S = series([x], 3650); if (S.dates.length < 2) return '';
+    return `<div class="legend"><span><i style="background:#2a6fd0"></i>Value of your ${x.units.toLocaleString('en-GB')} shares</span></div>${api.chart((h) => multiLine(h, S.dates.map((d) => fmtDate(d).replace(/ \d{4}$/, '')), [{ name: 'Value', color: '#2a6fd0', values: S.lines[0].values }], { tips: S.dates.map((d) => fmtDate(d)) }))}`;
+  };
 }
