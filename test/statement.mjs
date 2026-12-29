@@ -117,3 +117,13 @@ assert.deepEqual(below.map((x) => [x.payee, x.amount]), [['PAYPAL SHOP 0800', -1
 assert.equal(parseCardSummary('Date 10/12/26\nSome text 12.00'), null);
 console.log('CARD STATEMENT OK');
 }
+
+// a credit card file with spending printed as positive is spotted, one printed properly isn't
+{
+  const { cardSignsBackwards } = await import('../src/bankimport.js');
+  const back = [{ payee: 'TESCO', amount: 4520 }, { payee: 'AMAZON', amount: 1999 }, { payee: 'PAYMENT RECEIVED - THANK YOU', amount: -50000 }];
+  const right = back.map((x) => ({ ...x, amount: -x.amount }));
+  if (!cardSignsBackwards(back) || cardSignsBackwards(right)) throw new Error('card signs');
+  if (!cardSignsBackwards([{ payee: 'A', amount: 100 }, { payee: 'B', amount: 200 }, { payee: 'C', amount: 300 }, { payee: 'D', amount: 400 }, { payee: 'E', amount: 500 }])) throw new Error('card signs, no payment');
+  console.log('CARD SIGNS OK');
+}

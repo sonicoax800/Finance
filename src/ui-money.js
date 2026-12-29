@@ -3,7 +3,7 @@ import {
   uid, fmt, fmtDate, todayISO, parseMoney, accountById, currencyOf, balanceOf, categoryName, dueSchedules, received, FREQUENCIES,
 } from './ledger.js';
 import { guessMapping, headerLabels } from './excel.js';
-import { parseCSV, parseOFX, csvLines, findDuplicate, applyRules, normPayee, similarIndex, payeeWords } from './bankimport.js';
+import { parseCSV, parseOFX, csvLines, findDuplicate, applyRules, normPayee, similarIndex, payeeWords, cardSignsBackwards } from './bankimport.js';
 import { upcoming, isLiquid } from './plan.js';
 import { parseStatementText, parseReceipt, parseCardSummary, PAGE_BREAK } from './statement.js';
 
@@ -13,6 +13,28 @@ export function installMoney(api) {
 
   // ---------------- reconcile
   api.accountActions.push((a) => (['current', 'savings', 'credit', 'cash', 'isa', 'loan'].includes(a.type) ? `<a class="link" href="#/reconcile/${a.id}">Reconcile</a>` : ''));
+  // ---------- a credit card's entries the wrong way round: turn them round in one go
+  const cardOwn = (l, id) => l.transactions.filter((t) => t.account === id && !t.to && !t.inv);
+  const cardBackwards = (l, a) => a.type === 'credit' && !a.closed && !a.signsChecked && cardSignsBackwards(cardOwn(l, a.id).slice(-60));
+  api.accountPanels.push((a) => (cardBackwards(L(), a) ? `<section class="card panel slim"><p class="small"><b>Spending on this card shows as money in.</b> On a credit card, spending should be money out and payments to the card money in. <button class="link" data-act="cardTurn" data-id="${a.id}">Turn them round</button> · <button class="link" data-act="cardTurnNo" data-id="${a.id}">It's right</button></p></section>` : ''));
+  api.notices.push(() => { const l = L(), bad = l.accounts.filter((a) => cardBackwards(l, a)); return bad.length ? `<a class="notice" href="#/acct/${bad[0].id}"><b>${esc(bad[0].name)}: spending shows as money in</b><span>Turn round</span></a>` : ''; });
+  actions.cardTurnNo = (el) => { const a = accountById(L(), el.dataset.id); api.store.apply({ type: 'upsertAccount', account: { ...a, signsChecked: true } }); };
+  actions.cardTurn = (el) => {
+    const l = L(), a = accountById(l, el.dataset.id), own = cardOwn(l, a.id);
+    const wrap = api.modal('Turn round money in and out', `<form class="form"><p class="small">${own.length} entr${own.length === 1 ? 'y' : 'ies'} on ${esc(a.name)} will be turned round: spending becomes money out, and payments and refunds money in. Transfers from your other accounts (such as card payments from your current account) are already the right way and aren't changed.</p>
+      ${a.opening ? `<label class="check"><input type="checkbox" name="opening" ${a.opening > 0 ? 'checked' : ''}> Also turn round the opening balance (${fmt(a.opening)}): a balance you owe should be negative</label>` : ''}
+      <p class="foot">You can undo this straight afterwards.</p>
+      <div class="buttons"><button class="primary">Turn ${own.length} round</button></div></form>`);
+    const form = $('form', wrap);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const patches = own.map((t) => ({ id: t.id, amount: -t.amount, ...(t.splits?.length ? { splits: t.splits.map((p) => ({ ...p, amount: -p.amount })) } : {}) }));
+      const ops = [{ type: 'bulkPatch', patches }];
+      ops.push({ type: 'upsertAccount', account: { ...a, signsChecked: true, ...(form.opening?.checked ? { opening: -a.opening } : {}) } });
+      api.store.apply(...ops);
+      api.closeModal(); api.toast(`${patches.length} entr${patches.length === 1 ? 'y' : 'ies'} turned round`);
+    });
+  };
   const recState = {};
   views.reconcile = (id) => {
     const l = L(), a = accountById(l, id);
@@ -176,6 +198,7 @@ export function installMoney(api) {
     if (bank.editable) return ocrReview(head, a, cur, n);
     const nSched = bank.lines.filter((x) => x.sched).length, nPair = bank.lines.filter((x) => x.pairId).length, nRep = bank.lines.filter((x) => x.replaceId).length;
     return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines for <b>${esc(a.name)}</b>. ${bank.lines.filter((x) => x.dup).length} already in the app are unticked.${nSched ? ` ${nSched} match${nSched === 1 ? 'es a' : ''} scheduled payment${nSched === 1 ? '' : 's'}.` : ''}${nPair ? ` ${nPair} look${nPair === 1 ? 's' : ''} like the other half of a transfer.` : ''}${nRep ? ` ${nRep} update${nRep === 1 ? 's an' : ''} automatic entr${nRep === 1 ? 'y' : 'ies'} with the real amount.` : ''}</p>
+        ${bank.cardTurned ? `<p class="bill-ok small">Spending on this card was printed as money in, so it's been turned round: spending is money out, and payments to the card money in. <button class="link" data-act="bankKeepSigns">Keep it as printed</button></p>` : ''}
         ${bank.usedFormat ? `<p class="foot">Columns read using the format you set up for ${esc(bank.usedFormat)}. <button class="link" data-act="bankRemap">Change columns</button></p>` : ''}
         <p class="foot">Categories come from your rules, then from payees you've used before. Change any here, or tap “Rule” to remember the choice for next time.</p></section>
       <ul class="list bank-list">${bank.lines.map((x, i) => `<li class="bank-row ${x.dup ? 'dup' : ''}">
@@ -254,6 +277,7 @@ export function installMoney(api) {
     const l = L();
     return `${head}<section class="card"><p><b>${bank.lines.length}</b> lines read from the ${esc(bank.source)} for <b>${esc(a.name)}</b>.
         ${bank.lines.filter((x) => x.dup).length} already in the app${bank.lines.some((x) => x.overlap) ? ` and ${bank.lines.filter((x) => x.overlap).length} repeated between screenshots` : ''} are unticked.</p>
+      ${bank.cardTurned ? `<p class="bill-ok small">Spending on this card was printed as money in, so it's been turned round: spending is money out, and payments to the card money in. <button class="link" data-act="bankKeepSigns">Keep it as printed</button></p>` : ''}
       <p class="foot">${bank.source === 'PDF' ? 'Lines are read from the PDF\'s layout, so check each one.' : 'Text read from images can contain mistakes, so check each line.'} Fix any date, description or amount here. Amounts are negative for money out. Lines marked <b>check</b> had their direction guessed; tap ± to flip it.</p></section>
       ${bank.summary ? billCard(a, cur) : ''}
       <ul class="list bank-list">${bank.lines.map((x, i) => `<li class="bank-row ocr ${x.dup || x.overlap ? 'dup' : ''}">
@@ -462,6 +486,7 @@ export function installMoney(api) {
     api.render();
   };
   actions.bankFlip = (el) => { bank.map.flip = el.checked; };
+  actions.bankKeepSigns = () => { bank.keepSigns = true; prepare(bank.rawLines.map((x) => ({ ...x }))); bank.keepSigns = false; api.render(); };
   actions.bankMapped = () => {
     const lines = csvLines(bank.rows, bank.map);
     if (!lines.length) { alert('No lines with a date and an amount. Check the columns.'); return; }
@@ -474,6 +499,9 @@ export function installMoney(api) {
   };
   function prepare(lines) {
     const l = L(), used = new Set(), index = similarIndex(l), acct = bank.account;
+    // a credit card: spending is money out, payments money in, whatever way the file prints them
+    bank.cardTurned = false; bank.rawLines = lines;
+    if (accountById(l, acct)?.type === 'credit' && !bank.keepSigns && cardSignsBackwards(lines)) { lines = lines.map((x) => ({ ...x, amount: -x.amount })); bank.cardTurned = true; }
     const usedSched = new Set(), usedPair = new Set();
     const near = (a, b, d) => Math.abs(Date.parse(a) - Date.parse(b)) <= d * 86400000;
     const close = (a, b) => Math.sign(a) === Math.sign(b) && Math.abs(a - b) <= Math.max(100, Math.abs(b) * 0.2);

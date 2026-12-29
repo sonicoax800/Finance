@@ -456,6 +456,7 @@ The main screen shows each step with its amount, and when you fall short, ways t
   },
   {
     id: 'receipts-home', title: 'Scanning receipts and customising Accounts', html: `
+<p><b>Credit cards</b>: spending on a card is money out (shown with a minus), and a payment to the card, such as from your current account, is money in. What you owe is a negative balance. Many card exports print spending as positive; when importing to a credit card, the app spots this and turns the lines round, and says so (<b>Keep it as printed</b> undoes it). If entries already saved are the wrong way round, the card's screen says so: <b>Turn them round</b> fixes them all at once, and can turn round the opening balance too. Transfers from your other accounts are left as they are.</p>
 <p><b>At a glance or All accounts</b>: the switch at the top of Accounts. <b>At a glance</b> shows your net worth and its totals, anything to look at, this month's spending so far against the same days last month (with the three biggest categories), payments coming up in the next two weeks, your income plan in one line, and your favourite accounts. <b>All accounts</b> is the full list. Each device remembers its own choice, so your phone can show At a glance while your computer shows everything.</p>
 <ul>
 <li><b>Scan a receipt:</b> in a new transaction, tap <b>Scan a receipt</b> and take or choose a photo. The receipt is read on your device: the shop becomes the payee, and the total and date are filled in. The photo is attached and saved in your OneDrive. Check the figures before saving.</li>

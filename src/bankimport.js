@@ -167,3 +167,16 @@ export function applyRules(L, line, index) {
   if (g) return { rule: null, category: g.category, to: g.to, payee: p?.name || line.payee, guessed: true, like: g.like };
   return { rule: null, category: null, to: null, payee: p?.name || line.payee };
 }
+
+// A credit card's lines the wrong way round? Spending should be money out (negative) and payments to
+// the card money in. Card exports often print spending as positive: if the payments are negative,
+// or with no payments nearly everything is positive, they need turning round.
+const CARD_PAYMENT = /\b(payment|thank you|paid|direct debit|dd received|received)\b/i;
+export function cardSignsBackwards(lines) {
+  const ls = lines.filter((x) => x.amount);
+  if (ls.length < 2) return false;
+  const pay = ls.filter((x) => CARD_PAYMENT.test(`${x.payee || ''} ${x.memo || ''} ${x.raw || ''}`) && !/refund/i.test(`${x.payee || ''} ${x.raw || ''}`));
+  if (pay.length) { const neg = pay.filter((x) => x.amount < 0).length; if (neg > pay.length / 2) return true; if (neg < pay.length / 2) return false; }
+  const pos = ls.filter((x) => x.amount > 0).length;
+  return pos / ls.length >= 0.8;
+}

@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.75', date: '2026-12-29', items: [
+    'Credit cards: spending is money out and payments to the card money in. Imports that print spending as positive are turned round automatically.',
+    'A card whose spending was saved as money in is spotted, with Turn them round to put every entry right in one go (and undo).',
+  ] },
   { v: '1.74', date: '2026-12-29', items: [
     'An old investment price now says which investment and why: no share code, not found under its code, the daily limit, or the key not accepted.',
     'Share prices are fetched as soon as you add your Alpha Vantage key, and a lookup held back by the daily limit or a lost connection is tried again next time.',
