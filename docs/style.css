@@ -1266,3 +1266,30 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .gl-head { display: flex; justify-content: space-between; align-items: baseline; } .gl-head h2 { margin: 0 0 8px; font-size: 17px; }
 .gl-list { list-style: none; margin: 8px 0 0; padding: 0; } .gl-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line-2); font-size: 14px; }
 .gl-list small { display: block; font-size: 12px; color: var(--muted); } .gl-list b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Retirement tabs */
+.rt-tabs { display: flex; gap: 2px; margin: 4px 16px 14px; background: var(--line-2); border-radius: 12px; padding: 3px; }
+.rt-tabs a { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; min-height: 40px; padding: 4px 4px; font-size: 13px; line-height: 1.15; border-radius: 9px; color: var(--muted); text-decoration: none; }
+.rt-tabs a.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+/* Allowances */
+.al-h { font-size: 17px; margin: 18px 16px 8px; }
+.al-sugs { list-style: none; margin: 0 12px; padding: 0; display: grid; gap: 8px; }
+.al-sug { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
+.al-sug-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.al-sug-top b { font-size: 15px; }
+.al-tag { font-size: 12px; font-weight: 600; color: var(--brand); white-space: nowrap; }
+.al-sug p { margin: 6px 0 8px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.al-sug a { font-size: 14px; font-weight: 600; color: var(--brand); }
+.al-rows { list-style: none; margin: 0; padding: 0; }
+.al-row + .al-row { border-top: 1px solid var(--line-2); }
+.al-row a { display: block; padding: 11px 0; color: inherit; text-decoration: none; }
+.al-row-top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.al-row-top span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.al-track { height: 8px; background: var(--line-2); border-radius: 4px; margin: 7px 0 4px; overflow: hidden; }
+.al-track i { display: block; height: 100%; background: var(--series-in); border-radius: 4px; }
+.al-row.near .al-track i { background: var(--brass); }
+.al-row.over .al-track i { background: var(--bad); }
+.al-row small { display: block; font-size: 12px; color: var(--muted); }
+.al-row small.al-warn { color: var(--brass-ink); }
+.al-row.over small.al-warn { color: var(--neg); }
+.al-sub { position: relative; z-index: 1; margin: -6px 16px 0; color: #fbf8ef; opacity: .9; font-size: 14px; }
+.al-first { margin-top: 30px !important; }

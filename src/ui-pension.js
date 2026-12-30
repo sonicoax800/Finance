@@ -51,14 +51,21 @@ export function installPension(api) {
       <ul class="list accts"><li><a href="#/pensions" class="row acct"><span class="mono" aria-hidden="true">P</span><span class="p"><b>All pensions</b><small>${bits}</small></span><span class="amt">${fmt(s.potTotal + s.cetvTotal)}<small class="per">${s.cetvTotal ? "incl. final salary" : "in pots"}</small></span></a></li></ul>`;
   };
 
-  // ---------------- overview (the Pensions tab)
+  // ---------------- overview (Retirement › Pensions)
+  // Retirement: one area, four tabs
+  api.retireTabs = (on, extra = '') => `<header class="top"><h1>Retirement</h1>${extra}</header>
+    <nav class="seg rt-tabs" aria-label="Retirement">${[['list', 'Pensions', '#/pensions'], ['plan', 'Plan', '#/target'], ['odds', 'Will it last?', '#/odds'], ['year', 'Each year', '#/retire']]
+      .map(([k, t, h]) => `<a href="${h}" class="${on === k ? 'on' : ''}"${on === k ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
   views.pensions = (arg) => {
+    // the old Income and Tax tabs now live under Plan and Each year
+    if (arg === 'income') { history.replaceState(null, '', '#/target'); return views.target(); }
+    if (arg === 'tax') { history.replaceState(null, '', '#/retire'); return views.retire(); }
     const l = L(), today = todayISO(), d = dob();
     const s = pensionSummary(l, today, d);
     const ea = earliestAccess(typeof d === 'string' ? d : null);
     const add = '<button class="icon" data-act="penNew" aria-label="Add a pension">＋</button>';
     if (!s.list.length) {
-      return `<header class="top"><h1>Pensions</h1>${add}</header>
+      return `${api.retireTabs('list', add)}
         <section class="card"><p>Keep all your pensions together here, whoever runs them. Which kind do you want to add first?</p>
         <div class="pen-choose">${chooser()}</div></section>`;
     }
@@ -80,7 +87,6 @@ export function installPension(api) {
           <button class="primary wide" data-act="penQuick">Update pot values</button></section>`;
       } else potChart = `<section class="card"><button class="primary wide" data-act="penQuick">Update pot values</button><p class="foot">Add values on different dates to see how each pot grows.</p></section>`;
     }
-    const tab = ['income', 'tax'].includes(arg) ? arg : 'list';
     const potRow = (x) => {
       const mv = lastMove(l, x.a.id);
       const line2 = [esc(x.a.institution || ''), mv ? `<span class="${mv.gain < 0 ? 'neg' : 'pos'}">${pct(mv.pct)}</span> since ${short(mv.from)}` : x.last ? 'valued ' + short(x.last.date) : 'no value yet'].filter(Boolean).join(' · ');
@@ -91,20 +97,12 @@ export function installPension(api) {
         <small>${x.yearly ? `${whole(x.yearly, x.cur)} a year ${x.basis}` : 'no statement yet'}</small></span>
         <span class="amt">${x.cetv ? whole(x.cetv.value, x.cur) : '—'}<small class="per">${x.cetv ? 'pot size' : 'no pot size'}</small></span></a></li>`;
     const stRow = (x) => `<li><a class="row acct" href="#/pension/${x.a.id}"><span class="p"><b>${esc(x.a.name)}</b><small>${x.access ? 'from ' + fmtDate(x.access) + (x.ageAtAccess != null ? ` (age ${x.ageAtAccess})` : '') : 'add your date of birth'}</small></span><span class="amt">${whole(x.yearly)}<small class="per">a year</small></span></a></li>`;
-    const tabs = `<div class="seg small pen-tabs">${[['list', 'Pensions'], ['income', 'Income'], ['tax', 'Tax']].map(([k, t]) => `<a class="${tab === k ? 'on' : ''}" href="#/pensions${k === 'list' ? '' : '/' + k}">${t}</a>`).join('')}</div>`;
     const dobBit = typeof d !== 'string'
       ? `<section class="card slim dob-card"><label class="inline-field"><span><b>Your date of birth</b>: needed for ages, State Pension age and retirement income</span><input type="date" data-on="change" data-act="penDob" value=""></label></section>`
       : '';
+    const eaNote = ea ? `<p class="foot pad">${ea.date <= today ? `You've been able to take a pension pot since ${fmtDate(ea.date)} (age ${ea.age}).` : `You can usually take a pension pot from ${fmtDate(ea.date)} (age ${ea.age}).`}${ea.window ? ' The minimum age rises from 55 to 57 on 6 April 2028, unless a scheme gives you a protected pension age.' : ''}</p>` : '';
     let body;
-    if (tab === 'income') {
-      const eaNote = ea ? `<p class="foot pad">${ea.date <= today ? `You've been able to take a pension pot since ${fmtDate(ea.date)} (age ${ea.age}).` : `You can usually take a pension pot from ${fmtDate(ea.date)} (age ${ea.age}).`}${ea.window ? ' The minimum age rises from 55 to 57 on 6 April 2028, unless a scheme gives you a protected pension age.' : ''}</p>` : '';
-      body = `${dobBit}${api.targetSummary ? api.targetSummary() : api.targetCard()}
-        <details class="card ip-older" data-fold="older-income"><summary><b>Annuities and other ways to take your pots</b><small class="ip-blk">Compare annuity and drawdown, phases and tax-free cash for each pot</small></summary>
-          <p class="small">This view spreads each pot evenly to your end age, in today's money, to compare ways of taking it. Your income plan above is the one to go by: it fills your target year by year, with tax, so its figures differ.</p>
-          ${R.incomeCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}</details>${eaNote}`;
-    } else if (tab === 'tax') {
-      body = `${R.tfcCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${R.allowanceCard(s)}${R.estateCard(s)}`;
-    } else {
+    {
       body = `${dobBit}${R.stateCta(s)}
         ${s.pots.length ? `<div class="group-head"><h2>Pots</h2><span>${whole(s.potTotal)}</span></div><ul class="list accts">${s.pots.map(potRow).join('')}</ul>` : ''}
         ${s.finals.length ? `<div class="group-head"><h2>Final salary</h2><span>${whole(s.yearlyTotal)} a year</span></div><ul class="list accts">${s.finals.map(dbRow).join('')}</ul>` : ''}
@@ -113,14 +111,31 @@ export function installPension(api) {
         ${typeof d === 'string' ? `<p class="foot pad dob-row">Date of birth ${fmtDate(d)} (age ${ageOn(d, today)}) <button class="link" data-act="penDobEdit">Change</button></p>` : ''}
         <label class="foot pad check-row"><input type="checkbox" data-on="change" data-act="penScot" ${l.settings?.scottish ? 'checked' : ''}> I pay Scottish income tax (Scottish rates on pensions and earnings; savings and dividends use UK rates)</label>`;
     }
-    return `<header class="top"><h1>Pensions</h1>${add}</header>
+    return `${api.retireTabs('list', add)}
       <section class="hero pen-hero">
         <div class="hero-label">All pensions</div><div class="hero-value">${whole(s.potTotal + s.cetvTotal)}</div>
         <div class="hero-sub">Pots ${whole(s.potTotal)}${s.finals.length ? ` · final salary ${s.cetvTotal ? whole(s.cetvTotal) : 'not valued'}` : ''}</div>
         ${s.finals.length || s.states.length ? `<div class="hero-sub">Guaranteed income: <b>${whole(s.yearlyTotal + s.stateYearly)} a year</b></div>` : ''}
       </section>
-      ${tabs}
-      ${body}`;
+      ${body}${eaNote}`;
+  };
+
+  // ---------------- Each year: the yearly jobs, tax-free cash, allowance and estate
+  views.retire = () => {
+    const l = L(), today = todayISO();
+    const s = pensionSummary(l, today, dob());
+    const link = (href, title, sub, cls = '') => `<a class="card link-card${cls}" href="${href}"><span><b>${title}</b><small>${sub}</small></span><span class="chev">›</span></a>`;
+    return `${api.retireTabs('year')}
+      <nav class="ip-nav">
+        ${api.reviewLink ? api.reviewLink() : ''}
+        ${link('#/allowances', 'Allowances this tax year', 'ISA, pension, gains, dividends, savings and gifts, with what to do before 5 April')}
+        ${link('#/target/check', 'Check the tax', "The app's working, to compare with HMRC's own calculator")}
+        ${link('#/target/report', 'Plan report and adviser spreadsheet', 'One page to print or save as a PDF, or a CSV for an adviser')}
+      </nav>
+      ${s.list.length ? `${R.tfcCard(s)}${R.tfcValueCard ? R.tfcValueCard() : ''}${R.allowanceCard(s)}${R.estateCard(s)}
+      <details class="card ip-older" data-fold="older-income"><summary><b>Annuities and other ways to take your pots</b><small class="ip-blk">Compare annuity and drawdown, phases and tax-free cash for each pot</small></summary>
+        <p class="small">This view spreads each pot evenly to your end age, in today's money, to compare ways of taking it. Your income plan is the one to go by: it fills your target year by year, with tax, so its figures differ.</p>
+        ${R.incomeCard(s)}</details>` : '<section class="card"><p class="small">Add your pensions on Retirement › Pensions to see tax-free cash, your allowance and what happens on death.</p></section>'}`;
   };
   actions.penMode = (el) => { sessionStorage.setItem('penMode', el.dataset.v); api.render(); };
   actions.penDob = (el) => { if (el.value) api.store.apply({ type: 'setSettings', settings: { dob: el.value, retire: { ...(L().settings?.retire || {}), birthYear: +el.value.slice(0, 4) } } }); };

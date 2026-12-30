@@ -36,6 +36,7 @@ import { installPay } from './ui-pay.js';
 import { installShares } from './ui-shares.js';
 import { installGlance, homeMode } from './ui-glance.js';
 import { installDeleteRange } from './ui-delrange.js';
+import { installAllow } from './ui-allow.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
@@ -70,7 +71,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -99,6 +100,7 @@ function runAutoEntries() {
 
 // ---------------------------------------------------------------- shell
 function route() { return (location.hash.slice(2) || '').split('/'); }
+const RETIRE_VIEWS = new Set(['pensions', 'pension', 'target', 'odds', 'retire', 'penimport']);
 
 function render() {
   const app = $('#app');
@@ -127,14 +129,14 @@ function render() {
   app.innerHTML = `
     ${ctx.demo ? '<div class="demo">Demo mode: sample data, nothing is saved</div>' : ''}
     <div class="band" aria-hidden="true"></div>
-    <main class="${COLS.has(view) ? 'cols' : ''}">${['', 'bills', 'reports', 'more', 'search', 'pensions'].includes(view) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span><a class="help-btn" href="#/help/${HELP_FOR[view] || ''}" aria-label="Help">?</a></div>` : ''}${body}</main>
+    <main class="${COLS.has(view) ? 'cols' : ''}">${['', 'bills', 'reports', 'more', 'search', 'pensions', 'retire'].includes(view) || (['target', 'odds'].includes(view) && !arg) || (view === 'acct' && !accountById(L, arg)) ? `<div class="brandbar">${seal('sm')}<span>${BRAND.name}</span><a class="help-btn" href="#/help/${HELP_FOR[view] || ''}" aria-label="Help">?</a></div>` : ''}${body}</main>
     <nav class="tabs" aria-label="Sections">
       ${tab('', 'Accounts', 'accounts', view === '' || (view === 'acct' && accountById(L, arg)?.type !== 'pension'))}
-      ${tab('pensions', 'Pensions', 'pension', view === 'pensions' || view === 'pension' || (view === 'acct' && accountById(L, arg)?.type === 'pension'))}
+      ${tab('pensions', 'Retirement', 'pension', RETIRE_VIEWS.has(view) || (view === 'acct' && accountById(L, arg)?.type === 'pension'))}
       ${tab('bills', 'Scheduled', 'calendar', view === 'bills')}
       ${tab('search', 'Search', 'search', view === 'search')}
       ${tab('reports', 'Reports', 'chart', view === 'reports' || view === 'cat')}
-      ${tab('more', 'More', 'more', !['', 'acct', 'bills', 'search', 'reports', 'cat', 'pensions', 'pension'].includes(view))}
+      ${tab('more', 'More', 'more', !['', 'acct', 'bills', 'search', 'reports', 'cat'].includes(view) && !RETIRE_VIEWS.has(view))}
     </nav>
     ${statusPill()}`;
   if (keepScroll) window.scrollTo(0, scroll);
@@ -204,8 +206,8 @@ function navLabel(h) {
   const L = store.ledger;
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
-    import: 'Import', qif: 'Quicken import', pensions: 'Pensions', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
-    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Your plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Your shares', security: 'Investment' };
+    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Your shares', security: 'Investment' };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -1287,6 +1289,7 @@ function taxCard(L, periodYear, today) {
       ${meter('Dividends outside ISAs', r.dividend, divA, { unit: 'Dividend allowance' })}
       ${meter('Paid into ISAs', r.isaSubs, ISA_ALLOWANCE, { unit: 'ISA allowance' })}
     </div>
+    ${current ? '<p><a class="link" href="#/allowances">All this year\'s allowances, with what to do before 5 April ›</a></p>' : ''}
     ${taxable.length ? `<h3>Taxable accounts</h3><table class="tbl"><thead><tr><th>Account</th><th>Interest</th><th>Dividends</th></tr></thead><tbody>${taxable.map(row).join('')}
       <tr class="tot"><td>Total</td><td>${fmt(r.interest)}</td><td>${fmt(r.dividend)}</td></tr></tbody></table>` : ''}
     ${free.length ? `<h3>Tax-free accounts</h3><table class="tbl"><thead><tr><th>Account</th><th>Interest</th><th>Dividends</th></tr></thead><tbody>${free.map(row).join('')}</tbody></table>` : ''}
@@ -1369,6 +1372,7 @@ function moreView() {
     ])}
     ${group('Plan ahead', [
       row(`#/sa/${taxYearOf(todayISO()) - 1}`, 'receipt', 'g', 'Self Assessment', `<small>${taxYearLabel(taxYearOf(todayISO()) - 1)}</small>`),
+      row('#/allowances', 'receipt', 'g', 'Allowances this tax year', '<small>ISA, pension, gains, gifts</small>'),
       row('#/pay', 'receipt', 'g', 'Pay records', '<small>payslips, P60s, P11Ds</small>'),
       row('#/property', 'house', 'g', 'Property'),
       row('#/gifts', 'gift', 'g', 'Inheritance tax and gifts'),

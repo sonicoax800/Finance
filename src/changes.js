@@ -2,6 +2,11 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.77', date: '2026-12-30', items: [
+    'Allowances this tax year (More, Retirement › Each year, and Reports › Tax): ISA, pension, capital gains, dividends, savings interest and gifts in one place, each with how much is used.',
+    'Worth doing before 5 April: suggestions from your own figures, such as filling your ISA from a taxable saver, paying into a pension at your top rate, and a "bed and ISA" worked out to use your £3,000 gains exemption.',
+    'Retirement replaces Pensions at the bottom, with four tabs: Pensions, Plan, Will it last? and Each year. Nothing is taken away: the 6 April review, tax check, plan report, tax-free cash, allowance, inheritance tax and annuity comparison are under Each year.',
+  ] },
   { v: '1.76', date: '2026-12-29', items: [
     'Delete an account\'s transactions between two dates, from the account\'s Edit form. Only that account changes, and its balance today can be kept the same.',
   ] },

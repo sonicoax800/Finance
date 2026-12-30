@@ -344,7 +344,7 @@ export function installRetire(api) {
     return `${howCard}${pr ? fold('Looking ahead', `${whole(pr.real, cur)} at ${fmtDate(target)}, in today's money`, `
         <div class="stat-row"><div><span>At ${fmtDate(target)}</span><b>${whole(pr.real, cur)}</b><small class="small">in today's money · ${whole(pr.nominal, cur)} with inflation</small></div>
         <div><span>Paying in</span><b>${pr.monthly ? whole(pr.monthly, cur) : '£0'}<small> a month</small></b><small class="small">${a.pension?.contrib != null && a.pension.contrib !== '' ? 'as set in Edit' : 'average of the last year'}</small></div></div>
-        <p class="foot">Assumes ${pr.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Retirement income on the Pensions tab.</p>`) : ''}
+        <p class="foot">Assumes ${pr.growth}% growth a year${pr.charge ? `, less ${pr.charge}% charges` : ''}, and ${plan.inflation}% inflation. Change these under Annuities and other ways to take your pots, on Retirement › Each year.</p>`) : ''}
       ${cc != null ? fold('Charges', `About ${whole(cc, cur)} a year (${esc(a.pension.charge)}%)`, `<p>About ${whole(cc, cur)} a year at today's value (${esc(a.pension.charge)}%).${parseFloat(a.pension.charge) > 0.75 ? ' That is on the high side; many workplace and platform pensions charge under 0.5%.' : ''}</p>`) : ''}
       ${drawing ? fold('Taking money out', `${whole(dd.thisYear.gross, cur)} this tax year`, `
         <div class="stat-row"><div><span>This tax year</span><b>${whole(dd.thisYear.gross, cur)}</b><small class="small">before tax · ${whole(dd.thisYear.tax, cur)} tax · ${whole(dd.thisYear.free, cur)} tax-free</small></div>

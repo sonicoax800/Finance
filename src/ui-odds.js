@@ -1,4 +1,4 @@
-// Pensions › Income › Your income plan › Will it last? Four screens:
+// Retirement › Plan › Your income plan › Will it last? Four screens:
 //   #/odds         the chance it lasts, or the safe amount; the spread of outcomes
 //   #/odds/years   every start year since 1900
 //   #/odds/levers  what improves your odds
@@ -88,7 +88,7 @@ export function installOdds(api) {
     if (arg === 'levers') return leversView();
     if (arg === 'guard') return guardView();
     const o = os(), c = tcfg();
-    if (!dobOf()) return `${head('Will it last?', '#/target', 'Your plan')}<section class="card"><p class="small">Add your date of birth on the Pensions tab first.</p></section>`;
+    if (!dobOf()) return `${api.retireTabs('odds')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
     const amt = o.show === 'amt';
     const O = get('odds', base());
     const S = amt ? get('safe', { ...base(), confs: CONFS }) : null;
@@ -111,7 +111,7 @@ export function installOdds(api) {
         <ul class="od-key"><li><i class="mid"></i><span>Middle outcome</span><b>${short(O.fan[O.fan.length - 1].p50)} at ${o.age}</b></li>
         <li><i class="band"></i><span>8 in 10 futures end in here</span><b>${short(O.fan[O.fan.length - 1].p10)} to ${short(O.fan[O.fan.length - 1].p90)}</b></li>
         <li><i class="bad"></i><span>A bad case, 1 in 10</span><b>${O.fan[O.fan.length - 1].p10 < 1000000 ? `runs out${O.bad.shortAge ? ` at ${O.bad.shortAge}` : ''}` : `${short(O.fan[O.fan.length - 1].p10)} left`}</b></li></ul></section>` : '';
-    return `${head('Will it last?', '#/target', 'Your plan')}
+    return `${api.retireTabs('odds')}
       <section class="card od-top">
         <p class="small">${gbp(c.monthly)} a month after tax${c.shape.kind === 'step' ? `, ${gbp(c.shape.later)} from ${c.shape.age}` : ''}, ${c.growth.mode === 'inflation' ? 'rising with inflation' : 'rising as in your plan'}${o.guard.on ? ', with guardrails' : ''}</p>
         <div class="ip-stepper"><span>Plan to age</span><button data-act="odAge" data-v="-1" aria-label="Younger">−</button><b>${o.age}</b><button data-act="odAge" data-v="1" aria-label="Older">+</button></div>

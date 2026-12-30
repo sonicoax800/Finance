@@ -173,13 +173,13 @@ export function installPlan(api) {
   actions.goalNew = () => goalForm({ id: uid('g'), accounts: [] }, true);
   actions.goalEdit = (el) => goalForm({ ...L().goals.find((g) => g.id === el.dataset.id) }, false);
 
-  // Retirement is worked out in one place: Pensions › Income. This card points there.
+  // Retirement is worked out in one place: Retirement › Plan. This card points there.
   function retireCard() {
     const l = L();
     const P = l.settings?.dob ? incomePlan(l, todayISO(), l.settings.dob) : null;
     const first = P && !P.needDob ? P.rows[0] : null;
-    return `<section class="card report"><div class="report-head"><h2>Retirement</h2><a class="link" href="#/pensions/income">Open</a></div>
+    return `<section class="card report"><div class="report-head"><h2>Retirement</h2><a class="link" href="#/target">Open</a></div>
       ${first ? `<p>From age ${first.age}, about <b>${fmt(Math.round(first.gross / 100) * 100).replace(/\.00$/, '')}</b> a year before tax, in today's money.</p>` : '<p class="small">Add your pensions and date of birth to see your retirement income.</p>'}
-      <p class="small">Your retirement income, pots, final salary schemes and State Pension are worked out on the Pensions tab.</p></section>`;
+      <p class="small">Your retirement income, pots, final salary schemes and State Pension are worked out on Retirement › Pensions.</p></section>`;
   }
 }

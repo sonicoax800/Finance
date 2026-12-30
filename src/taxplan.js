@@ -168,6 +168,7 @@ export function giftsRegister(gifts, today) {
     const clear = new Date(Date.parse(g.date)); clear.setUTCFullYear(clear.getUTCFullYear() + 7);
     rows.push({ g, exempt, counts, why: [...new Set(why)], age, clearDate: clear.toISOString().slice(0, 10), live: counts > 0 && age < 7 });
   }
+  rows.used = used; // tax year -> annual exemption used
   return rows;
 }
 // Taper relief on tax due on a gift: by years between gift and death

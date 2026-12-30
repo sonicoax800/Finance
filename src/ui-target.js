@@ -1,4 +1,4 @@
-// Pensions › Income › Your income plan: five screens.
+// Retirement › Plan › Your income plan: five screens.
 //   #/target          the plan worked out, step by step, and ways to fill a gap
 //   #/target/periods  how it changes when each income starts, and each pot to the end
 //   #/target/order    the order, and each pot or account
@@ -26,7 +26,7 @@ export function installTarget(api) {
     const o = opened(); o[d.dataset.fold] = d.open; sessionStorage.setItem('tgOpen', JSON.stringify(o));
   }, true);
   const isOpen = (k) => !!opened()[k];
-  const head = (title, sub, back = '#/pensions/income', backLabel = 'Income') => `<header><a href="${back}" class="back">‹ ${backLabel}</a><a class="link" href="#/help/pensions">Help</a></header><h1 class="pad">${title}</h1>`;
+  const head = (title, sub, back = '#/target', backLabel = 'Plan') => `<header><a href="${back}" class="back">‹ ${backLabel}</a><a class="link" href="#/help/pensions">Help</a></header><h1 class="pad">${title}</h1>`;
   const intro = (t) => `<p class="pad small ip-intro">${t}</p>`;
   const growthWords = (T) => (T.cfg.growth.mode === 'fixed' ? 'staying the same each year' : T.cfg.growth.mode === 'costs' ? `rising ${T.growth.toFixed(1)}% a year, with your costs` : T.cfg.growth.mode === 'pct' ? `rising ${T.growth}% a year` : `rising with inflation, ${T.inflation}% a year`);
   const plan = () => { const dob = dobOf(); return dob ? targetPlan(L(), todayISO(), dob) : null; };
@@ -54,7 +54,7 @@ export function installTarget(api) {
     return `<a class="card link-card target-link" href="#/target"><span><b>Your income plan: ${gbp(T.cfg.monthly)} a month after tax</b><small>${msg}${T.higher.length ? ` · 40% tax in ${T.higher.length} year${T.higher.length === 1 ? '' : 's'}` : ''}. Worked out step by step, with what you can take and what's left each month.</small></span><span class="chev">›</span></a>`;
   };
 
-  // the income plan at the top of Pensions › Income
+  // the income plan at the top of Retirement › Plan
   // one line for the home screen: the target, this tax year, and the chance it lasts
   api.targetLine = () => {
     const T = plan();
@@ -77,6 +77,12 @@ export function installTarget(api) {
   };
 
   // ---------------- 1. the plan, worked out
+  api.reviewLink = (T0) => {
+    const T = T0 || plan();
+    if (!T || T.needDob || !T.rows.length || !L().settings?.penTarget) return '';
+    const R = reviewYear(L(), todayISO(), T);
+    return `<a class="card link-card${R.due ? ' rv-due' : ''}" href="#/target/review"><span><b>Your 6 April review</b><small>${R.done ? `Saved for ${R.label}` : R.due ? `Due for ${R.label}: how last year went, and this year's plan` : 'How each year went against the plan'}</small></span><span class="chev">›</span></a>`;
+  };
   views.target = (arg) => {
     if (arg === 'periods') return periodsView();
     if (arg === 'order') return orderView();
@@ -87,8 +93,8 @@ export function installTarget(api) {
     if (arg === 'review') return reviewView();
     if (arg === 'check') return checkView();
     const T = plan();
-    if (!T || T.needDob) return `${head('Your income plan')}<section class="card"><p class="small">Add your date of birth on the Pensions tab first.</p></section>`;
-    if (!T.rows.length) return `${head('Your income plan')}<section class="card"><p class="small">Your plan's end age has already passed. Change it under Pensions › Income.</p></section>`;
+    if (!T || T.needDob) return `${api.retireTabs('plan')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
+    if (!T.rows.length) return `${api.retireTabs('plan')}<section class="card"><p class="small">Your plan's end age has already passed. Change it under <a href="#/target/order">Change the order or a pot</a>.</p></section>`;
     if (!L().settings?.penTarget || arg === 'guide') return guideView(T);
     const r = showRow(T), cols = colorsFor(T), c = T.cfg;
     const P = periods(T);
@@ -115,7 +121,7 @@ export function installTarget(api) {
     const sugg = T.firstShort ? suggestions(L(), todayISO(), dobOf(), T) : [];
     sessionStorage.setItem('tgSugg', JSON.stringify(sugg.map((x) => x.over)));
     const kept = T.srcs.filter((s) => s.role !== 'use' || !s.used);
-    return `${head('Your income plan')}
+    return `${api.retireTabs('plan')}
       <section class="card ip-target">
         <label class="ip-amount"><span>You want, each month after tax</span><span class="tg-amt">£<input inputmode="decimal" data-on="change" data-act="tgMonthly" value="${Math.round(c.monthly / 100)}" aria-label="Your target each month after tax"></span></label>
         <p class="small">In today's money, ${growthWords(T)}. Starts <input type="date" class="tg-date" data-on="change" data-act="tgStartDate" value="${T.start}" aria-label="Start date">.${c.shape.kind === 'step' ? ` From age ${c.shape.age}: ${gbp(c.shape.later)} a month.` : ''}</p>
@@ -136,16 +142,14 @@ export function installTarget(api) {
       ${stressCard(T)}
       ${careCard(T)}
       <nav class="ip-nav">
-        ${api.oddsLink ? api.oddsLink() : ''}
-        <a class="card link-card" href="#/target/check"><span><b>Check the tax</b><small>The app's working, to compare with HMRC's own calculator</small></span><span class="chev">›</span></a>
-        ${(() => { const R = reviewYear(L(), todayISO(), T); return `<a class="card link-card${R.due ? ' rv-due' : ''}" href="#/target/review"><span><b>Your 6 April review</b><small>${R.done ? `Saved for ${R.label}` : R.due ? `Due for ${R.label}: how last year went, and this year's plan` : 'How each year went against the plan'}</small></span><span class="chev">›</span></a>`; })()}
+        ${(() => { const R = reviewYear(L(), todayISO(), T); return R.due && !R.done ? api.reviewLink(T) : ''; })()}
         <a class="card link-card ip-primary" href="#/target/take"><span><b>What can I take?</b><small>The most you can spend and still leave an amount at ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/left"><span><b>What's left each month</b><small>Your costs plan against this income, and what to do with the rest</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/periods"><span><b>How it changes over time</b><small>Each income as it starts, and your pots to ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/order"><span><b>Change the order or a pot</b><small>Which goes first, how it's taken, growth and charges</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/compare"><span><b>Saved plans</b><small>Keep versions of your plan and compare them side by side</small></span><span class="chev">›</span></a>
-        <a class="card link-card" href="#/target/report"><span><b>Plan report</b><small>One page to print or save as a PDF, for an adviser or family</small></span><span class="chev">›</span></a>
       </nav>
+      <p class="pad small">The 6 April review, allowances, tax check and plan report are under <a href="#/retire">Each year</a>.</p>
       <p class="foot pad">A guide, not advice. Tax uses each year's announced rates (savings interest at 24% from April 2027), thresholds frozen to April 2031 and rising with prices after. Tax-free cash stops once your lump sum allowance (${gbp(T.tfcAllowance)} left) is used.</p>`;
   };
 
@@ -381,7 +385,7 @@ export function installTarget(api) {
     const c = T.cfg, pots = T.srcs.filter((s) => s.kind === 'pot'), isas = T.srcs.filter((s) => s.a.type === 'isa');
     const db = T.finals.find((x) => x.amount && x.from);
     const first = pots.find((s) => s.role === 'use') || pots[0];
-    return `${head('Your income plan')}
+    return `${api.retireTabs('plan')}
       <p class="pad small ip-intro">Three questions, and the app works out the rest: which pot to take from each year, the tax-free part, the tax, and whether it lasts. Everything can be changed later.</p>
       <form class="card gd-form" data-guide>
         <h3 class="ip-h3">1. How much do you want each month, after tax?</h3>

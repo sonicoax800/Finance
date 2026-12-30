@@ -32,7 +32,7 @@ async def main():
             await pg.select_option('[data-act=tgHeirRate]', '20'); await asyncio.sleep(0.8)
             if (await pg.evaluate(f"{S}.settings.estate.heirRate")) != 20: errs.append('heir rate not saved')
         # the review
-        await pg.evaluate("location.hash='#/target'"); await asyncio.sleep(0.6)
+        await pg.evaluate("location.hash='#/retire'"); await asyncio.sleep(0.6)
         if not await pg.query_selector('a[href="#/target/review"]'): errs.append('no review link')
         await pg.evaluate("location.hash='#/target/review'"); await asyncio.sleep(0.8)
         t = await pg.inner_text('main')

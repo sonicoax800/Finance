@@ -47,7 +47,7 @@ async def main():
         import json, datetime
         days = {}
         for i in range(100):
-            d = (datetime.date(2026, 12, 29) - datetime.timedelta(days=i)).isoformat()
+            d = (datetime.date.today() - datetime.timedelta(days=i)).isoformat()
             days[d] = {'4. close': f'{300 + (i % 7):.2f}'}
         asked = []
         async def av(route):

@@ -28,7 +28,7 @@ async def main():
         await pg.click('[data-use="1"]'); await asyncio.sleep(0.4)
         mode = await pg.evaluate("window.__mfsStore.ledger.accounts.find(a=>a.id==='sipp').pension.take.mode")
         if mode != 'drawdown': errs.append('use option failed')
-        await pg.evaluate("location.hash='#/pensions/income'"); await asyncio.sleep(0.6)
+        await pg.evaluate("location.hash='#/retire'"); await asyncio.sleep(0.6); await pg.click('details.ip-older summary'); await asyncio.sleep(0.3)
         print('income ok:', 'Where it comes from' in await pg.inner_text('#app'))
         print('errors', errs); await b.close()
 asyncio.run(main()); srv.kill()

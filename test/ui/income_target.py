@@ -10,8 +10,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 390, 'height': 844})
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.goto('http://localhost:8859/?demo#/pensions/income'); await asyncio.sleep(1)
-        await pg.click('.ip-summary a[href="#/target"]'); await asyncio.sleep(0.8)
+        await pg.goto('http://localhost:8859/?demo#/target'); await asyncio.sleep(1.2)
         ids = await pg.evaluate("(() => { const a = window.__mfsStore.ledger.accounts; return { sipp: a.find(x => x.name === 'SIPP').id, wp: a.find(x => x.name === 'Workplace pension').id, isa: a.find(x => /stocks/i.test(x.name)).id }; })()")
         # 1. the steps add up to what you get
         steps = await pg.eval_on_selector_all('.ip-step .ip-amt b', 'b => b.map(x => +x.textContent.replace(/[£,]/g, ""))')

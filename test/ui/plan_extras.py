@@ -12,11 +12,10 @@ async def main():
         b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 390, 'height': 844})
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
-        await pg.goto('http://localhost:8862/?demo#/pensions/income'); await asyncio.sleep(1)
-        # the Income tab leads with the plan; the older views are folded under it
-        if not await pg.query_selector('.ip-summary'): errs.append('no plan summary on Income')
+        # the older views are folded under Retirement › Each year
+        await pg.goto('http://localhost:8862/?demo#/retire'); await asyncio.sleep(1)
         if not await pg.query_selector('details.ip-older'): errs.append('older views not folded')
-        await pg.click('.ip-summary a[href="#/target"]'); await asyncio.sleep(0.8)
+        await pg.evaluate("location.hash='#/target'"); await asyncio.sleep(1)
         text = await pg.inner_text('main')
         if 'If things go worse than planned' not in text: errs.append('no stress card')
         # care costs: turning it on is saved and raises the target from that age
