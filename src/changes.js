@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.86', date: '2026-12-30', items: [
+    'What your charges cost (Investments): fund and platform charges in pounds, this year and over your plan, account by account, and where a cheaper fund would help most.',
+    'How spread out you are: cash over the £120,000 protection limit with one banking group, the biggest company you own, one share, one part of the world and one pension provider.',
+    'How you take your money (Will it last?): your target, guardrails, a % of your pots each year, or spread over your remaining years, tried on the same futures.',
+    'Refunds to come: mark a payment you\'ve sent back, and it\'s ticked off when the money arrives.',
+  ] },
   { v: '1.85', date: '2026-12-30', items: [
     'Will it last? can now plan for as long as you live: each future picks a lifetime from the ONS life tables, with your chance of reaching 85, 90 and 95 and a chart of your money against your lifetime. Set your sex and health there.',
     'Planning as a couple: the chance it lasts while both of you are alive, and for each of you if the other dies first, on the same futures. Choose how much you\'d spend after one of you dies.',

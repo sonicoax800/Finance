@@ -1378,3 +1378,34 @@ b.warn { color: #8a5a00; }
 .doc-add .btn { flex: 1; text-align: center; }
 .doc-card .list > li > .row { padding-left: 0; padding-right: 0; }
 i.chip.neg { background: #f8e1da; color: #b23c17; }
+/* ways of taking your money */
+.od-ways { display: grid; gap: 8px; }
+.od-way { text-align: left; border: 2px solid transparent; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.od-way.sel { border-color: var(--series-in); }
+.od-way > span { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.od-way small { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.od-wbars { position: relative; }
+.od-want { position: absolute; left: 0; right: 0; border-top: 2px dashed #c46a2b; height: 0; }
+/* charges */
+.ch-top small { color: var(--muted); font-size: 13px; }
+.ch-top > b { display: block; font-family: var(--serif); font-size: 34px; margin: 4px 0; }
+.ch-list { list-style: none; margin: 0; padding: 0; }
+.ch-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.ch-l { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ch-l small, .ch-r small { color: var(--muted); font-size: 12.5px; }
+.ch-r { text-align: right; display: flex; flex-direction: column; gap: 3px; }
+.ch-pct { width: 64px; padding: 3px 6px; margin: 0 4px; font-size: 13px; }
+.ch-tip { border: 2px solid var(--series-in); }
+small.neg, .ch-r small.neg { color: var(--bad); }
+/* spread */
+.sp-card { display: block; text-decoration: none; color: var(--ink); }
+.sp-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.sp-lv { font-style: normal; font-size: 12px; font-weight: 700; border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
+.sp-lv.neg { color: #b23c17; background: #f8e1da; } .sp-lv.warn { color: #8a5a00; background: #fbefd4; } .sp-lv.pos { color: #0b7a55; background: #e6f4ee; }
+.sp-where { color: var(--brand, #0e5e49); font-weight: 600; }
+/* refunds */
+.rf-r { text-align: right; display: flex; flex-direction: column; gap: 2px; }
+.rf-r small { color: var(--muted); font-size: 12px; } .rf-r small.neg { color: var(--bad); font-weight: 700; }
+.rf-btn { margin: 4px 0 8px; }
+.od-way { align-items: stretch; justify-content: flex-start; text-align: left; }
+.od-way > span, .od-way small { text-align: left; }

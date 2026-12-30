@@ -55,7 +55,11 @@ function one(L, today, dob, opts, path) {
   const real = T.rows.map((r) => Object.values(r.bal).reduce((a, v) => a + v, 0) / r.k);
   const full = T.rows.filter((r) => r.frac > 0.99);
   const lowMonth = full.length ? Math.min(...full.map((r) => r.net / 12 / r.k)) : 0;
-  return { ok: !T.short.length, shortAge: T.firstShort?.age ?? null, left: T.leftReal, real, cutYears: T.cutYears, upYears: T.upYears, lowMonth };
+  const avgMonth = full.length ? full.reduce((t, r) => t + r.net / 12 / r.k, 0) / full.length : 0;
+  // another way of taking your money: "lasts" means your own target is still met every year
+  const drawn = T.cfg?.draw && T.cfg.draw.kind !== 'target';
+  const metAll = drawn ? T.rows.every((r) => r.net >= (r.want ?? r.target) + (r.oneOff || 0) - 1200 * r.k) : null;
+  return { ok: drawn ? metAll && !T.short.length : !T.short.length, avgMonth, shortAge: T.firstShort?.age ?? null, left: T.leftReal, real, cutYears: T.cutYears, upYears: T.upYears, lowMonth };
 }
 
 // What everything needs to run: the plan's settings, the guardrail baseline, the length in years
@@ -94,7 +98,7 @@ export function odds(L, today, dob, o = {}) {
     fan, left: { p10: pctl(runs.map((r) => r.left), 0.1), p50: pctl(runs.map((r) => r.left), 0.5), p90: pctl(runs.map((r) => r.left), 0.9) },
     bad: { shortAge: bad.shortAge, lowMonth: bad.lowMonth, cutYears: bad.cutYears },
     cutYears: Math.round(pctl(runs.map((r) => r.cutYears), 0.5)), upYears: Math.round(pctl(runs.map((r) => r.upYears), 0.5)),
-    lowMonth: pctl(runs.map((r) => r.lowMonth), 0.1),
+    lowMonth: pctl(runs.map((r) => r.lowMonth), 0.1), typMonth: pctl(runs.map((r) => r.avgMonth), 0.5),
     badIncome: oneRows(L, today, dob, P, paths[runs.indexOf(bad)]),
     guard: P.guard ? { ...P.os.guard, floor: P.guard.floor } : null,
   };
@@ -102,7 +106,7 @@ export function odds(L, today, dob, o = {}) {
 // Income each year on one path, in today's money, for the bar chart
 function oneRows(L, today, dob, P, path) {
   const T = targetPlan(L, today, dob, { ...P.override, monthly: P.monthly, untilAge: P.age, path, guard: P.guard });
-  return T.rows.map((r) => ({ age: r.age, month: Math.round(r.net / 12 / r.k / Math.max(r.frac, 0.01)), want: Math.round(r.target / 12 / r.k / Math.max(r.frac, 0.01)), guarded: r.guarded, short: r.diff < -1200 }));
+  return T.rows.map((r) => ({ age: r.age, month: Math.round(r.net / 12 / r.k / Math.max(r.frac, 0.01)), want: Math.round((r.want ?? r.target) / 12 / r.k / Math.max(r.frac, 0.01)), guarded: r.guarded, short: r.diff < -1200 }));
 }
 
 // The most a month that still lasts in at least `conf`% of futures
@@ -192,6 +196,24 @@ export function annuityCompare(L, today, dob, args = {}) {
     const first = T.rows.find((r) => r.frac > 0.5) || T.rows[0];
     return { key, name, pct: O.pct, left: O.left.p50, leftBad: O.left.p10, ann: T.ann ? { ...T.ann, monthly: Math.round(T.ann.annual / 12) } : null,
       firstMonth: first ? Math.round(first.net / 12 / first.k / Math.max(first.frac, 0.01)) : 0, estate: Math.round(T.leftReal) };
+  });
+  return { ways: out, runs };
+}
+
+// Ways of taking your money, each on the same futures: your target, with guardrails, a % of your pots, spread over your years
+export function waysCompare(L, today, dob, args = {}) {
+  const runs = args.runs ?? 400, base = { age: args.age, runs, seed: args.seed };
+  const g = { ...(args.guard || {}), on: true };
+  const ways = [
+    ['target', { guard: { on: false }, override: { draw: null } }],
+    ['guard', { guard: g, override: { draw: null } }],
+    ['pct', { guard: { on: false }, override: { draw: { kind: 'pct', pct: args.pct ?? 4 } } }],
+    ['years', { guard: { on: false }, override: { draw: { kind: 'years', real: args.real ?? 2 } } }],
+  ];
+  const out = ways.map(([key, o]) => {
+    const O = odds(L, today, dob, { ...base, ...o });
+    if (O.needDob) return { key, needDob: true };
+    return { key, pct: O.pct, typ: O.typMonth, low: O.lowMonth, left: O.left.p50, bad: O.badIncome };
   });
   return { ways: out, runs };
 }
@@ -298,6 +320,7 @@ export function runJob(job, L, today, dob, args) {
   if (job === 'history') return history(L, today, dob, args);
   if (job === 'levers') return levers(L, today, dob, args);
   if (job === 'annuity') return annuityCompare(L, today, dob, args);
+  if (job === 'ways') return waysCompare(L, today, dob, args);
   if (job === 'stateTests') return stateTests(L, today, dob, args);
   if (job === 'life') return lifeOdds(L, today, dob, args);
   if (job === 'partnerOdds') { const c = coupleSettings(L); return c.dob ? odds(partnerView(L), today, c.dob, args) : { needDob: true }; }

@@ -6,7 +6,7 @@
 //   #/odds/state   if the State Pension changes
 // The sums run in a background worker on the device (odds-worker.js); nothing is sent anywhere.
 import { todayISO } from './ledger.js';
-import { targetSettings, targetPlan, STATE_TESTS, stateTestOf } from './target.js';
+import { targetSettings, targetPlan, STATE_TESTS, stateTestOf, DRAWS } from './target.js';
 import { lifePeople, chanceReach, chanceEither, HEALTH, LIFE_SOURCE } from './life.js';
 import { coupleOn, coupleSettings, partnerName } from './couple.js';
 import { oddsSettings, CONFS, runJob } from './odds.js';
@@ -30,7 +30,7 @@ export function installOdds(api) {
   let rev = 0, worker = null, seq = 0;
   const cache = new Map(), waiting = new Map();
   api.store.on(() => { rev++; cache.clear(); });
-  const done = (key, val) => { cache.set(key, val); if (/^#\/(odds|target\/review|couple|oneoffs)/.test(location.hash)) api.render(); };
+  const done = (key, val) => { cache.set(key, val); if (/^#\/(odds|target\/review|couple|oneoffs|charges)/.test(location.hash)) api.render(); };
   const startWorker = () => {
     if (worker !== null) return worker;
     try { worker = typeof Worker === 'function' ? new Worker('./odds-worker.js') : false; } catch { worker = false; }
@@ -94,6 +94,7 @@ export function installOdds(api) {
     if (arg === 'guard') return guardView();
     if (arg === 'annuity') return annuityView();
     if (arg === 'state') return stateView();
+    if (arg === 'ways') return waysView();
     const o = os(), c = tcfg();
     if (!dobOf()) return `${api.retireTabs('odds')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
     const amt = o.show === 'amt', life = o.mode === 'life';
@@ -139,6 +140,7 @@ export function installOdds(api) {
       ${lifeCard(life && !amt ? LO : null)}
       ${couple ? jointCard(life && !amt ? LO : get('life', { ...guardArgs(), runs: Math.min(600, o.runs) })) : ''}
       <nav class="ip-nav">
+        <a class="card link-card" href="#/odds/ways"><span><b>How you take your money</b><small>${(() => { const d = tcfg().draw; return d && DRAWS[d.kind] && d.kind !== 'target' ? `In your plan: ${d.kind === 'pct' ? `${d.pct ?? 4}% of your pots each year` : 'spread over your remaining years'}` : 'Your target, guardrails, a % of your pots, or spread over your years'; })()}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/odds/state"><span><b>If the State Pension changes</b><small>${(() => { const t = stateTestOf(tcfg().stateTest); const on = Object.keys(STATE_TESTS).filter((k) => t[k]); return on.length ? `In your plan: ${on.map((k) => STATE_TESTS[k].toLowerCase()).join(', ')}` : 'Later, smaller, or none at all'; })()}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/odds/years"><span><b>Every start year since ${HIST_FROM}</b><small>What would have happened if you'd retired then</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/odds/levers"><span><b>What improves your odds</b><small>Each change, ranked by how much it helps</small></span><span class="chev">›</span></a>
@@ -202,6 +204,45 @@ export function installOdds(api) {
   actions.odMode = (el) => saveOdds({ mode: el.dataset.v });
   actions.lfSet = (el) => api.store.apply({ type: 'setSettings', settings: { life: { ...lifeSet(), [el.dataset.k]: el.value } }, noUndo: true });
   actions.cpAfter = (el) => api.store.apply({ type: 'setSettings', settings: { couple: { ...(L().settings?.couple || {}), after: +el.value } } });
+
+  // ---------- how you take your money
+  const waysView = () => {
+    const c = tcfg(), o = os(), g = o.guard;
+    const R = get('ways', { age: o.age, guard: { ...g, on: true }, pct: 4, real: 2, runs: Math.min(500, o.runs) });
+    const d = c.draw && c.draw.kind !== 'target' ? c.draw.kind : g.on ? 'guard' : 'target';
+    const pick = sessionStorage.getItem('odWay') || d;
+    const NAMES = { target: ['Your target, rising with prices', `${gbp(c.monthly)} a month after tax, whatever markets do, until the money runs out.`],
+      guard: ['With guardrails', `${g.cut}% less in a year after your investments fall, never below ${gbp(g.floor ?? Math.round(c.monthly * 0.9))}.`],
+      pct: ['A % of your pots each year', 'Take 4% of your pots and investments each April, plus your guaranteed pensions.'],
+      years: ['Spread over your remaining years', `Each April, take what's invested spread over the years left to ${o.age}, assuming 2% a year above prices.`] };
+    const H = `${head('How you take your money')}<p class="pad small ip-intro al-first">Four ways, tried on the same futures. "Met" means your ${gbp(c.monthly)} a month is reached every year.</p>`;
+    const cards = `<div class="od-ways">${Object.keys(NAMES).map((k) => `<button class="card od-way ${k === pick ? 'sel' : ''}" data-act="odWay" data-v="${k}" aria-pressed="${k === pick}"><span><b>${NAMES[k][0]}</b>${k === d ? '<i class="chip">In your plan</i>' : ''}</span><small>${esc(NAMES[k][1])}</small></button>`).join('')}</div>`;
+    if (!R) return `${H}${cards}${busy('Trying each way')}`;
+    if (R.error) return `${H}${cards}${failed(R)}`;
+    const w = R.ways.find((x) => x.key === pick) || R.ways[0];
+    if (w.needDob) return `${H}${cards}`;
+    const xs = w.bad || [], max = Math.max(...xs.map((x) => Math.max(x.month, x.want)), 1);
+    const bars = xs.length ? `<p class="small">Your income each year in a bad future (1 in 10), in today's money; the line is your target.</p>
+      <div class="od-bars od-wbars" role="img" aria-label="Monthly income each year in a bad future">${xs.map((x) => `<i class="${x.month < x.want * 0.97 ? 'cut' : ''}" style="height:${Math.max(2, x.month / max * 100).toFixed(0)}%" title="${x.age}: ${gbp(x.month)}"></i>`).join('')}<b class="od-want" style="bottom:${(c.monthly / max * 100).toFixed(0)}%"></b></div>
+      <div class="od-axis"><span>${xs[0].age}</span><span>${xs[Math.floor(xs.length / 2)].age}</span><span>${xs[xs.length - 1].age}</span></div>` : '';
+    const note = { target: 'Steady until it isn\'t: in a bad future the pots can run dry, and income falls to your guaranteed pensions.', guard: 'A few leaner years after falls keep the pots going for longer.', pct: 'It can\'t run out, but income follows markets, and it tends to leave the most behind: you may underspend.', years: 'Uses everything by the end, so you spend more along the way, but income rises and falls with markets.' }[pick];
+    return `${H}${cards}
+      <section class="card"><b>${NAMES[pick][0]}</b>
+        <div class="od-stats"><div><small>Your target met every year</small><b>${w.pct}%</b></div><div><small>Typical month</small><b>${gbp(w.typ)}</b></div>
+        <div><small>Lowest month, 1 in 10</small><b>${gbp(w.low)}</b></div><div><small>Left at ${o.age}, typical</small><b>${short(w.left)}</b></div></div>
+        ${bars}<p class="small">${note}</p>
+        ${pick === d ? '<p class="bill-ok">✓ This is how your plan takes your money.</p>' : `<button class="primary wide" data-act="odWayUse" data-v="${pick}">Use this in my plan</button>`}</section>
+      <p class="foot pad">A % of your pots and Spread over your years can't run out, so what matters is how low your income gets. Your final salary and State Pensions come on top in every way. Tax is worked out as in your plan. Tried on ${R.runs.toLocaleString('en-GB')} futures. A guide, not advice.</p>`;
+  };
+  actions.odWay = (el) => { sessionStorage.setItem('odWay', el.dataset.v); api.render(); };
+  actions.odWayUse = (el) => {
+    const v = el.dataset.v;
+    if (v === 'guard') { saveOdds({ guard: { on: true } }); saveTarget({ draw: null }); }
+    else if (v === 'target') { saveOdds({ guard: { on: false } }); saveTarget({ draw: null }); }
+    else { saveOdds({ guard: { on: false } }); saveTarget({ draw: v === 'pct' ? { kind: 'pct', pct: 4 } : { kind: 'years', real: 2 } }); }
+    sessionStorage.removeItem('odWay');
+    api.toast('Your plan now uses this');
+  };
 
   // ---------- if the State Pension changes
   const stTry = () => { try { return JSON.parse(sessionStorage.getItem('odState') || 'null'); } catch { return null; } };

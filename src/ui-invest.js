@@ -174,6 +174,7 @@ export function installInvest(api) {
         <div class="two"><label><span>Share code</span><input name="ticker" value="${esc(s.ticker)}" placeholder="e.g. SMWH"></label><label><span>ISIN</span><input name="isin" value="${esc(s.isin)}" placeholder="e.g. GB00BD3RZ582"></label></div>
         <label><span>Type</span><select name="kind">${Object.entries(SEC_KINDS).map(([k, v]) => `<option value="${k}" ${k === s.kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label><span>Mostly invested in</span><select name="asset">${Object.entries(ASSET_CLASSES).map(([k, v]) => `<option value="${k}" ${k === assetOf(s) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label><span>Ongoing charge (OCF), % a year (optional)</span><input name="ocf" inputmode="decimal" value="${s.ocf ?? ''}" placeholder="from the fund's factsheet, e.g. 0.22"></label>
         <label class="check"><input type="checkbox" name="pence" ${s.pence ? 'checked' : ''}> Fetched prices are in pence (GBX), as many London-listed shares are</label>
         <div class="buttons"><button class="primary">Save</button></div></form></div>`;
     document.body.appendChild(wrap);
@@ -182,7 +183,7 @@ export function installInvest(api) {
     $('[data-x]', wrap).addEventListener('click', () => { close(); done(null); });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const rec = { ...s, name: form.name.value.trim(), ticker: form.ticker.value.trim().toUpperCase(), isin: form.isin.value.trim().toUpperCase(), kind: form.kind.value, asset: form.asset.value, pence: form.pence.checked };
+      const rec = { ...s, name: form.name.value.trim(), ticker: form.ticker.value.trim().toUpperCase(), isin: form.isin.value.trim().toUpperCase(), kind: form.kind.value, asset: form.asset.value, pence: form.pence.checked, ocf: form.ocf.value.trim() !== '' && isFinite(+form.ocf.value) ? Math.max(0, +form.ocf.value) : undefined };
       api.store.apply({ type: 'upsertSecurity', security: rec });
       close(); done(rec.id);
     });

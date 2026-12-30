@@ -15,10 +15,12 @@ export function installScore(api) {
   api.scoreCard = () => {
     const t = stateTestOf(targetSettings(L()).stateTest), on = Object.keys(STATE_TESTS).filter((k) => t[k]);
     const st = on.length ? `<a class="notice" href="#/odds/state"><b>State Pension test in your plan: ${on.map((k) => STATE_TESTS[k].toLowerCase()).join(', ')}</b><span>Change</span></a>` : '';
+    const d = targetSettings(L()).draw;
+    const dw = d && d.kind === 'pct' ? `<a class="notice" href="#/odds/ways"><b>Taking ${d.pct ?? 4}% of your pots each year, not a set target</b><span>Change</span></a>` : d && d.kind === 'years' ? `<a class="notice" href="#/odds/ways"><b>Spreading your pots over your remaining years, not a set target</b><span>Change</span></a>` : '';
     const S = planScore(L(), todayISO());
-    if (S.pct >= 100) return st;
+    if (S.pct >= 100) return st + dw;
     const next = S.todo[0];
-    return `${st}<a class="card link-card sc-card" href="#/target/score"><span class="sc-ring" aria-hidden="true" style="--p:${S.pct}"><b>${S.pct}%</b></span><span class="sc-txt"><b>Your plan is ${S.pct}% complete</b><small>Next: ${esc(next.name)}, +${next.pts} points</small></span><span class="chev">›</span></a>`;
+    return `${st}${dw}<a class="card link-card sc-card" href="#/target/score"><span class="sc-ring" aria-hidden="true" style="--p:${S.pct}"><b>${S.pct}%</b></span><span class="sc-txt"><b>Your plan is ${S.pct}% complete</b><small>Next: ${esc(next.name)}, +${next.pts} points</small></span><span class="chev">›</span></a>`;
   };
   api.scoreView = () => {
     const S = score();

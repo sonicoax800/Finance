@@ -49,8 +49,8 @@ export function targetSources(L, cfg = targetSettings(L), plan = planSettings(L)
       ...x, id: x.a.id, role, how,
       pct: num(c.pct) ?? 0, amount: num(c.amount) ?? 0, keep: num(c.keep) ?? 0,
       growth: pot ? potGrowthRate(x.a, plan) : num(c.growth) ?? (['isa', 'investment'].includes(x.a.type) ? plan.growth : 3),
-      charge: pot ? num(p.charge) ?? 0 : num(c.charge) ?? 0,
-      charge2: pot ? num(p.charge2) : num(c.charge2),
+      charge: num(cfg.chargeOver?.[x.a.id]) ?? (pot ? num(p.charge) ?? 0 : num(c.charge) ?? 0),
+      charge2: cfg.chargeOver?.[x.a.id] != null ? null : pot ? num(p.charge2) : num(c.charge2),
       chargeFrom: (pot ? p.chargeFrom : c.chargeFrom) || null,
       // tax-free cash: a quarter of each slice, a lump sum in a chosen year, or none (already taken)
       tfcWay: !pot ? null : p.tfcWay || (p.tfc === false ? 'none' : 'each'),
@@ -107,6 +107,7 @@ export function costsByYear(L, today) {
 let planCache = new Map();
 export const clearPlanCache = () => { planCache = new Map(); };
 
+export const DRAWS = { target: 'Your target, rising with prices', pct: 'A % of your pots each year', years: 'Spread over your remaining years' };
 export const STATE_TESTS = { later: 'Starts a year later', cut: '20% less', prices: 'Rises only with prices', none: 'No State Pension' };
 export function stateTestOf(t) {
   const x = t || {};
@@ -117,7 +118,7 @@ export function targetPlan(L, today, dob, override = {}) {
   const plan0 = planSettings(L), plan = stress?.inflation != null ? { ...plan0, inflation: stress.inflation } : plan0;
   const cfg = { ...base, ...override, growth: { ...base.growth, ...(override.growth || {}) }, shape: { ...base.shape, ...(override.shape || {}) }, save: { ...base.save, ...(override.save || {}) } };
   if (!dob || /^\d{4}$/.test(String(dob))) return { needDob: true };
-  const ck = override.path ? JSON.stringify([today, dob, override.untilAge, cfg.sources, cfg.order, cfg.start, plan0, cfg.stateTest || null]) : null;
+  const ck = override.path ? JSON.stringify([today, dob, override.untilAge, cfg.sources, cfg.order, cfg.start, plan0, cfg.stateTest || null, cfg.chargeOver || null]) : null;
   const C = ck && planCache.get(ck);
   const P = C ? C.P : incomePlan(L, today, dob);
   if (P.needDob) return { needDob: true };
@@ -163,8 +164,9 @@ export function targetPlan(L, today, dob, override = {}) {
     let v = toBase(L, valueOf(L, s.id, today), currencyOf(L, s.id));
     s.now = v;
     const pay = s.kind === 'pot' && s.a.pension?.status === 'active' ? monthlyIn(L, s.id, today) : 0;
-    for (let i = 0; i < months; i++) v = v * Math.pow(1 + (s.growth - chargeOn(s, addMonths(today, i))) / 100, 1 / 12) + pay;
-    Object.assign(s, { start: Math.round(v), bal: Math.round(v), charges: 0, growthTotal: 0, taken: 0, freeTotal: 0, runsOut: null, tfcEnds: null, capped: false, used: false, cgtTotal: 0, divTaxTotal: 0, lump: 0 });
+    let pre = 0;
+    for (let i = 0; i < months; i++) { const d = addMonths(today, i); pre += (v * chargeOn(s, d) / 100 / 12) / priceAt(d); v = v * Math.pow(1 + (s.growth - chargeOn(s, d)) / 100, 1 / 12) + pay; }
+    Object.assign(s, { start: Math.round(v), bal: Math.round(v), chargesBefore: Math.round(pre), chargesReal: 0, charges: 0, growthTotal: 0, taken: 0, freeTotal: 0, runsOut: null, tfcEnds: null, capped: false, used: false, cgtTotal: 0, divTaxTotal: 0, lump: 0 });
     // the crystallised part grows with the pot; with no tax-free cash left to take, it's all crystallised
     s.crys = s.kind === 'pot' ? (s.tfcWay === 'none' ? s.bal : Math.min(s.bal, Math.round(s.crysNow * (s.now ? v / s.now : 1)))) : 0;
     if (s.gia) {
@@ -250,6 +252,20 @@ export function targetPlan(L, today, dob, override = {}) {
         const inv = srcs.filter(invested).reduce((t, s) => t + s.bal, 0);
         if (guard.base[i] && inv / kPath >= guard.base[i] * 1.2) { target = Math.round(target * (1 + (guard.upPct || 10) / 100)); guarded = 'up'; upYears++; }
       }
+    }
+    // another way of taking your money: a % of what's invested each year, or what's invested spread over the
+    // years left; your guaranteed pensions come on top. The target is what that pays after tax, roughly.
+    const want = target;
+    const draw = cfg.draw && DRAWS[cfg.draw.kind] ? cfg.draw : null;
+    if (draw && frac > 0) {
+      const inv = srcs.filter((s) => invested(s) && s.role !== 'off').reduce((t, s) => t + Math.max(0, s.bal - (s.keep || 0)), 0);
+      let take = 0;
+      if (draw.kind === 'pct') take = inv * (Math.max(0, Math.min(draw.pct ?? 4, 20)) / 100);
+      else { const left = Math.max(1, endYear - y + 1), r = (draw.real ?? 2) / 100; take = r ? inv * r / (1 - Math.pow(1 + r, -left)) : inv / left; }
+      take = Math.round(take * frac);
+      const gross = state + db + take, kb = kBands || 1;
+      const tx = estimateTax(Math.min(y, taxYearOf(today) + 1), { other: Math.round((state + db + take * 0.75) / kb), scot }).other.tax * kb;
+      target = Math.max(0, Math.round(gross - tx)) + care;
     }
     // dated one-off costs (a car, a kitchen), in today's money, rising with prices to when they're paid
     let oneOff = 0;
@@ -368,7 +384,7 @@ export function targetPlan(L, today, dob, override = {}) {
       const grew = interest[s.id] - (per[s.id]?.interest || 0);
       const ch = Math.round(s.bal * c / 100 * frac);
       const was = s.bal;
-      s.bal += grew - ch; s.charges += ch; s.growthTotal += interest[s.id];
+      s.bal += grew - ch; s.charges += ch; s.chargesReal += ch / (path ? kPath : priceAt(tyStart)); s.growthTotal += interest[s.id];
       if (s.kind === 'pot' && was > 0) s.crys = Math.min(s.bal, Math.round(s.crys * Math.max(0, s.bal) / was));
       if (s.gia) s.cost = Math.min(Math.max(0, s.bal), s.cost + (divs[s.id] || 0));
       if (saveTo && s.id === saveTo.id) s.bal += saved;
@@ -376,7 +392,7 @@ export function targetPlan(L, today, dob, override = {}) {
       bal[s.id] = Math.round(s.bal);
     }
     if (path) badYear = srcs.filter(invested).reduce((t, s) => t + interest[s.id], 0) < 0;
-    rows.push({ y, label: tyLabel(y), age, from, frac, k: path ? kPath : priceAt(tyStart), guarded, state, db, ann: annY, oneOff, per, open, after, cash, other, savingsIncome, dividends, gains, cgt: t.cgt, divTax: t.divTax, lumps, crys: Object.fromEntries(srcs.filter((s) => s.kind === 'pot').map((s) => [s.id, s.crys])), tax: t.tax, over: t.over, limit: t.limit, net, target, diff: net - target, bal, cost, left: net - cost, saved, later, isaIn, care });
+    rows.push({ y, label: tyLabel(y), age, from, frac, k: path ? kPath : priceAt(tyStart), guarded, state, db, ann: annY, oneOff, per, open, after, cash, other, savingsIncome, dividends, gains, cgt: t.cgt, divTax: t.divTax, lumps, crys: Object.fromEntries(srcs.filter((s) => s.kind === 'pot').map((s) => [s.id, s.crys])), tax: t.tax, over: t.over, limit: t.limit, net, target, want, diff: net - target, bal, cost, left: net - cost, saved, later, isaIn, care });
   }
   const short = rows.filter((r) => r.diff < -1200);
   const end = rows[rows.length - 1];

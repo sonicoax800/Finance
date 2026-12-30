@@ -42,6 +42,7 @@ import { installFlow } from './ui-flow.js';
 import { installScore } from './ui-score.js';
 import { installRules } from './ui-rules.js';
 import { installDocs } from './ui-docs.js';
+import { installFees } from './ui-fees.js';
 import { installFunds } from './ui-funds.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
@@ -53,6 +54,7 @@ const accountPanels = [];   // (account) => html, shown under an account's heade
 const accountActions = [];  // (account) => html buttons in the account header
 const reportTabs = [];      // { id, label, render: () => html }
 const moreItems = [];       // { order, html: () => html }
+const txnHooks = [];        // (modal, txn, existing) => void, when a transaction is opened
 const settingsSections = []; // () => html
 const bootHooks = [];       // async () => void, run once after start
 
@@ -72,12 +74,12 @@ const api = {
   onNewCategory: (sel) => onNewCategory(sel), loadExcelJS: () => loadExcelJS(), decodeFile: (f) => decodeFile(f),
   taxCard: (...a) => taxCard(...a), meter: (...a) => meter(...a), openAccount: (id) => openAccount(id),
   openSchedule: (id, preset) => openSchedule(id, preset), saveSearch: (st) => saveSearch(st), viewAttachment: (x) => viewAttachment(x),
-  views, notices, accountPanels, accountActions, reportTabs, moreItems, settingsSections, bootHooks,
+  views, notices, accountPanels, accountActions, reportTabs, moreItems, settingsSections, bootHooks, txnHooks,
 };
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds, installScore, installRules, installDocs]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds, installScore, installRules, installDocs, installFees]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -212,7 +214,7 @@ function navLabel(h) {
   const L = store.ledger;
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
-    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', couple: 'Household', flow: 'Cash flow', funds: 'Inside your funds', oneoffs: 'One-off costs', health: 'Check-up', payees: 'Payees', rules: 'Rules', look: 'To look at', docs: 'Documents', glance: 'At a glance', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
+    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', couple: 'Household', flow: 'Cash flow', funds: 'Inside your funds', oneoffs: 'One-off costs', health: 'Check-up', payees: 'Payees', rules: 'Rules', look: 'To look at', docs: 'Documents', glance: 'At a glance', charges: 'Charges', spread: 'How spread out', refunds: 'Refunds', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
     review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Investments', security: 'Investment' };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
@@ -991,6 +993,7 @@ function openTxn(id, accountId) {
     },
     onDelete: () => { if (confirm('Delete this transaction?')) { store.apply({ type: 'deleteTxn', id: t.id }); closeModal(); } },
   });
+  for (const fn of txnHooks) { try { fn(wrap, t, existing); } catch { /* a hook's problem shouldn't stop editing */ } }
 }
 
 // After an amount changes: offer the new amount for later payments to the same payee,
@@ -1373,10 +1376,13 @@ function moreView() {
       row('#/review', 'review', 'g', 'Monthly review'),
       row(`#/year/${todayISO().slice(5, 7) === '01' ? +todayISO().slice(0, 4) - 1 : todayISO().slice(0, 4)}`, 'review', 'g', 'Year in review'),
       row('#/subscriptions', 'repeat', 'g', 'Regular payments'),
+      row('#/refunds', 'receipt', 'g', 'Refunds to come', (() => { try { const n = api.refundCount?.() || 0; return n ? `<small>${n}</small>` : ''; } catch { return ''; } })()),
       row('#/whatif', 'whatif', 'g', 'What if…'),
     ])}
     ${group('Investments', [
       row('#/shares', 'invest', 'g', 'Investments', '<small>holdings, over time, prices</small>'),
+      row('#/charges', 'receipt', 'g', 'What your charges cost'),
+      row('#/spread', 'invest', 'g', 'How spread out you are'),
       row('#/property', 'house', 'g', 'Property'),
     ])}
     ${group('Retirement', [
