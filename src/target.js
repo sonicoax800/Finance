@@ -38,7 +38,7 @@ const taxedSavings = (a) => ['savings', 'cash'].includes(a.type);
 // The pots and accounts with your choices, in the order they're used
 export function targetSources(L, cfg = targetSettings(L), plan = planSettings(L)) {
   const pots = pensionAccounts(L).filter((a) => kindOf(a) === 'dc').sort((x, y) => valueOf(L, y.id) - valueOf(L, x.id));
-  const accts = L.accounts.filter((a) => !a.closed && TOPUP_TYPES.includes(a.type));
+  const accts = L.accounts.filter((a) => !a.closed && TOPUP_TYPES.includes(a.type) && !(L.settings?.couple?.on && a.owner === 'partner'));
   const list = [...pots.map((a) => ({ a, kind: 'pot' })), ...accts.map((a) => ({ a, kind: 'account' }))].map((x, i) => {
     const c = cfg.sources?.[x.a.id] || {}, p = x.a.pension || {}, pot = x.kind === 'pot';
     // earlier versions: mode fill/off/pct/amount/interest
@@ -186,6 +186,8 @@ export function targetPlan(L, today, dob, override = {}) {
   let kPath = priceAt(`${y0}-04-06`), adjDb = 1, adjState = 1, badYear = false, cutYears = 0, upYears = 0, toppedYears = 0;
   let kBands = y0 > BANDS_FROZEN_TO ? Math.pow(1 + infl, y0 - BANDS_FROZEN_TO) : 1; // to the start, at your inflation
   const kPath0 = kPath;
+  const endIso = new Date(Date.parse(dob) + untilAge * YEAR).toISOString().slice(0, 10);
+  const oneOffDates = oneOffList(cfg.oneOffs, start, endIso);
   const dbInc = (P.finals.find((x) => x.amount && x.from)?.inc ?? 0) / 100, stInc = (P.states.find((x) => x.amount && x.from)?.inc ?? 0) / 100;
   for (let y = y0; y <= endYear; y++) {
     const i = y - y0;
@@ -235,6 +237,10 @@ export function targetPlan(L, today, dob, override = {}) {
         if (guard.base[i] && inv / kPath >= guard.base[i] * 1.2) { target = Math.round(target * (1 + (guard.upPct || 10) / 100)); guarded = 'up'; upYears++; }
       }
     }
+    // dated one-off costs (a car, a kitchen), in today's money, rising with prices to when they're paid
+    let oneOff = 0;
+    for (const o of oneOffDates) if (o.date >= from && o.date < next) oneOff += Math.round(o.amount * (path ? kPath : priceAt(o.date)));
+    target += oneOff;
     // ISA top-ups each April, from a savings account, within the yearly allowance
     let isaIn = 0;
     if (y > taxYearOf(today)) for (const s of srcs) {
@@ -356,7 +362,7 @@ export function targetPlan(L, today, dob, override = {}) {
       bal[s.id] = Math.round(s.bal);
     }
     if (path) badYear = srcs.filter(invested).reduce((t, s) => t + interest[s.id], 0) < 0;
-    rows.push({ y, label: tyLabel(y), age, from, frac, k: path ? kPath : priceAt(tyStart), guarded, state, db, ann: annY, per, open, after, cash, other, savingsIncome, dividends, gains, cgt: t.cgt, divTax: t.divTax, lumps, crys: Object.fromEntries(srcs.filter((s) => s.kind === 'pot').map((s) => [s.id, s.crys])), tax: t.tax, over: t.over, limit: t.limit, net, target, diff: net - target, bal, cost, left: net - cost, saved, later, isaIn, care });
+    rows.push({ y, label: tyLabel(y), age, from, frac, k: path ? kPath : priceAt(tyStart), guarded, state, db, ann: annY, oneOff, per, open, after, cash, other, savingsIncome, dividends, gains, cgt: t.cgt, divTax: t.divTax, lumps, crys: Object.fromEntries(srcs.filter((s) => s.kind === 'pot').map((s) => [s.id, s.crys])), tax: t.tax, over: t.over, limit: t.limit, net, target, diff: net - target, bal, cost, left: net - cost, saved, later, isaIn, care });
   }
   const short = rows.filter((r) => r.diff < -1200);
   const end = rows[rows.length - 1];
@@ -366,6 +372,22 @@ export function targetPlan(L, today, dob, override = {}) {
     cutYears, upYears, toppedYears, finals: P.finals, states: P.states, streams, untilAge, inflation: plan.inflation, growth: g * 100, costs,
     leftAtEnd: end ? srcs.reduce((t, s) => t + s.bal, 0) : 0, leftReal: end ? srcs.reduce((t, s) => t + s.bal, 0) / (path ? kPath : priceAt(end.from)) : 0,
   };
+}
+
+// Each time a one-off cost falls due between two dates: its own date, then every so many years
+export function oneOffList(list, from, to) {
+  const out = [];
+  for (const o of list || []) {
+    if (!o?.date || !(o.amount > 0)) continue;
+    const every = Math.max(0, Math.round(+o.every || 0));
+    let d = o.date, n = 0;
+    while (d <= to && n < 60) {
+      if (d >= from && (!o.until || d <= o.until)) out.push({ id: o.id, name: o.name, date: d, amount: o.amount });
+      if (!every) break;
+      n++; d = `${+o.date.slice(0, 4) + every * n}${o.date.slice(4)}`;
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // The periods when nothing new starts: a final salary pension, the State Pension, or your lower amount

@@ -26,7 +26,8 @@ export const PENSION_STATUS = { active: 'Paying in', deferred: 'Not paying in', 
 const DAY = 86400000, YEAR = 365.25 * DAY;
 const yearsBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / YEAR;
 
-export const pensionAccounts = (L, { closed = false } = {}) => L.accounts.filter((a) => a.type === 'pension' && (closed || !a.closed));
+// a partner's pensions are planned separately when planning as a couple
+export const pensionAccounts = (L, { closed = false, partner = false } = {}) => L.accounts.filter((a) => a.type === 'pension' && (closed || !a.closed) && (!L.settings?.couple?.on || (a.owner === 'partner') === partner));
 export const kindOf = (a) => a.pension?.kind || 'dc';
 
 // Valuations for one pension, oldest first. For a pot: { date, value }. For final salary:

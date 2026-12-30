@@ -6,6 +6,7 @@ import { valueOf } from './invest.js';
 import { toBase, currencyOf } from './ledger.js';
 import { kindOf } from './pension.js';
 import { BRAND, seal } from './brand.js';
+import { coupleOn, partnerAssets, coupleSettings } from './couple.js';
 
 export function installTaxPlan(api) {
   const { esc, $, actions, views } = api;
@@ -165,8 +166,10 @@ export function installTaxPlan(api) {
   views.gifts = () => {
     const l = L(), e = est(), today = todayISO();
     const rows = giftsRegister(e.gifts, today);
-    const c = e.couple || {};
-    const r = iht(l, today, { couple: !!c.on, partnerEstate: c.partner || 0, partnerHome: c.partnerHome || 0, transferNRB: c.widowed ? (c.nrbShare ?? 100) / 100 : 0, transferRNRB: c.widowed ? (c.rnrbShare ?? 100) / 100 : 0 });
+    // planning as a couple: married partners count as a couple here, with their accounts in this app added
+    const pa = coupleOn(l) ? partnerAssets(l, today) : { total: 0, home: 0 };
+    const c = coupleOn(l) && coupleSettings(l).married !== false ? { ...(e.couple || {}), on: true, widowed: false } : e.couple || {};
+    const r = iht(l, today, { couple: !!c.on, partnerEstate: (c.partner || 0) + pa.total, partnerHome: (c.partnerHome || 0) + pa.home, transferNRB: c.widowed ? (c.nrbShare ?? 100) / 100 : 0, transferRNRB: c.widowed ? (c.rnrbShare ?? 100) / 100 : 0 });
     const s = r.single;
     const status = c.on ? 'couple' : c.widowed ? 'widowed' : 'single';
     return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/estate">Help</a></header>

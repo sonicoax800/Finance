@@ -179,14 +179,16 @@ export function taperRate(years) { return years < 3 ? 1 : years < 4 ? 0.8 : year
 export function iht(L, today, opts = {}) {
   const accts = L.accounts.filter((a) => !a.closed && inNetWorth(a));
   let other = 0, home = 0, pots = 0;
+  const share = (a) => (!L.settings?.couple?.on ? 1 : a.owner === 'partner' ? 0 : a.owner === 'joint' ? 0.5 : 1);
   for (const a of accts) {
-    const v = toBase(L, valueOf(L, a.id, today), currencyOf(L, a.id));
+    if (!share(a)) continue;
+    const v = Math.round(toBase(L, valueOf(L, a.id, today), currencyOf(L, a.id)) * share(a));
     if (a.type === 'pension') { if (kindOf(a) === 'dc' && today >= '2027-04-06') pots += v; continue; }
     if (a.type === 'property' && a.home !== false && !a.property?.let) home += v;
     other += v;
   }
   // pension pots count from 6 April 2027 even if today is before: show both
-  const potsLater = accts.filter((a) => a.type === 'pension' && kindOf(a) === 'dc').reduce((s, a) => s + toBase(L, valueOf(L, a.id, today), currencyOf(L, a.id)), 0);
+  const potsLater = accts.filter((a) => a.type === 'pension' && kindOf(a) === 'dc' && share(a)).reduce((s, a) => s + toBase(L, valueOf(L, a.id, today), currencyOf(L, a.id)), 0);
   const gifts = giftsRegister(L.settings?.estate?.gifts, today).filter((r) => r.live);
   const giftTotal = gifts.reduce((s, r) => s + r.counts, 0);
   const calc = (estateValue, homeValue, nrbShare, rnrbShare) => {

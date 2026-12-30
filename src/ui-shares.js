@@ -137,6 +137,7 @@ export function installShares(api) {
         ${chart}
         <div class="seg small sh-mode" role="radiogroup" aria-label="Period">${[[30, '1 month'], [100, '100 days'], [365, '1 year'], [3650, 'All']].map(([d, t]) => `<button role="radio" aria-checked="${days === d}" class="${days === d ? 'on' : ''}" data-act="shDays" data-v="${d}">${t}</button>`).join('')}</div></section>
       <nav class="ip-nav">
+        <a class="card link-card" href="#/funds/bench"><span><b>Against an index</b><small>Your return each year beside the FTSE All-Share, All-World, 60/40 or cash</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/reports/invest"><span><b>Performance, allocation and dividends</b><small>Return each year, where your money is, the dividend calendar and capital gains</small></span><span class="chev">›</span></a>
       </nav>`;
     return `${api.investTabs('hold')}${summary}
@@ -147,6 +148,7 @@ export function installShares(api) {
             <td>${gbp(x.value)}</td><td class="${g < 0 ? 'neg' : 'pos'}">${gbp(g)}<small>${x.cost ? `${((g / x.cost) * 100).toFixed(1)}%` : ''}</small></td></tr>`; }).join('')}</tbody></table>
         ${income ? '<p class="foot">Gain includes dividends and interest received.</p>' : ''}</section>
       ${buttons}
+      <nav class="ip-nav"><a class="card link-card" href="#/funds"><span><b>Inside your funds</b><small>The companies, regions and industries you own through your funds, and what's held more than one way</small></span><span class="chev">›</span></a></nav>
       <p class="foot pad">${key ? `Prices update once a day when you open the app${l.settings?.pricesFetched ? `; last ${fmtDate(l.settings.pricesFetched)}` : ''}. Only each share's code is sent to Alpha Vantage, never what you hold.` : 'To get prices automatically, add a free Alpha Vantage key in Settings › More settings › Share and fund prices.'}</p>`;
   };
   actions.shMode = (el) => { sessionStorage.setItem('shMode', el.dataset.v); api.render(); };

@@ -117,7 +117,7 @@ export function installPension(api) {
         <div class="hero-sub">Pots ${whole(s.potTotal)}${s.finals.length ? ` · final salary ${s.cetvTotal ? whole(s.cetvTotal) : 'not valued'}` : ''}</div>
         ${s.finals.length || s.states.length ? `<div class="hero-sub">Guaranteed income: <b>${whole(s.yearlyTotal + s.stateYearly)} a year</b></div>` : ''}
       </section>
-      ${body}${eaNote}`;
+      ${body}${eaNote}${api.partnerPensions ? api.partnerPensions() : ''}`;
   };
 
   // ---------------- Each year: the yearly jobs, tax-free cash, allowance and estate
@@ -266,13 +266,16 @@ export function installPension(api) {
     const w = api.modal('Add a pension', `<div class="form"><p>Which kind of pension is it?</p><div class="pen-choose">${chooser()}</div><p class="hint">Not sure? A statement showing the value of your fund is a pension pot. One showing the yearly pension you'll get from a certain age is final salary.</p></div>`);
     $$('.pen-card', w).forEach((b) => b.addEventListener('click', () => actions.penKind(b)));
   };
-  actions.penKind = (el) => { api.closeModal(); if (el.dataset.k === 'state') { actions.stateNew(); return; } penForm({ id: uid('a'), type: 'pension', opening: 0, pension: { kind: el.dataset.k, status: 'active' } }, true); };
+  let newOwner;
+  actions.penNewFor = (el) => { newOwner = el.dataset.owner || undefined; actions.penNew(); };
+  actions.penKind = (el) => { api.closeModal(); const owner = newOwner; newOwner = undefined; if (el.dataset.k === 'state') { actions.stateNew({ dataset: { owner } }); return; } penForm({ id: uid('a'), type: 'pension', opening: 0, owner, pension: { kind: el.dataset.k, status: 'active' } }, true); };
   actions.penEdit = (el) => penForm(JSON.parse(JSON.stringify(accountById(L(), el.dataset.id))), false);
 
   const stateForm = (a) => {
     const p = a.pension || {};
     const w = api.modal('State Pension', `<form class="form">
       <label><span>Name</span><input name="name" value="${esc(a.name || 'State Pension')}"></label>
+      ${api.ownerField ? api.ownerField(a) : ''}
       <label><span>State Pension age date (leave blank to work it out)</span><input type="date" name="accessDate" value="${esc(p.accessDate || '')}"></label>
       <div class="two"><label><span>Yearly increase</span><select name="incMode">${Object.entries(INCREASE_MODES).map(([m, t]) => `<option value="${m}" ${(p.incMode || 'cpi') === m ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label><span>Cap or rate %</span><input name="incRate" inputmode="decimal" value="${esc(p.incRate || '')}"></label></div>
@@ -280,7 +283,7 @@ export function installPension(api) {
       <div class="buttons"><button type="button" class="danger" data-del>Delete</button><button class="primary">Save</button></div></form>`);
     const form = $('form', w);
     $('[data-del]', form).addEventListener('click', () => { api.closeModal(); api.deleteAccount?.(a.id); });
-    form.addEventListener('submit', (e) => { e.preventDefault(); api.store.apply({ type: 'upsertAccount', account: { ...a, name: form.name.value.trim() || 'State Pension', pension: { ...p, kind: 'state', accessDate: form.accessDate.value, notes: form.notes.value.trim(), incMode: form.incMode.value, incRate: form.incRate.value.trim() } } }); api.closeModal(); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); api.store.apply({ type: 'upsertAccount', account: { ...a, name: form.name.value.trim() || 'State Pension', owner: api.ownerValue ? api.ownerValue(form, a) : a.owner, pension: { ...p, kind: 'state', accessDate: form.accessDate.value, notes: form.notes.value.trim(), incMode: form.incMode.value, incRate: form.incRate.value.trim() } } }); api.closeModal(); });
   };
   const penForm = (a, isNew) => {
     const p = a.pension || { kind: 'dc', status: 'active' };
@@ -290,6 +293,7 @@ export function installPension(api) {
       <label><span>Name</span><input name="name" required value="${esc(a.name || '')}" placeholder="${db ? 'e.g. Company pension scheme' : 'e.g. Aviva workplace pension'}"></label>
       <label><span>${db ? 'Scheme or administrator' : 'Provider'}</span><input name="institution" value="${esc(a.institution || '')}" placeholder="${db ? 'e.g. Teachers’ Pension Scheme' : 'e.g. Aviva, Royal London, AJ Bell'}"></label>
       <label><span>${db ? 'Member number' : 'Policy number'}</span><input name="accountNumber" value="${esc(a.accountNumber || '')}"></label>
+      ${api.ownerField ? api.ownerField(a) : ''}
       <label><span>Status</span><select name="status">${Object.entries(PENSION_STATUS).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label><span>Employer${db ? '' : ' (for a workplace pension)'}</span><input name="employer" value="${esc(p.employer || '')}"></label>
       <label><span>${db ? 'Normal pension date' : 'Date you plan to take it'}</span><input type="date" name="accessDate" value="${esc(p.accessDate || '')}"></label>
@@ -330,7 +334,7 @@ export function installPension(api) {
       const v = (n) => (form[n]?.value || '').trim();
       const acc = {
         ...a, type: 'pension', name: v('name'), institution: v('institution'), accountNumber: v('accountNumber'), opening: a.opening || 0, taxFree: true,
-        closed: isNew ? false : form.closed.checked, ras: !db && !!form.ras?.checked,
+        closed: isNew ? false : form.closed.checked, ras: !db && !!form.ras?.checked, owner: api.ownerValue ? api.ownerValue(form, a) : a.owner,
         pension: { ...p, kind: p.kind, status: v('status'), employer: v('employer'), accessDate: v('accessDate'), wishDate: v('wishDate'), website: v('website'), phone: v('phone'), notes: v('notes'),
           ...(db ? { indexation: v('indexation'), spouse: v('spouse'), incMode: v('incMode') || 'cpi', incRate: v('incRate'), earlyFactor: v('earlyFactor'), lateFactor: v('lateFactor'), takeAge: v('takeAge') }
             : { tfc: !!form.tfc?.checked, growth: v('growth'), charge: v('charge'), funds: v('funds'), contrib: v('contrib') === '' ? '' : parseMoney(v('contrib')), flexiDate: v('flexiDate'), tfcTaken: p.tfcTaken || 0 }) },

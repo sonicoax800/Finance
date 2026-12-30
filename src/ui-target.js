@@ -121,7 +121,7 @@ export function installTarget(api) {
     const sugg = T.firstShort ? suggestions(L(), todayISO(), dobOf(), T) : [];
     sessionStorage.setItem('tgSugg', JSON.stringify(sugg.map((x) => x.over)));
     const kept = T.srcs.filter((s) => s.role !== 'use' || !s.used);
-    return `${api.retireTabs('plan')}
+    return `${api.retireTabs('plan')}${api.coupleLine ? api.coupleLine() : ''}
       <section class="card ip-target">
         <label class="ip-amount"><span>You want, each month after tax</span><span class="tg-amt">£<input inputmode="decimal" data-on="change" data-act="tgMonthly" value="${Math.round(c.monthly / 100)}" aria-label="Your target each month after tax"></span></label>
         <p class="small">In today's money, ${growthWords(T)}. Starts <input type="date" class="tg-date" data-on="change" data-act="tgStartDate" value="${T.start}" aria-label="Start date">.${c.shape.kind === 'step' ? ` From age ${c.shape.age}: ${gbp(c.shape.later)} a month.` : ''}</p>
@@ -146,6 +146,8 @@ export function installTarget(api) {
         <a class="card link-card ip-primary" href="#/target/take"><span><b>What can I take?</b><small>The most you can spend and still leave an amount at ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/left"><span><b>What's left each month</b><small>Your costs plan against this income, and what to do with the rest</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/periods"><span><b>How it changes over time</b><small>Each income as it starts, and your pots to ${T.untilAge}</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/oneoffs"><span><b>One-off costs</b><small>${(cfg().oneOffs || []).length ? `${cfg().oneOffs.length} planned: ${cfg().oneOffs.map((o) => esc(o.name)).slice(0, 3).join(', ')}` : 'A car, a kitchen, a wedding: big costs on a date'}</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/flow"><span><b>Where it comes from, where it goes</b><small>A picture of each year's income, tax and spending</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/order"><span><b>Change the order or a pot</b><small>Which goes first, how it's taken, growth and charges</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/compare"><span><b>Saved plans</b><small>Keep versions of your plan and compare them side by side</small></span><span class="chev">›</span></a>
       </nav>

@@ -37,6 +37,9 @@ import { installShares } from './ui-shares.js';
 import { installGlance, homeMode } from './ui-glance.js';
 import { installDeleteRange } from './ui-delrange.js';
 import { installAllow } from './ui-allow.js';
+import { installCouple } from './ui-couple.js';
+import { installFlow } from './ui-flow.js';
+import { installFunds } from './ui-funds.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
 
@@ -71,7 +74,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -100,7 +103,7 @@ function runAutoEntries() {
 
 // ---------------------------------------------------------------- shell
 function route() { return (location.hash.slice(2) || '').split('/'); }
-const RETIRE_VIEWS = new Set(['pensions', 'pension', 'target', 'odds', 'retire', 'penimport']);
+const RETIRE_VIEWS = new Set(['pensions', 'pension', 'target', 'odds', 'retire', 'penimport', 'couple', 'oneoffs']);
 
 function render() {
   const app = $('#app');
@@ -206,7 +209,7 @@ function navLabel(h) {
   const L = store.ledger;
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
-    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
+    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', couple: 'Household', flow: 'Cash flow', funds: 'Inside your funds', oneoffs: 'One-off costs', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
     review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Investments', security: 'Investment' };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
@@ -1063,6 +1066,7 @@ function openAccount(id) {
     <label><span>Notes</span><textarea name="notes" rows="2">${esc(a.notes)}</textarea></label>
     <label><span>Opening balance £</span><input name="opening" inputmode="decimal" value="${((a.opening || 0) / 100).toFixed(2)}"></label>
     <p class="hint">Use a minus sign for money owed, such as a credit card balance.</p>
+    ${api.ownerField ? api.ownerField(a) : ''}
     <label><span>Currency</span><select name="currency">${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${k === (a.currency || BASE) ? 'selected' : ''}>${k} · ${v}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" name="taxFree" ${tf ? 'checked' : ''}> Tax-free (ISA, pension, Premium Bonds), so its interest and dividends are left out of tax reports</label>
     <label class="check"><input type="checkbox" name="inNW" ${a.excludeNW ? '' : 'checked'}> Count in net worth (untick for money you hold for someone else)</label>
@@ -1090,6 +1094,7 @@ function openAccount(id) {
       maturity: form.maturity.value || '', reference: v('reference'), notes: v('notes'),
       taxFree: form.taxFree.checked, closed: form.closed ? form.closed.checked : false,
       currency: cur === BASE && !a.currency ? a.currency : cur, excludeNW: !form.inNW.checked,
+      owner: api.ownerValue ? api.ownerValue(form, a) : a.owner,
     } });
     closeModal();
     if (!id) location.hash = '#/acct/' + a.id;

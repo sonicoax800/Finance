@@ -126,6 +126,7 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li>Valuations count in your net worth, its chart and the Investments report. Accounts not valued for over a year are flagged on the Accounts screen.</li>
 <li><b>Relief at source</b> (pension accounts): tick this if your provider adds basic-rate tax relief to what you pay, as most personal pensions and SIPPs do. The pension allowance then counts your payments plus the 25% added.</li>
 </ul>`},{id:"investments",title:"Investments, holdings and prices",html:`
+<p><b>Inside your funds</b> (from Investments) opens your funds up into the companies, regions and industries they hold, and flags a company you own more than one way. Fetch a fund's contents by its code (many ETFs) or copy the top holdings, regions and industries from its factsheet. <b>Against an index</b> compares your yearly return on ISAs and investment accounts, allowing for money in and out, with the FTSE All-Share, 60% shares and 40% gilts, cash, or the FTSE All-World (fetched from a tracker fund's prices).</p>
 <p>More \u203A <b>Investments</b> has three tabs: <b>Holdings</b> (each share or fund by its code, wherever it's held, with value and gain; the gain includes dividends and interest received), <b>Over time</b> (the total or each share on a chart, with a link to performance, allocation, dividends and capital gains on Reports \u203A Investments) and <b>Prices</b> (enter, import or fetch prices, and see why any are missing).</p>
 <ul>
 <li>For an investment account (or an ISA or pension where you want to track each fund), record what you buy and sell. Open the account and tap <b>Buy</b>, <b>Sell</b>, <b>Dividend</b> or <b>More\u2026</b> for reinvested dividends, interest, shares transferred in or out, and fees.</li>
@@ -146,6 +147,26 @@ import"./chunk-VC46IEJQ.js";var e=[{id:"about",title:"About this app",html:`
 <li>Fees on purchases add to the cost, and fees on sales reduce the proceeds.</li>
 <li>Gains and losses for the year are totalled and set against the annual exempt amount (\xA33,000 from 2024/25). The Tax tab estimates the tax at 18% or 24%, depending on how much of your basic-rate band is left.</li>
 <li>ISAs, pensions and accounts marked tax-free in their Edit are left out. A transfer of shares into an ISA (\u201Cbed and ISA\u201D) is really a sale: record it as a sale in the taxable account and a purchase in the ISA.</li>
+</ul>`},{id:"couple",title:"Planning as a couple",html:`
+<p>Turn on <b>Plan as a couple</b> in Settings to plan with a partner. Off, nothing about a partner shows anywhere, and every account counts as yours.</p>
+<ul>
+<li>Give your partner's name, date of birth, the income their own plan should pay them each month, and the age they retire. Tick married or civil partners for inheritance tax and pensions.</li>
+<li>Each account's Edit then asks <b>whose it is</b>: yours, your partner's or joint. Add your partner's pots, final salary pensions and State Pension on Retirement \u203A Pensions, under their name.</li>
+<li>Your plan uses only your own and joint accounts; your partner's plan uses theirs. Joint accounts count half each for tax and inheritance; your partner's ISA payments don't use your allowance.</li>
+<li><b>Your household</b> (from Retirement \u203A Plan) shows your income together, year by year, a tip when one of you pays 40% while the other has basic-rate room, and <b>if one of you dies</b>: the survivor's own income, the spouse's share of a final salary pension (from that pension's own setting), and what's left of the other's pots and savings, spread over the years ahead.</li>
+<li>Will it last? runs for your partner's plan too, and inheritance tax on the second death uses both estates and two sets of bands.</li>
+</ul>`},{id:"costs",title:"One-off costs",html:`
+<p>Retirement \u203A Plan \u203A <b>One-off costs</b>: big costs on a date, such as a car, a kitchen, a wedding or a roof, on top of your monthly income.</p>
+<ul>
+<li>Give each an amount in today's money, the month, and whether it repeats (every few years, until a date if you like). It rises with prices to when you pay it.</li>
+<li>The plan meets it in its year: first from cash, then in your plan's order, with any tax. If it can't, that year shows short.</li>
+<li>Will it last?, the 6 April review and the plan report include them. The screen shows your odds with and without them.</li>
+</ul>`},{id:"flow",title:"Where it comes from, where it goes",html:`
+<p>Retirement \u203A Plan \u203A <b>Where it comes from, where it goes</b> draws a year of money as bands: each source on the left, flowing into tax, spending and saving on the right.</p>
+<ul>
+<li><b>Last 12 months</b> uses your transactions, by category, leaving out transfers between your accounts.</li>
+<li>Each <b>plan year</b> uses your income plan in today's money: your pensions, each pot (with its tax-free part), your accounts, then tax, spending split like your costs plan, one-off costs and anything left over or short.</li>
+<li>\u201CThe figures\u201D lists the same amounts.</li>
 </ul>`},{id:"allowances",title:"Allowances this tax year",html:`
 <p>More \u203A <b>Allowances this tax year</b> (also under Retirement \u203A Each year, and from Reports \u203A Tax) shows every allowance for the current tax year in one place, and what's worth doing before 5 April.</p>
 <ul>

@@ -572,14 +572,17 @@ export function taxYearReport(L, y) {
       if (tg === 'giftaid') { giftaid += Math.abs(v); continue; }
       const a = accountById(L, t.account);
       if (!a) continue;
+      // planning as a couple: your partner's accounts aren't yours for tax, joint ones are half
+      const share = !L.settings?.couple?.on ? 1 : a.owner === 'partner' ? 0 : a.owner === 'joint' ? 0.5 : 1;
+      if (!share) continue;
       const r = rows.get(a.id) || { account: a, taxFree: isTaxFree(a), interest: 0, dividend: 0 };
-      r[tg] += v;
+      r[tg] += Math.round(v * share);
       rows.set(a.id, r);
     }
     if (tag === 'giftaid') tag = null;
     // ISA subscriptions: money paid into an ISA, not interest/dividends, not ISA-to-ISA transfers
     const into = t.to ? accountById(L, t.to) : t.amount > 0 ? accountById(L, t.account) : null;
-    if (into && into.type === 'isa' && !tag && !(t.inv && t.inv.action !== 'fee')) {
+    if (into && into.type === 'isa' && !tag && !(t.inv && t.inv.action !== 'fee') && !(L.settings?.couple?.on && into.owner === 'partner')) {
       const from = t.to ? accountById(L, t.account) : null;
       if (from && from.type === 'isa') continue;
       const amt = Math.abs(t.to ? toBase(L, received(t), currencyOf(L, t.to)) : toBase(L, t.amount, currencyOf(L, t.account)));

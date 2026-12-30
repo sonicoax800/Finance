@@ -2,6 +2,7 @@
 // Everything here is worked out on the device; nothing is sent anywhere.
 import { HIST_FROM, HIST_TO, SHARES, GILTS, CASH, INFL } from './history-uk.js';
 import { targetPlan, targetSettings, clearPlanCache } from './target.js';
+import { partnerView, coupleSettings } from './couple.js';
 
 export const ODDS_DEFAULT = { age: 90, conf: 90, show: 'pct', runs: 1000, guard: { on: false, cut: 10, floor: null, up: true, upPct: 10 } };
 export const CONFS = [80, 90, 95];
@@ -201,5 +202,6 @@ export function runJob(job, L, today, dob, args) {
   if (job === 'history') return history(L, today, dob, args);
   if (job === 'levers') return levers(L, today, dob, args);
   if (job === 'annuity') return annuityCompare(L, today, dob, args);
+  if (job === 'partnerOdds') { const c = coupleSettings(L); return c.dob ? odds(partnerView(L), today, c.dob, args) : { needDob: true }; }
   throw new Error('unknown job ' + job);
 }

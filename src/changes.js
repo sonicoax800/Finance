@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.82', date: '2026-12-30', items: [
+    'Plan as a couple (Settings): off unless you turn it on. Your partner\'s pensions and accounts, their own plan, your household income, a tax tip between you, what happens if one of you dies, their odds, and inheritance tax on the second death.',
+    'One-off costs (Retirement › Plan): a car, kitchen or wedding on a date, repeating if you like, in your plan and its odds.',
+    'Where it comes from, where it goes: a flow picture of the last 12 months or any year of your plan.',
+    'Inside your funds (Investments): the companies, regions and industries in your funds, and your return against an index each year.',
+  ] },
   { v: '1.81', date: '2026-12-30', items: [
     'Annuity or drawdown? (Retirement › Will it last?): buy an annuity with a pot when your plan starts and see, on the same futures, the chance each way lasts, the guaranteed income and what\'s left, beside keeping it in drawdown. Level, rising with prices, or half and half.',
     'Annuity rates updated to published examples of 10 December 2026, and you can enter your own quote, which is remembered with its date.',

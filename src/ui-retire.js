@@ -283,8 +283,9 @@ export function installRetire(api) {
   };
 
   // ---------------- State Pension
-  actions.stateNew = () => {
-    const a = { id: uid('a'), name: 'State Pension', type: 'pension', opening: 0, taxFree: true, excludeNW: true, pension: { kind: 'state', status: 'active' } };
+  actions.stateNew = (el) => {
+    const owner = el?.dataset?.owner || undefined;
+    const a = { id: uid('a'), name: owner ? `${(L().settings?.couple?.name || '').trim() || 'Partner'}'s State Pension` : 'State Pension', type: 'pension', opening: 0, taxFree: true, excludeNW: true, owner, pension: { kind: 'state', status: 'active' } };
     api.store.apply({ type: 'upsertAccount', account: a });
     location.hash = '#/pension/' + a.id;
     setTimeout(() => R.stateForm({ id: uid('v'), account: a.id, date: todayISO(), value: null }, true), 300);
