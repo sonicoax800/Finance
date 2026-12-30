@@ -1,5 +1,5 @@
 // Keeps the app's own files available offline. Your financial data is never stored here.
-const CACHE = 'mfs-shell-1.83';
+const CACHE = 'mfs-shell-1.84';
 const SHELL = ['./', 'version.json', 'index.html', 'app.js', 'style.css', 'config.js', 'manifest.webmanifest', 'fonts/source-serif-4.woff2',
   'guilloche.svg', 'welcome.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'vendor/exceljs.min.js', 'odds-worker.js', 'vendor/pdf-lib/pdf-lib.esm.min.js'];
 const CHUNKS = ["chunks/BrowserPerformanceMeasurement-2ZIMID2G.js","chunks/chunk-PV632J6I.js","chunks/chunk-TCZQIGKZ.js","chunks/chunk-VC46IEJQ.js","chunks/chunk-WEU6SNGS.js","chunks/demo-ILRODSIN.js","chunks/demo-big-6MQY3CWL.js","chunks/help-E3TNVLV2.js","chunks/localcache-BKQFEBZK.js"];
