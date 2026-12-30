@@ -2,7 +2,7 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
-  { v: '1.78', date: '2026-12-30', items: [
+  { v: '1.80', date: '2026-12-30', items: [
     'Investments (More): one screen with Holdings, Over time and Prices tabs, in place of Your shares and Investments and prices. Funds are listed too, with where each is held.',
     'The gain on each holding, and in total, now includes dividends and interest received.',
     'More is grouped as Everyday, Investments, Retirement, Tax and Records, then Set-up and Safety.',

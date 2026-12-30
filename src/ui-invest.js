@@ -275,7 +275,7 @@ export function installInvest(api) {
   const heldNow = (l) => { const m = new Map(); for (const a of l.accounts) for (const h of holdings(l, a.id, todayISO())) m.set(h.security, (m.get(h.security) || 0) + h.units); return m; };
   async function fetchShares({ quiet = false, only = null } = {}) {
     const l = L(), key = l.settings?.avKey, today = todayISO();
-    if (!key) { if (!quiet) alert('Add a free Alpha Vantage key in Settings › Share and fund prices first.'); return { out: [], fail: [] }; }
+    if (!key) { if (!quiet) alert('Add a free Alpha Vantage key in Settings › More settings › Share and fund prices first.'); return { out: [], fail: [] }; }
     const held = heldNow(l);
     const list = l.securities.filter((x) => x.ticker && (only ? only.includes(x.id) : held.get(x.id) > 0 || !held.has(x.id)));
     const out = [], fail = [], fixes = [], status = { ...(l.settings?.priceStatus || {}) };
