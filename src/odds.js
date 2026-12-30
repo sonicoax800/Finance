@@ -218,6 +218,12 @@ export function waysCompare(L, today, dob, args = {}) {
   return { ways: out, runs };
 }
 
+// Putting off the State Pension by 0 to 3 years, for as long as you live, on the same futures
+export function deferCompare(L, today, dob, args = {}) {
+  const runs = Math.min(args.runs ?? 300, 400);
+  return { ways: [0, 1, 2, 3].map((n) => { const O = lifeOdds(L, today, dob, { ...args, runs, override: { ...(args.override || {}), defer: n } }); return { n, pct: O.pct, needDob: O.needDob }; }), runs };
+}
+
 // The State Pension tests: your plan as it is, then with the changes you ticked, on the same futures
 export function stateTests(L, today, dob, args = {}) {
   const runs = args.runs ?? 300, base = { age: args.age, guard: args.guard, runs, seed: args.seed };
@@ -320,6 +326,7 @@ export function runJob(job, L, today, dob, args) {
   if (job === 'history') return history(L, today, dob, args);
   if (job === 'levers') return levers(L, today, dob, args);
   if (job === 'annuity') return annuityCompare(L, today, dob, args);
+  if (job === 'defer') return deferCompare(L, today, dob, args);
   if (job === 'ways') return waysCompare(L, today, dob, args);
   if (job === 'stateTests') return stateTests(L, today, dob, args);
   if (job === 'life') return lifeOdds(L, today, dob, args);

@@ -30,7 +30,7 @@ export function installOdds(api) {
   let rev = 0, worker = null, seq = 0;
   const cache = new Map(), waiting = new Map();
   api.store.on(() => { rev++; cache.clear(); });
-  const done = (key, val) => { cache.set(key, val); if (/^#\/(odds|target\/review|couple|oneoffs|charges)/.test(location.hash)) api.render(); };
+  const done = (key, val) => { cache.set(key, val); if (/^#\/(odds|target\/review|couple|oneoffs|charges|sale)/.test(location.hash)) api.render(); };
   const startWorker = () => {
     if (worker !== null) return worker;
     try { worker = typeof Worker === 'function' ? new Worker('./odds-worker.js') : false; } catch { worker = false; }
@@ -95,6 +95,7 @@ export function installOdds(api) {
     if (arg === 'annuity') return annuityView();
     if (arg === 'state') return stateView();
     if (arg === 'ways') return waysView();
+    if (arg === 'defer') return api.deferView();
     const o = os(), c = tcfg();
     if (!dobOf()) return `${api.retireTabs('odds')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
     const amt = o.show === 'amt', life = o.mode === 'life';
@@ -271,6 +272,7 @@ export function installOdds(api) {
     return `${head('If the State Pension changes')}
       <p class="pad small ip-intro al-first">Test your plan against a less generous State Pension. These are tests, not forecasts: the State Pension age is rising to 67 between 2026 and 2028, with a rise to 68 under review.</p>
       <section class="card od-guard">${Object.keys(STATE_TESTS).map(sw).join('')}</section>
+      <a class="card link-card" href="#/odds/defer"><span><b>Delay your State Pension?</b><small>${tcfg().defer ? `In your plan: ${tcfg().defer} year${tcfg().defer === 1 ? '' : 's'} later` : 'A bigger pension later, for less now'}</small></span><span class="chev">›</span></a>
       ${res}
       ${same ? (any ? '<p class="pad bill-ok">✓ These changes are in your plan.</p><button class="wide" data-act="stKeep" data-v="0">Go back to today\'s rules in my plan</button>' : '<p class="pad small">Your plan uses today\'s rules.</p>') : `<button class="primary wide" data-act="stKeep" data-v="1">${any ? 'Keep these in my plan' : 'Go back to today\'s rules in my plan'}</button>`}
       <p class="foot pad">Your plan keeps today's rules unless you keep a change. If you keep one, every plan screen, Will it last? and the safe amount use it. Tried on ${R?.runs?.toLocaleString('en-GB') || 'the same'} futures.</p>`;
@@ -420,6 +422,7 @@ export function installOdds(api) {
   };
 
   // the chance it lasts now, for the 6 April review (null while it's being worked out)
+  api.oddsJob = (job, args) => get(job, { ...base(), ...args });
   api.oddsWith = (extra) => get('odds', { ...base(), ...extra });
   api.oddsNow = () => { const O = get('odds', base()); return O && !O.error && !O.needDob ? O : null; };
   // the link from the income plan

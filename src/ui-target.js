@@ -93,6 +93,7 @@ export function installTarget(api) {
     if (arg === 'review') return reviewView();
     if (arg === 'check') return checkView();
     if (arg === 'score') return api.scoreView();
+    if (arg === 'standards') return api.standardsView();
     const T = plan();
     if (!T || T.needDob) return `${api.retireTabs('plan')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
     if (!T.rows.length) return `${api.retireTabs('plan')}<section class="card"><p class="small">Your plan's end age has already passed. Change it under <a href="#/target/order">Change the order or a pot</a>.</p></section>`;
@@ -147,7 +148,8 @@ export function installTarget(api) {
         <a class="card link-card ip-primary" href="#/target/take"><span><b>What can I take?</b><small>The most you can spend and still leave an amount at ${T.untilAge}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/left"><span><b>What's left each month</b><small>Your costs plan against this income, and what to do with the rest</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/periods"><span><b>How it changes over time</b><small>Each income as it starts, and your pots to ${T.untilAge}</small></span><span class="chev">›</span></a>
-        <a class="card link-card" href="#/oneoffs"><span><b>One-off costs</b><small>${(cfg().oneOffs || []).length ? `${cfg().oneOffs.length} planned: ${cfg().oneOffs.map((o) => esc(o.name)).slice(0, 3).join(', ')}` : 'A car, a kitchen, a wedding: big costs on a date'}</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/oneoffs"><span><b>One-off costs and money in</b><small>${(() => { const c = (cfg().oneOffs || []).length, m = (cfg().moneyIn || []).length; return c || m ? [c ? `${c} cost${c === 1 ? '' : 's'}` : '', m ? `${m} lot${m === 1 ? '' : 's'} of money in` : ''].filter(Boolean).join(', ') + ': ' + [...(cfg().oneOffs || []), ...(cfg().moneyIn || [])].map((o) => esc(o.name)).slice(0, 3).join(', ') : 'A car, a kitchen; selling a property, an inheritance'; })()}</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/target/standards"><span><b>How your target compares</b><small>Against the Retirement Living Standards: minimum, moderate and comfortable</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/flow"><span><b>Where it comes from, where it goes</b><small>A picture of each year's income, tax and spending</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/order"><span><b>Change the order or a pot</b><small>Which goes first, how it's taken, growth and charges</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/target/compare"><span><b>Saved plans</b><small>Keep versions of your plan and compare them side by side</small></span><span class="chev">›</span></a>

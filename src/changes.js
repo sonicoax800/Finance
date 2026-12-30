@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.87', date: '2026-12-30', items: [
+    'Money coming in: add an inheritance or a lump sum on a date, into one of your accounts, on One-off costs and money in.',
+    'Sell a property: what you\'d keep after selling costs, the mortgage and capital gains tax for each owner, the running costs you\'d stop paying, and whether completing after 6 April would save tax.',
+    'Delay your State Pension?: claim it up to three years later and see what you give up, when it pays back and your odds.',
+    'How your target compares: your income target against the Retirement Living Standards.',
+  ] },
   { v: '1.86', date: '2026-12-30', items: [
     'What your charges cost (Investments): fund and platform charges in pounds, this year and over your plan, account by account, and where a cheaper fund would help most.',
     'How spread out you are: cash over the £120,000 protection limit with one banking group, the biggest company you own, one share, one part of the world and one pension provider.',

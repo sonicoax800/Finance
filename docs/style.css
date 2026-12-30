@@ -1409,3 +1409,10 @@ small.neg, .ch-r small.neg { color: var(--bad); }
 .rf-btn { margin: 4px 0 8px; }
 .od-way { align-items: stretch; justify-content: flex-start; text-align: left; }
 .od-way > span, .od-way small { text-align: left; }
+/* money in, living standards */
+.mi-keep { font-size: 18px; }
+.rl-row { display: flex; justify-content: space-between; font-size: 13px; margin-top: 12px; }
+.rl-bar { height: 10px; background: var(--line-2); border-radius: 6px; margin-top: 5px; overflow: hidden; }
+.rl-bar i { display: block; height: 100%; border-radius: 6px; }
+.rl-minimum { background: #c9cfc8; } .rl-moderate { background: #8fc9b3; } .rl-comfortable { background: #13a37a; } .rl-you { background: #0e5e49; }
+.ch-row > b { white-space: nowrap; }
