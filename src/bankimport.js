@@ -1,3 +1,4 @@
+import { firstRule } from './rules.js';
 // Bank statement import: CSV and OFX/QFX, duplicate detection and categorisation rules.
 import { parseDate, parseMoney, received, findPayee } from './ledger.js';
 
@@ -158,9 +159,12 @@ export function fillSimilar(L, txns) {
 }
 
 export function applyRules(L, line, index) {
-  const hay = `${line.payee} ${line.memo}`.toLowerCase();
-  const rule = L.rules.find((r) => r.text && hay.includes(r.text.toLowerCase()));
-  if (rule) return { rule, category: rule.category || null, to: rule.to || null, payee: rule.rename || line.payee };
+  const rule = firstRule(L, line);
+  if (rule) {
+    // a rule that only flags or adds a note still lets the payee memory pick the category
+    if (!rule.category && !rule.to) { const r = applyRules({ ...L, rules: [] }, line, index); return { ...r, rule, payee: rule.rename || r.payee, look: !!rule.look, note: rule.note || null }; }
+    return { rule, category: rule.category || null, to: rule.to || null, payee: rule.rename || line.payee, look: !!rule.look, note: rule.note || null };
+  }
   const p = findPayee(L, line.payee) || L.payees.find((x) => normPayee(x.name) && normPayee(x.name) === normPayee(line.payee));
   if (p && (p.category || p.to)) return { rule: null, category: p.kind === 'transfer' ? null : p.category, to: p.kind === 'transfer' ? p.to : null, payee: p.name };
   const g = index && guessSimilar(index, `${line.payee} ${line.memo || ''}`, line.account);

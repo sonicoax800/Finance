@@ -92,6 +92,7 @@ export function installTarget(api) {
     if (arg === 'report') return reportView();
     if (arg === 'review') return reviewView();
     if (arg === 'check') return checkView();
+    if (arg === 'score') return api.scoreView();
     const T = plan();
     if (!T || T.needDob) return `${api.retireTabs('plan')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
     if (!T.rows.length) return `${api.retireTabs('plan')}<section class="card"><p class="small">Your plan's end age has already passed. Change it under <a href="#/target/order">Change the order or a pot</a>.</p></section>`;
@@ -121,7 +122,7 @@ export function installTarget(api) {
     const sugg = T.firstShort ? suggestions(L(), todayISO(), dobOf(), T) : [];
     sessionStorage.setItem('tgSugg', JSON.stringify(sugg.map((x) => x.over)));
     const kept = T.srcs.filter((s) => s.role !== 'use' || !s.used);
-    return `${api.retireTabs('plan')}${api.coupleLine ? api.coupleLine() : ''}
+    return `${api.retireTabs('plan')}${api.coupleLine ? api.coupleLine() : ''}${api.scoreCard ? api.scoreCard() : ''}
       <section class="card ip-target">
         <label class="ip-amount"><span>You want, each month after tax</span><span class="tg-amt">£<input inputmode="decimal" data-on="change" data-act="tgMonthly" value="${Math.round(c.monthly / 100)}" aria-label="Your target each month after tax"></span></label>
         <p class="small">In today's money, ${growthWords(T)}. Starts <input type="date" class="tg-date" data-on="change" data-act="tgStartDate" value="${T.start}" aria-label="Start date">.${c.shape.kind === 'step' ? ` From age ${c.shape.age}: ${gbp(c.shape.later)} a month.` : ''}</p>

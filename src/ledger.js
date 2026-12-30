@@ -311,6 +311,7 @@ export function applyOp(L, op) {
     case 'deleteGoal': L.goals = L.goals.filter((g) => g.id !== op.id); break;
     case 'upsertRule': upsert(L.rules, op.rule); break;
     case 'deleteRule': L.rules = L.rules.filter((r) => r.id !== op.id); break;
+    case 'orderRules': { const by = new Map(L.rules.map((r) => [r.id, r])); L.rules = [...op.ids.map((id) => by.get(id)).filter(Boolean), ...L.rules.filter((r) => !op.ids.includes(r.id))]; break; }
     case 'reconcile': {
       for (const t of L.transactions) if (op.ids.includes(t.id)) { t.rec = { ...(t.rec || {}), [op.account]: op.date }; t.cleared = true; }
       const a = accountById(L, op.account);

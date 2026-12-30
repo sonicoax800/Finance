@@ -62,7 +62,7 @@ const NAMES = {
   upsertTxn: 'transaction', deleteTxn: 'deleted a transaction', bulkDelete: 'deleted transactions', bulkPatch: 'changed transactions', importBatch: 'imported transactions',
   upsertAccount: 'account', deleteAccount: 'deleted an account', upsertCategory: 'category', deleteCategory: 'deleted a category', mergeCategory: 'merged categories',
   upsertSchedule: 'schedule', deleteSchedule: 'deleted a schedule', enterSchedule: 'entered a scheduled payment', upsertValuation: 'valuation', deleteValuation: 'deleted a valuation',
-  upsertSecurity: 'investment', setPrices: 'prices', upsertBudget: 'budget', upsertGoal: 'goal', upsertRule: 'rule', reconcile: 'reconciled', setSettings: 'settings',
+  upsertSecurity: 'investment', setPrices: 'prices', upsertBudget: 'budget', upsertGoal: 'goal', upsertRule: 'rule', orderRules: 'rule', reconcile: 'reconciled', setSettings: 'settings',
   replaceAll: 'restored a copy', wipe: 'deleted all data', renamePayee: 'renamed a payee', upsertReport: 'report',
 };
 export function describeOps(ops) {

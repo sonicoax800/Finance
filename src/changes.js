@@ -2,6 +2,15 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.83', date: '2026-12-30', items: [
+    'Will it last? can now plan for as long as you live: each future picks a lifetime from the ONS life tables, with your chance of reaching 85, 90 and 95 and a chart of your money against your lifetime. Set your sex and health there.',
+    'Planning as a couple: the chance it lasts while both of you are alive, and for each of you if the other dies first, on the same futures. Choose how much you\'d spend after one of you dies.',
+    'If the State Pension changes: test your plan if it starts a year later, is 20% less, rises only with prices, or doesn\'t come at all, and keep the changes in your plan if you like.',
+    'How complete is your plan? A score on Retirement › Plan, with what\'s left to do, biggest first.',
+    'Rules with conditions: payee or description, memo, amount, account, money in or out and day of the month. They can rename, set the category or a transfer, add a note, or mark a line to look at. Change their order, pause one, and apply a rule to past transactions.',
+    'At a glance: choose its cards and their order, including new Allowances, Your shares and Budgets cards. Each device keeps its own.',
+    'Documents (More › Records): policies, statements, your will and more, in OneDrive › Apps › Finance › Documents, linked to accounts, with renewal dates on screen.',
+  ] },
   { v: '1.82', date: '2026-12-30', items: [
     'Plan as a couple (Settings): off unless you turn it on. Your partner\'s pensions and accounts, their own plan, your household income, a tax tip between you, what happens if one of you dies, their odds, and inheritance tax on the second death.',
     'One-off costs (Retirement › Plan): a car, kitchen or wedding on a date, repeating if you like, in your plan and its odds.',

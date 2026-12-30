@@ -3,9 +3,12 @@
 //   #/odds/years   every start year since 1900
 //   #/odds/levers  what improves your odds
 //   #/odds/guard   guardrails
+//   #/odds/state   if the State Pension changes
 // The sums run in a background worker on the device (odds-worker.js); nothing is sent anywhere.
 import { todayISO } from './ledger.js';
-import { targetSettings, targetPlan } from './target.js';
+import { targetSettings, targetPlan, STATE_TESTS, stateTestOf } from './target.js';
+import { lifePeople, chanceReach, chanceEither, HEALTH, LIFE_SOURCE } from './life.js';
+import { coupleOn, coupleSettings, partnerName } from './couple.js';
 import { oddsSettings, CONFS, runJob } from './odds.js';
 import { HIST_FROM, HIST_TO } from './history-uk.js';
 import { annuityRate, ANNUITY_RATES_DATE } from './retire.js';
@@ -90,13 +93,22 @@ export function installOdds(api) {
     if (arg === 'levers') return leversView();
     if (arg === 'guard') return guardView();
     if (arg === 'annuity') return annuityView();
+    if (arg === 'state') return stateView();
     const o = os(), c = tcfg();
     if (!dobOf()) return `${api.retireTabs('odds')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
-    const amt = o.show === 'amt';
+    const amt = o.show === 'amt', life = o.mode === 'life';
     const O = get('odds', base());
+    const LO = life && !amt ? get('life', { ...guardArgs(), runs: Math.min(600, o.runs) }) : null;
+    const couple = coupleOn(L()) && !!coupleSettings(L()).dob, them = partnerName(L()) || 'your partner';
     const S = amt ? get('safe', { ...base(), confs: CONFS }) : null;
     let res = '';
-    if (!amt) {
+    if (!amt && life) {
+      if (!LO) res = busy('Working it out for your lifetime');
+      else if (LO.error) res = failed(LO);
+      else if (LO.needDob) res = `<p class="small">${LO.partner ? `Add ${esc(them)}'s date of birth under Household first.` : 'Add your date of birth first.'}</p>`;
+      else res = `<div class="od-res">${ring(LO.pct)}<p><b>Lasts as long as ${couple ? 'either of you lives' : 'you live'} in ${LO.pct} of 100 futures.</b> Each future picks a lifetime${couple ? ' for each of you' : ''} from the life tables, as well as what markets do.</p></div>
+        <p class="od-note ${LO.pct >= 85 ? 'ok' : 'warn'}">${LO.pct >= 85 ? 'Good: planners usually aim for 85% or more.' : LO.pct >= 70 ? 'Below the usual 85%. See what improves your odds, below.' : 'A real risk of running short in your lifetime. See what improves your odds, below.'}</p>`;
+    } else if (!amt) {
       if (!O) res = busy();
       else if (O.error) res = failed(O);
       else if (O.needDob) res = '';
@@ -117,12 +129,17 @@ export function installOdds(api) {
     return `${api.retireTabs('odds')}
       <section class="card od-top">
         <p class="small">${gbp(c.monthly)} a month after tax${c.shape.kind === 'step' ? `, ${gbp(c.shape.later)} from ${c.shape.age}` : ''}, ${c.growth.mode === 'inflation' ? 'rising with inflation' : 'rising as in your plan'}${o.guard.on ? ', with guardrails' : ''}</p>
-        <div class="ip-stepper"><span>Plan to age</span><button data-act="odAge" data-v="-1" aria-label="Younger">−</button><b>${o.age}</b><button data-act="odAge" data-v="1" aria-label="Older">+</button></div>
+        <div class="seg small od-seg" role="radiogroup" aria-label="How long to plan for"><button role="radio" aria-checked="${life}" class="${life ? 'on' : ''}" data-act="odMode" data-v="life">As long as you live</button><button role="radio" aria-checked="${!life}" class="${life ? '' : 'on'}" data-act="odMode" data-v="age">To a fixed age</button></div>
+        ${life && !amt ? '' : `<div class="ip-stepper"><span>Plan to age</span><button data-act="odAge" data-v="-1" aria-label="Younger">−</button><b>${o.age}</b><button data-act="odAge" data-v="1" aria-label="Older">+</button></div>`}
+        ${life && amt ? '<p class="small">The safe amount uses a fixed age.</p>' : ''}
         <div class="seg small od-seg" role="radiogroup" aria-label="Show the answer as"><button role="radio" aria-checked="${!amt}" class="${amt ? '' : 'on'}" data-act="odShow" data-v="pct">Chance it lasts</button><button role="radio" aria-checked="${amt}" class="${amt ? 'on' : ''}" data-act="odShow" data-v="amt">Safe monthly amount</button></div>
         ${res}
       </section>
       ${fan}
+      ${lifeCard(life && !amt ? LO : null)}
+      ${couple ? jointCard(life && !amt ? LO : get('life', { ...guardArgs(), runs: Math.min(600, o.runs) })) : ''}
       <nav class="ip-nav">
+        <a class="card link-card" href="#/odds/state"><span><b>If the State Pension changes</b><small>${(() => { const t = stateTestOf(tcfg().stateTest); const on = Object.keys(STATE_TESTS).filter((k) => t[k]); return on.length ? `In your plan: ${on.map((k) => STATE_TESTS[k].toLowerCase()).join(', ')}` : 'Later, smaller, or none at all'; })()}</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/odds/years"><span><b>Every start year since ${HIST_FROM}</b><small>What would have happened if you'd retired then</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/odds/levers"><span><b>What improves your odds</b><small>Each change, ranked by how much it helps</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/odds/annuity"><span><b>Annuity or drawdown?</b><small>A guaranteed income for life from a pot, against keeping it invested</small></span><span class="chev">›</span></a>
@@ -130,6 +147,100 @@ export function installOdds(api) {
       </nav>
       ${mixCard()}
       ${howCard()}`;
+  };
+
+  // ---------- how long you might live
+  const pc = (x) => `${Math.round(x * 100)}%`;
+  const lifeSet = () => L().settings?.life || {};
+  const lifeCard = (LO) => {
+    const { me, them: th } = lifePeople(L());
+    if (!me) return '';
+    const today = todayISO(), ages = [85, 90, 95];
+    const meAge = Math.floor((Date.parse(today) - Date.parse(me.dob)) / (365.25 * 86400000));
+    const thAge = th ? Math.floor((Date.parse(today) - Date.parse(th.dob)) / (365.25 * 86400000)) : 0, nm = esc(partnerName(L()) || 'Partner');
+    const row = (name, fn) => `<tr><th scope="row">${name}</th>${ages.map((a) => `<td>${pc(fn(a))}</td>`).join('')}</tr>`;
+    const sel = (k, v, opts, label) => `<label class="ip-field"><span>${label}</span><select data-on="change" data-act="lfSet" data-k="${k}" aria-label="${label}">${Object.entries(opts).map(([x, n]) => `<option value="${x}" ${v === x ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+    const ls = lifeSet(), sexes = { m: 'Male', f: 'Female' }, health = Object.fromEntries(Object.entries(HEALTH).map(([k, h]) => [k, h.name]));
+    // money against lifetimes: the chance money still lasts, beside the chance one of you is alive
+    let chart = '';
+    if (LO?.curve?.length > 1) {
+      const W = 330, H = 150, l = 34, r = 6, t = 8, b = 22, xs = LO.curve, a0 = xs[0].age, a1 = xs[xs.length - 1].age;
+      const X = (a) => l + (W - l - r) * ((a - a0) / Math.max(1, a1 - a0)), Y = (v) => t + (H - t - b) * (1 - v / 100);
+      const alive = xs.map((x) => ({ age: x.age, pct: Math.round(100 * (th ? chanceEither(me, th, today, x.age) : chanceReach(me, today, x.age))) }));
+      const path = (pts) => pts.map((x, i) => `${i ? 'L' : 'M'}${X(x.age).toFixed(1)} ${Y(x.pct).toFixed(1)}`).join(' ');
+      const ahead = xs.every((x, i) => x.pct >= alive[i].pct - 2);
+      const cross = xs.find((x, i) => x.pct < alive[i].pct - 2);
+      chart = `<h3 class="sh-h">Your money, against ${th ? 'your lifetimes' : 'your lifetime'}</h3>
+        <svg class="od-fan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Chance money lasts against chance ${th ? 'either of you is' : 'you are'} alive, by age">
+        ${[0, 50, 100].map((v) => `<line x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line-2)"/><text x="${l - 4}" y="${Y(v) + 3}" text-anchor="end" font-size="10" fill="var(--muted)">${v}%</text>`).join('')}
+        <path d="${path(xs)}" fill="none" stroke="var(--series-line)" stroke-width="2.5"/><path d="${path(alive)}" fill="none" stroke="#c46a2b" stroke-width="2" stroke-dasharray="5 4"/>
+        ${[a0, Math.round((a0 + a1) / 2), a1].map((a, i) => `<text x="${X(a)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}" font-size="10" fill="var(--muted)">${a}</text>`).join('')}</svg>
+        <ul class="od-key"><li><i class="mid"></i><span>Money still lasts</span></li><li><i class="bad"></i><span>${th ? 'Either of you alive' : 'You alive'}</span></li></ul>
+        <p class="small">${ahead ? `Your money stays ahead of ${th ? 'your lifetimes' : 'your lifetime'}: at every age, the chance it still lasts is higher than the chance ${th ? 'one of you is' : 'you are'} still alive.` : `From about ${cross.age}, the chance your money lasts falls below the chance ${th ? 'one of you is' : 'you are'} still alive. That gap is the risk to plan for.`}</p>`;
+    }
+    return `<h2 class="pad ip-h">How long you might live</h2><section class="card od-life">
+      <table class="od-lt"><thead><tr><th scope="col">Chance of reaching</th>${ages.map((a) => `<th scope="col">${a}</th>`).join('')}</tr></thead><tbody>
+      ${row(`You, ${meAge} today`, (a) => chanceReach(me, today, a))}
+      ${th ? row(`${nm}, ${thAge} today`, (a) => chanceReach(th, today, a + (thAge - meAge))) + row('Either of you', (a) => chanceEither(me, th, today, a)) : ''}</tbody></table>
+      ${th ? `<p class="small">${nm}'s column is at the same date as yours: when you reach 85, ${nm} is ${85 + thAge - meAge}.</p>` : ''}
+      <div class="two">${sel('sex', ls.sex || 'm', sexes, 'You')}${sel('health', ls.health || 'avg', health, 'Your health')}</div>
+      ${th ? `<div class="two">${sel('partnerSex', ls.partnerSex || (ls.sex === 'f' ? 'm' : 'f'), sexes, nm)}${sel('partnerHealth', ls.partnerHealth || 'avg', health, `${nm}'s health`)}</div>` : ''}
+      ${chart}
+      <p class="foot">From the ${LIFE_SOURCE}. Health shifts the chances a little each way. A guide, not a forecast.</p></section>`;
+  };
+  // ---------- both of you, on the same futures
+  const jointCard = (LO) => {
+    const c = coupleSettings(L()), nm = esc(partnerName(L()) || 'your partner'), after = c.after ?? 67;
+    const body = !LO ? busy('Working it out for both of you') : LO.error ? failed(LO) : LO.needDob ? '' : !LO.couple ? '' : `<ul class="od-joint">
+      <li><span>Lasts while both of you are alive</span><b>${LO.both}%</b></li>
+      <li><span>Lasts for ${nm} if you die first</span><b>${LO.meFirst ?? '—'}%</b></li>
+      <li><span>Lasts for you if ${nm} dies first</span><b>${LO.themFirst ?? '—'}%</b></li></ul>`;
+    return `<h2 class="pad ip-h">Both of you, on the same futures</h2><section class="card">${body}
+      <p class="small">Each future picks when each of you dies, as well as what markets do. When one of you dies, the household's spending falls to the share below, their State Pension stops, their pots pass to the other, and the survivor gets the widow's share of their final salary pension (set on each pension).</p>
+      <label class="ip-field"><span>Spending after one of you dies</span><select data-on="change" data-act="cpAfter" aria-label="Spending after one of you dies">${[[50, 'Half'], [60, '60%'], [67, 'Two-thirds'], [75, 'Three-quarters'], [100, 'The same']].map(([v, n]) => `<option value="${v}" ${after === v ? 'selected' : ''}>${n} of what you spend together</option>`).join('')}</select></label></section>`;
+  };
+  actions.odMode = (el) => saveOdds({ mode: el.dataset.v });
+  actions.lfSet = (el) => api.store.apply({ type: 'setSettings', settings: { life: { ...lifeSet(), [el.dataset.k]: el.value } }, noUndo: true });
+  actions.cpAfter = (el) => api.store.apply({ type: 'setSettings', settings: { couple: { ...(L().settings?.couple || {}), after: +el.value } } });
+
+  // ---------- if the State Pension changes
+  const stTry = () => { try { return JSON.parse(sessionStorage.getItem('odState') || 'null'); } catch { return null; } };
+  const stateView = () => {
+    const kept = stateTestOf(tcfg().stateTest);
+    const pick = stTry() || Object.fromEntries(Object.keys(STATE_TESTS).map((k) => [k, !!kept[k]]));
+    const subs = { later: 'A year after your State Pension age', cut: 'As if the full rate were cut by a fifth', prices: 'No triple lock: no 2.5% floor, no rise with earnings', none: 'The harshest test' };
+    const sw = (k) => `<div class="od-row"><span><b>${STATE_TESTS[k]}</b><small>${subs[k]}</small></span><button role="switch" aria-checked="${!!pick[k]}" class="od-switch ${pick[k] ? 'on' : ''}" data-act="stTog" data-k="${k}" aria-label="${STATE_TESTS[k]}"><i></i></button></div>`;
+    // the plan's own State Pension test is left off here, so "today's rules" really is today's rules
+    const R = get('stateTests', { ...base(), pick, runs: Math.min(400, os().runs), conf: os().conf });
+    const any = Object.values(pick).some(Boolean);
+    const same = Object.keys(STATE_TESTS).every((k) => !!pick[k] === !!kept[k]);
+    let res;
+    if (!R) res = busy('Testing your plan');
+    else if (R.error) res = failed(R);
+    else if (R.needDob) res = '<section class="card"><p class="small">Add your date of birth first.</p></section>';
+    else {
+      const t = R.test, col = (p) => (p >= 85 ? 'pos' : p >= 70 ? 'warn' : 'neg');
+      res = `<section class="card"><div class="od-stats">
+        <div><small>Today's rules</small><b>${R.now.pct}%</b><small>${gbp(R.now.safe)} a month safe</small></div>
+        <div><small>With these changes</small><b class="${t ? col(t.pct) : ''}">${t ? t.pct + '%' : '—'}</b><small>${t ? `${gbp(t.safe)} a month safe` : 'Tick a change above'}</small></div></div>
+        ${t ? `<p class="small">${t.pct >= 85 ? 'Your plan copes well: your other pensions and pots carry most of your income.' : t.pct >= 70 ? 'Your plan still mostly works, but less safely. Guardrails or a lower start would help most.' : 'Your plan leans on the State Pension. Keeping more in reserve, or guardrails, would protect it.'}</p>
+        <p class="small">Your State Pension: ${R.now.stateFrom ? `from ${R.now.stateFrom}, ${gbp(R.now.stateYear)} a year` : 'none in the plan'} today's rules; ${t.stateFrom ? `from ${t.stateFrom}, ${gbp(t.stateYear)} a year` : 'none'} with these changes (in today's money, first full year).</p>` : ''}
+        <p class="small">"${os().conf}% safe" is the most a month that lasts to ${os().age} in ${os().conf} of 100 futures.</p></section>`;
+    }
+    return `${head('If the State Pension changes')}
+      <p class="pad small ip-intro al-first">Test your plan against a less generous State Pension. These are tests, not forecasts: the State Pension age is rising to 67 between 2026 and 2028, with a rise to 68 under review.</p>
+      <section class="card od-guard">${Object.keys(STATE_TESTS).map(sw).join('')}</section>
+      ${res}
+      ${same ? (any ? '<p class="pad bill-ok">✓ These changes are in your plan.</p><button class="wide" data-act="stKeep" data-v="0">Go back to today\'s rules in my plan</button>' : '<p class="pad small">Your plan uses today\'s rules.</p>') : `<button class="primary wide" data-act="stKeep" data-v="1">${any ? 'Keep these in my plan' : 'Go back to today\'s rules in my plan'}</button>`}
+      <p class="foot pad">Your plan keeps today's rules unless you keep a change. If you keep one, every plan screen, Will it last? and the safe amount use it. Tried on ${R?.runs?.toLocaleString('en-GB') || 'the same'} futures.</p>`;
+  };
+  actions.stTog = (el) => { const v = stTry() || Object.fromEntries(Object.keys(STATE_TESTS).map((k) => [k, !!stateTestOf(tcfg().stateTest)[k]])); v[el.dataset.k] = !v[el.dataset.k]; if (el.dataset.k === 'none' && v.none) { v.later = v.cut = v.prices = false; } else if (el.dataset.k !== 'none' && v[el.dataset.k]) v.none = false; sessionStorage.setItem('odState', JSON.stringify(v)); api.render(); };
+  actions.stKeep = (el) => {
+    const v = el.dataset.v === '1' ? (stTry() || {}) : {};
+    const t = Object.fromEntries(Object.keys(STATE_TESTS).filter((k) => v[k]).map((k) => [k, true]));
+    saveTarget({ stateTest: Object.keys(t).length ? t : null });
+    sessionStorage.removeItem('odState');
+    api.toast(Object.keys(t).length ? 'Kept in your plan' : "Your plan uses today's rules again");
   };
 
   // planning as a couple: your partner's plan on the same futures

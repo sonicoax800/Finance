@@ -107,12 +107,17 @@ export function costsByYear(L, today) {
 let planCache = new Map();
 export const clearPlanCache = () => { planCache = new Map(); };
 
+export const STATE_TESTS = { later: 'Starts a year later', cut: '20% less', prices: 'Rises only with prices', none: 'No State Pension' };
+export function stateTestOf(t) {
+  const x = t || {};
+  return { later: x.later ? (+x.later || 1) : 0, cut: x.cut ? (+x.cut === 1 ? 20 : +x.cut || 20) : 0, prices: !!x.prices, none: !!x.none };
+}
 export function targetPlan(L, today, dob, override = {}) {
   const base = targetSettings(L), stress = override.stress || null;
   const plan0 = planSettings(L), plan = stress?.inflation != null ? { ...plan0, inflation: stress.inflation } : plan0;
   const cfg = { ...base, ...override, growth: { ...base.growth, ...(override.growth || {}) }, shape: { ...base.shape, ...(override.shape || {}) }, save: { ...base.save, ...(override.save || {}) } };
   if (!dob || /^\d{4}$/.test(String(dob))) return { needDob: true };
-  const ck = override.path ? JSON.stringify([today, dob, override.untilAge, cfg.sources, cfg.order, cfg.start, plan0]) : null;
+  const ck = override.path ? JSON.stringify([today, dob, override.untilAge, cfg.sources, cfg.order, cfg.start, plan0, cfg.stateTest || null]) : null;
   const C = ck && planCache.get(ck);
   const P = C ? C.P : incomePlan(L, today, dob);
   if (P.needDob) return { needDob: true };
@@ -139,6 +144,15 @@ export function targetPlan(L, today, dob, override = {}) {
     ...P.finals.filter((x) => x.amount && x.from).map((x) => ({ id: 'db', a: x.a, from: x.from, base: x.amount, at: x.from, inc: x.inc })),
     ...P.states.filter((x) => x.amount && x.from).map((x) => ({ id: 'state', a: x.a, from: x.from, base: x.amount, at: today, inc: x.inc })),
   ];
+  // State Pension tests: what if it starts later, is cut, rises only with prices, or doesn't come at all
+  const ST = stateTestOf(cfg.stateTest);
+  for (const st of streams) {
+    if (st.id !== 'state') continue;
+    if (ST.later) st.from = addMonths(st.from, 12 * ST.later);
+    if (ST.cut) st.base = Math.round(st.base * (1 - ST.cut / 100));
+    if (ST.prices) st.inc = plan.inflation;
+    if (ST.none) st.base = 0;
+  }
   const monthOf = (st, iso) => (iso < st.from ? 0 : (st.base / 12) * Math.pow(1 + st.inc / 100, Math.max(0, yearsBetween(st.at, iso))));
   const srcs = C ? C.srcs.map((x) => ({ ...x })) : targetSources(L, cfg, plan0);
   // stress tests: lower growth on investments, or a fall in the first year
@@ -197,7 +211,7 @@ export function targetPlan(L, today, dob, override = {}) {
       if (y > BANDS_FROZEN_TO) kBands *= 1 + f; // after the freeze, tax thresholds follow that path's prices
       // final salary pensions rise with prices up to 5% (none if yours has no increase); the State Pension by at least 2.5%
       adjDb *= (1 + (dbInc > 0 ? Math.max(0, Math.min(0.05, f)) : 0)) / (1 + dbInc);
-      adjState *= (1 + (stInc > 0 ? Math.max(0.025, f) : 0)) / (1 + stInc);
+      adjState *= (1 + (stInc > 0 ? (ST.prices ? f : Math.max(0.025, f)) : 0)) / (1 + (ST.prices ? plan.inflation / 100 : stInc));
     }
     const tyStart = `${y}-04-06`, next = `${y + 1}-04-06`;
     const from = y === y0 ? start : tyStart;

@@ -129,39 +129,6 @@ export function installMoney(api) {
     finish(id, [{ id: uid('t'), date: s.date, account: id, amount: diff, payee: 'Reconciliation adjustment', category: null, memo: 'Added when reconciling', to: null, cleared: true }]);
   };
 
-  // ---------------- rules
-  views.rules = () => {
-    const l = L();
-    return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/bank-import">Help</a></header>
-      <h1 class="pad">Rules</h1>
-      <section class="card"><p class="small">When a statement line's description contains the words of a rule, the rule sets its category, or makes it a transfer to another account, and can tidy the payee name. Rules are checked in this order before the app falls back to payees it remembers.</p></section>
-      <ul class="list">${l.rules.map((r) => `<li><a href="#" class="row" data-act="ruleEdit" data-id="${r.id}"><span class="p"><b>“${esc(r.text)}”</b><small>${r.to ? 'Transfer to ' + esc(accountById(l, r.to)?.name || '?') : esc(categoryName(l, r.category) || 'No category')}${r.rename ? ' · payee “' + esc(r.rename) + '”' : ''}</small></span><span>›</span></a></li>`).join('') || '<li class="empty">No rules yet</li>'}</ul>
-      <button class="wide" data-act="ruleNew">＋ Add a rule</button>`;
-  };
-  function ruleForm(r, isNew, after) {
-    const l = L();
-    const wrap = api.modal(isNew ? 'New rule' : 'Edit rule', `<form class="form">
-      <label><span>When the description contains</span><input name="text" required value="${esc(r.text || '')}" placeholder="e.g. TESCO"></label>
-      <label><span>Then</span><select name="mode"><option value="cat" ${!r.to ? 'selected' : ''}>Set the category</option><option value="to" ${r.to ? 'selected' : ''}>Make it a transfer</option></select></label>
-      <label class="r-cat"><span>Category</span><select name="category">${api.categoryOptions(r.category)}</select></label>
-      <label class="r-to"><span>Transfer to or from</span><select name="to">${api.accountOptions(r.to)}</select></label>
-      <label><span>Change the payee to (optional)</span><input name="rename" value="${esc(r.rename || '')}" placeholder="e.g. Tesco"></label>
-      <div class="buttons">${isNew ? '' : '<button type="button" class="danger" data-del>Delete</button>'}<button class="primary">Save</button></div></form>`);
-    const form = $('form', wrap);
-    const sync = () => { $('.r-cat', form).hidden = form.mode.value !== 'cat'; $('.r-to', form).hidden = form.mode.value !== 'to'; };
-    form.mode.addEventListener('change', sync); sync();
-    api.onNewCategory(form.category);
-    $('[data-del]', form)?.addEventListener('click', () => { api.store.apply({ type: 'deleteRule', id: r.id }); api.closeModal(); });
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const rule = { id: r.id, text: form.text.value.trim(), rename: form.rename.value.trim() || null, category: form.mode.value === 'cat' ? form.category.value || null : null, to: form.mode.value === 'to' ? form.to.value : null };
-      api.store.apply({ type: 'upsertRule', rule });
-      api.closeModal(); after?.(rule);
-    });
-  }
-  actions.ruleNew = () => ruleForm({ id: uid('r') }, true);
-  actions.ruleEdit = (el) => ruleForm({ ...L().rules.find((r) => r.id === el.dataset.id) }, false);
-
   // ---------------- bank statement import
   let bank = null;
   views.bank = () => {
@@ -510,7 +477,7 @@ export function installMoney(api) {
       const dup = findDuplicate(l, acct, line, used);
       if (dup) used.add(dup.id);
       const r = applyRules(l, { ...line, account: acct }, index);
-      const x = { ...line, raw: line.raw || [line.payee, line.memo].filter(Boolean).join(' · '), payee: r.payee || line.payee, category: r.category, to: r.to && r.to !== acct ? r.to : null, rule: !!r.rule, guessed: r.guessed ? r.like : null, dup: !!dup, dupId: dup?.id, use: !dup && !line.overlap };
+      const x = { ...line, raw: line.raw || [line.payee, line.memo].filter(Boolean).join(' · '), payee: r.payee || line.payee, category: r.category, to: r.to && r.to !== acct ? r.to : null, rule: !!r.rule, look: r.look || undefined, memo: r.note ? [line.memo, r.note].filter(Boolean).join(' · ') : line.memo, guessed: r.guessed ? r.like : null, dup: !!dup, dupId: dup?.id, use: !dup && !line.overlap };
       if (dup) return x;
       // an automatic schedule entry for a bill whose amount changed: update it rather than add another
       const auto = l.transactions.find((t) => t.scheduleId && !used.has(t.id) && t.account === acct && !t.to && near(t.date, line.date, 5) && close(line.amount, t.amount) && sameName(line.raw || line.payee, t.payee));
@@ -547,8 +514,8 @@ export function installMoney(api) {
   actions.bankRule = (el) => {
     const x = bank.lines[+el.dataset.i];
     const words = normPayee(x.payee).split(' ').slice(0, 2).join(' ') || x.payee;
-    ruleForm({ id: uid('r'), text: words, category: x.category, rename: x.payee !== x.raw ? x.payee : '' }, true, (rule) => {
-      for (const y of bank.lines) if (`${y.raw}`.toLowerCase().includes(rule.text.toLowerCase())) { y.category = rule.category; y.to = rule.to && rule.to !== bank.account ? rule.to : null; if (rule.rename) y.payee = rule.rename; y.rule = true; }
+    api.ruleForm({ id: uid('r'), text: words, conds: { text: words }, category: x.category, rename: x.payee !== x.raw ? x.payee : '' }, true, (rule) => {
+      for (const y of bank.lines) if (api.ruleMatches(rule, { ...y, payee: y.raw, account: bank.account })) { if (rule.category || rule.to) { y.category = rule.to ? null : rule.category; y.to = rule.to && rule.to !== bank.account ? rule.to : null; } if (rule.rename) y.payee = rule.rename; if (rule.look) y.look = true; y.rule = true; }
       api.render();
     });
   };
@@ -561,7 +528,7 @@ export function installMoney(api) {
     const txns = [];
     for (const x of lines) {
       if (x.replaceId) { patches.push({ id: x.replaceId, amount: x.amount, date: x.date, cleared: true, ...(x.fitid ? { fitid: x.fitid } : {}) }); continue; }
-      const t = { id: uid('t'), date: x.date, account: bank.account, amount: x.amount, payee: x.payee, memo: x.memo || '', category: x.to ? null : x.category, to: null, cleared: true, fitid: x.fitid || undefined };
+      const t = { id: uid('t'), date: x.date, account: bank.account, amount: x.amount, payee: x.payee, memo: x.memo || '', category: x.to ? null : x.category, to: null, cleared: true, fitid: x.fitid || undefined, look: x.look || undefined };
       if (x.to) { // transfer: store on the paying side
         if (x.amount < 0) { t.to = x.to; } else { t.account = x.to; t.to = bank.account; t.amount = -x.amount; }
       }

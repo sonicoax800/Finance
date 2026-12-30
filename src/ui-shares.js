@@ -96,6 +96,7 @@ export function installShares(api) {
     }
     return [...m.values()].sort((a, b) => b.value - a.value);
   }
+  api.sharesHeld = held;
   // units of a share held on each date, from its transactions
   function unitsOn(secId) {
     const ev = L().transactions.filter((t) => t.inv?.security === secId && t.inv.units).map((t) => ({ d: t.date, u: (['sell', 'sharesOut'].includes(t.inv.action) ? -1 : 1) * t.inv.units })).sort((a, b) => a.d.localeCompare(b.d));

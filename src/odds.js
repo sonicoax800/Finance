@@ -1,10 +1,12 @@
 // Will the income plan last? The plan run on real UK history and on random runs built from it.
 // Everything here is worked out on the device; nothing is sent anywhere.
 import { HIST_FROM, HIST_TO, SHARES, GILTS, CASH, INFL } from './history-uk.js';
-import { targetPlan, targetSettings, clearPlanCache } from './target.js';
-import { partnerView, coupleSettings } from './couple.js';
+import { targetPlan, targetSettings, clearPlanCache, STATE_TESTS } from './target.js';
+import { partnerView, coupleSettings, coupleOn } from './couple.js';
+import { lifePeople, deathAge } from './life.js';
+import { pensionAccounts, kindOf } from './pension.js';
 
-export const ODDS_DEFAULT = { age: 90, conf: 90, show: 'pct', runs: 1000, guard: { on: false, cut: 10, floor: null, up: true, upPct: 10 } };
+export const ODDS_DEFAULT = { age: 90, conf: 90, show: 'pct', mode: 'age', runs: 1000, guard: { on: false, cut: 10, floor: null, up: true, upPct: 10 } };
 export const CONFS = [80, 90, 95];
 const N_HIST = HIST_TO - HIST_FROM + 1;
 
@@ -194,6 +196,100 @@ export function annuityCompare(L, today, dob, args = {}) {
   return { ways: out, runs };
 }
 
+// The State Pension tests: your plan as it is, then with the changes you ticked, on the same futures
+export function stateTests(L, today, dob, args = {}) {
+  const runs = args.runs ?? 300, base = { age: args.age, guard: args.guard, runs, seed: args.seed };
+  const pick = Object.fromEntries(Object.keys(STATE_TESTS).filter((k) => args.pick?.[k]).map((k) => [k, true]));
+  const way = (t) => {
+    const o = { ...base, override: { stateTest: t } };
+    const O = odds(L, today, dob, o);
+    if (O.needDob) return { needDob: true };
+    const S = safeAmount(L, today, dob, args.conf ?? 90, { ...o, runs: Math.min(runs, 200) });
+    const T = targetPlan(L, today, dob, { stateTest: t, untilAge: O.age });
+    const first = T.rows.find((r) => r.state > 0);
+    return { pct: O.pct, safe: S.monthly, left: O.left.p50, stateFrom: first ? first.age : null, stateYear: first ? Math.round(first.state / first.k / Math.max(first.frac, 0.01)) : 0 };
+  };
+  const now = way({});
+  if (now.needDob) return now;
+  return { now, test: Object.keys(pick).length ? way(pick) : null, pick, runs };
+}
+
+// For as long as you live: each future also picks when you die (and your partner, planning as a couple),
+// from the life tables. Both plans run on the same calendar years of the same futures.
+const sub = (p, from, len) => ({ shares: p.shares.slice(from, from + len), gilts: p.gilts.slice(from, from + len), cash: p.cash.slice(from, from + len), infl: p.infl.slice(from, from + len) });
+// the share of futures where money still lasts at each age (a failure age of null: it never ran short)
+const curveOf = (ages, fails) => ages.filter((a, i) => i === 0 || a % 5 === 0 || i === ages.length - 1).map((age) => ({ age, pct: Math.round((fails.filter((f) => f == null || f > age).length / fails.length) * 100) }));
+export function lifeOdds(L, today, dob, args = {}) {
+  const people = lifePeople(L);
+  if (!people.me) return { needDob: true };
+  const n = Math.min(args.runs ?? 500, 1000), AGE = 105;
+  const r = rng((args.seed ?? 20261229) + 77);
+  const P = prepare(L, today, dob, { ...args, age: AGE });
+  if (P.needDob || !P.len) return { needDob: true };
+  const c = coupleSettings(L);
+  const couple = coupleOn(L) && people.them;
+  if (!couple) {
+    const paths = randomPaths(n, P.len, args.seed);
+    let ok = 0; const deaths = [], fails = [];
+    for (const path of paths) {
+      const x = one(L, today, dob, P, path), d = deathAge(people.me, today, r());
+      deaths.push(d); fails.push(x.shortAge);
+      if (x.shortAge == null || x.shortAge > d) ok++;
+    }
+    return { n, pct: Math.round((ok / n) * 100), couple: false, medianDeath: pctl(deaths, 0.5), curve: curveOf(P.ages, fails) };
+  }
+  const PV = partnerView(L);
+  const Q = prepare(PV, today, c.dob, { ...args, age: AGE, override: {} });
+  if (Q.needDob || !Q.len) return { needDob: true, partner: true };
+  const y0m = P.T0.rows[0].y, y0p = Q.T0.rows[0].y, base = Math.min(y0m, y0p);
+  const len = Math.max(y0m + P.len, y0p + Q.len) - base;
+  const paths = randomPaths(n, len, args.seed);
+  const after = Math.max(0.3, Math.min(1, (c.after ?? 67) / 100));
+  const spousePct = (LL) => { const dbs = pensionAccounts(LL).filter((a) => kindOf(a) === 'db'); return dbs.length ? dbs.reduce((t, a) => t + (parseFloat(a.pension?.spouse) || 0), 0) / dbs.length / 100 : 0; };
+  const spM = spousePct(L), spP = spousePct(PV);
+  let okAll = 0, okBoth = 0, meFirst = 0, meFirstOk = 0, themFirst = 0, themFirstOk = 0;
+  const TOL = 2400, fails = [];
+  for (const path of paths) {
+    const Tm = targetPlan(L, today, dob, { ...P.override, monthly: P.monthly, untilAge: AGE, path: sub(path, y0m - base, P.len), guard: P.guard });
+    const Tp = targetPlan(PV, today, c.dob, { monthly: Q.monthly, untilAge: AGE, path: sub(path, y0p - base, Q.len), guard: Q.guard });
+    const dM = deathAge(people.me, today, r()), dP = deathAge(people.them, today, r());
+    const byM = new Map(Tm.rows.map((x) => [x.y, x])), byP = new Map(Tp.rows.map((x) => [x.y, x]));
+    const ageM0 = Tm.rows[0].age - (Tm.rows[0].y - base), ageP0 = Tp.rows[0].age - (Tp.rows[0].y - base);
+    let bothOk = true, survOk = true, first = null, pool = 0, failAt = null;
+    // for the chart: when the household's money would run short if both lived on
+    for (let i = 0; i < len && failAt == null; i++) { const m = byM.get(base + i), p = byP.get(base + i); if (((m ? m.net - m.target : 0) + (p ? p.net - p.target : 0)) < -TOL * (m?.k ?? 1)) failAt = ageM0 + i; }
+    for (let i = 0; i < len; i++) {
+      const y = base + i, aM = ageM0 + i, aP = ageP0 + i;
+      const liveM = aM <= dM, liveP = aP <= dP;
+      if (!liveM && !liveP) break;
+      const m = byM.get(y), p = byP.get(y);
+      const ret = 0.6 * (path.shares[i] ?? 0) + 0.4 * (path.gilts[i] ?? 0);
+      if (liveM && liveP) {
+        if (((m ? m.net - m.target : 0) + (p ? p.net - p.target : 0)) < -TOL * ((m?.k ?? 1))) bothOk = false;
+        continue;
+      }
+      if (!first) {
+        first = liveM ? 'them' : 'me';
+        const dead = first === 'me' ? byM.get(y - 1) || m : byP.get(y - 1) || p;
+        pool = dead ? Object.values(dead.bal || {}).reduce((t, v) => t + v, 0) : 0;
+      }
+      const surv = first === 'me' ? p : m, deadRow = first === 'me' ? m : p;
+      const want = Math.round(after * ((m?.target ?? 0) + (p?.target ?? 0)));
+      const spouse = deadRow ? Math.round((deadRow.db - (deadRow.ann || 0)) * (first === 'me' ? spM : spP)) : 0;
+      const need = want - (surv?.net ?? 0) - spouse;
+      pool = pool * (1 + ret) - need;
+      if (pool < -TOL) survOk = false;
+    }
+    if (bothOk) okBoth++;
+    if (first === 'me') { meFirst++; if (bothOk && survOk) meFirstOk++; }
+    if (first === 'them') { themFirst++; if (bothOk && survOk) themFirstOk++; }
+    if (bothOk && survOk) okAll++;
+    fails.push(failAt);
+  }
+  const pc = (a, b) => (b ? Math.round((a / b) * 100) : null);
+  return { n, couple: true, curve: curveOf(P.ages, fails), pct: pc(okAll, n), both: pc(okBoth, n), meFirst: pc(meFirstOk, meFirst), themFirst: pc(themFirstOk, themFirst), after: Math.round(after * 100) };
+}
+
 // One call for the worker
 export function runJob(job, L, today, dob, args) {
   clearPlanCache();
@@ -202,6 +298,8 @@ export function runJob(job, L, today, dob, args) {
   if (job === 'history') return history(L, today, dob, args);
   if (job === 'levers') return levers(L, today, dob, args);
   if (job === 'annuity') return annuityCompare(L, today, dob, args);
+  if (job === 'stateTests') return stateTests(L, today, dob, args);
+  if (job === 'life') return lifeOdds(L, today, dob, args);
   if (job === 'partnerOdds') { const c = coupleSettings(L); return c.dob ? odds(partnerView(L), today, c.dob, args) : { needDob: true }; }
   throw new Error('unknown job ' + job);
 }

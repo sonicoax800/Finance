@@ -39,6 +39,9 @@ import { installDeleteRange } from './ui-delrange.js';
 import { installAllow } from './ui-allow.js';
 import { installCouple } from './ui-couple.js';
 import { installFlow } from './ui-flow.js';
+import { installScore } from './ui-score.js';
+import { installRules } from './ui-rules.js';
+import { installDocs } from './ui-docs.js';
 import { installFunds } from './ui-funds.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
@@ -74,7 +77,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds, installScore, installRules, installDocs]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -209,7 +212,7 @@ function navLabel(h) {
   const L = store.ledger;
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
-    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', couple: 'Household', flow: 'Cash flow', funds: 'Inside your funds', oneoffs: 'One-off costs', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
+    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', couple: 'Household', flow: 'Cash flow', funds: 'Inside your funds', oneoffs: 'One-off costs', health: 'Check-up', payees: 'Payees', rules: 'Rules', look: 'To look at', docs: 'Documents', glance: 'At a glance', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
     review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Investments', security: 'Investment' };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
@@ -1388,6 +1391,7 @@ function moreView() {
     ${group('Records', [
       row('#/pay', 'receipt', 'g', 'Pay records', '<small>payslips, P60s, P11Ds</small>'),
       row('#/estate', 'will', 'g', 'Estate file'),
+      row('#/docs', 'file', 'g', 'Documents', (L.settings?.docs || []).length ? `<small>${L.settings.docs.length}</small>` : '<small>policies, statements, will</small>'),
     ])}
     ${group('Set-up', [
       row('#/categories', 'tag', 'n', 'Categories', `<small>${L.categories.length}</small>`),
