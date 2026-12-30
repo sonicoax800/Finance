@@ -163,10 +163,29 @@ export function targetPlan(L, today, dob, override = {}) {
   const streamY = C ? C.streamY : {};
   if (ck && !C) planCache.set(ck, { P, costs, srcs: srcs.map((x) => ({ ...x })), tfcAllowance, streamY });
   let tfcLeft = tfcAllowance;
+  // what-if: part of a pot buys an annuity when the plan starts (a quarter of it taken tax-free first)
+  const annOpt = override.annuity || null;
+  let ann = null;
+  if (annOpt) {
+    const s = srcs.find((x) => x.id === annOpt.id && x.kind === 'pot');
+    if (s && s.bal > 0) {
+      const share = Math.round(s.bal * Math.min(100, Math.max(0, annOpt.pct ?? 100)) / 100);
+      const crysPart = s.bal ? Math.round(s.crys * share / s.bal) : 0;
+      const lump = annOpt.tfc !== false && s.tfc ? Math.min(Math.round((share - crysPart) * 0.25), tfcLeft) : 0;
+      tfcLeft -= lump;
+      const to = lump ? srcs.find((x) => x.kind === 'account' && x.role === 'use' && !x.cashLike) || srcs.find((x) => x.kind === 'account') : null;
+      const lumpKept = to ? lump : 0;
+      if (to) { to.bal += lump; if (to.gia) to.cost = (to.cost || 0) + lump; }
+      const buy = share - lumpKept;
+      s.bal -= share; s.crys = Math.max(0, s.crys - crysPart); s.start = s.bal;
+      ann = { id: s.id, name: s.a.name, type: annOpt.type || 'level', rate: annOpt.rate, buy, lump: lumpKept, lumpTo: to?.a.name || null, annual: Math.round(buy * annOpt.rate / 100), at: start };
+    }
+  }
   const saveTo = cfg.save?.to && srcs.find((s) => s.id === cfg.save.to);
   const rows = [];
   let kPath = priceAt(`${y0}-04-06`), adjDb = 1, adjState = 1, badYear = false, cutYears = 0, upYears = 0, toppedYears = 0;
   let kBands = y0 > BANDS_FROZEN_TO ? Math.pow(1 + infl, y0 - BANDS_FROZEN_TO) : 1; // to the start, at your inflation
+  const kPath0 = kPath;
   const dbInc = (P.finals.find((x) => x.amount && x.from)?.inc ?? 0) / 100, stInc = (P.states.find((x) => x.amount && x.from)?.inc ?? 0) / 100;
   for (let y = y0; y <= endYear; y++) {
     const i = y - y0;
@@ -194,6 +213,14 @@ export function targetPlan(L, today, dob, override = {}) {
       if (ck) streamY[y] = [state, db];
     }
     state = Math.round(state * adjState); db = Math.round(db * adjDb);
+    let annY = 0;
+    if (ann) {
+      // level stays the same in pounds; RPI-linked rises with prices; 3% a year rises 3%
+      const yrs = Math.max(0, yearsBetween(ann.at, from));
+      const f = ann.type === 'rpi' ? (path ? kPath / kPath0 : priceAt(from) / priceAt(ann.at)) : ann.type === 'esc3' ? Math.pow(1.03, Math.floor(yrs)) : 1;
+      annY = Math.round(ann.annual * frac * f);
+      db += annY;
+    }
     const later = cfg.shape.kind === 'step' && age >= cfg.shape.age;
     const monthly = later ? cfg.shape.later : cfg.monthly;
     const care = cfg.care?.on && age >= (cfg.care.age || 85) ? Math.round((cfg.care.annual || 0) * targetAt(tyStart) * frac) : 0;
@@ -329,12 +356,12 @@ export function targetPlan(L, today, dob, override = {}) {
       bal[s.id] = Math.round(s.bal);
     }
     if (path) badYear = srcs.filter(invested).reduce((t, s) => t + interest[s.id], 0) < 0;
-    rows.push({ y, label: tyLabel(y), age, from, frac, k: path ? kPath : priceAt(tyStart), guarded, state, db, per, open, after, cash, other, savingsIncome, dividends, gains, cgt: t.cgt, divTax: t.divTax, lumps, crys: Object.fromEntries(srcs.filter((s) => s.kind === 'pot').map((s) => [s.id, s.crys])), tax: t.tax, over: t.over, limit: t.limit, net, target, diff: net - target, bal, cost, left: net - cost, saved, later, isaIn, care });
+    rows.push({ y, label: tyLabel(y), age, from, frac, k: path ? kPath : priceAt(tyStart), guarded, state, db, ann: annY, per, open, after, cash, other, savingsIncome, dividends, gains, cgt: t.cgt, divTax: t.divTax, lumps, crys: Object.fromEntries(srcs.filter((s) => s.kind === 'pot').map((s) => [s.id, s.crys])), tax: t.tax, over: t.over, limit: t.limit, net, target, diff: net - target, bal, cost, left: net - cost, saved, later, isaIn, care });
   }
   const short = rows.filter((r) => r.diff < -1200);
   const end = rows[rows.length - 1];
   return {
-    plan, cfg, start, rows, srcs, short, firstShort: short[0] || null, higher: rows.filter((r) => r.over > 100),
+    plan, cfg, start, rows, srcs, ann, short, firstShort: short[0] || null, higher: rows.filter((r) => r.over > 100),
     tfcAllowance, tax: rows.reduce((t, r) => t + r.tax, 0), cgt: rows.reduce((t, r) => t + (r.cgt || 0), 0), divTax: rows.reduce((t, r) => t + (r.divTax || 0), 0), scot, charges: srcs.reduce((t, s) => t + s.charges, 0),
     cutYears, upYears, toppedYears, finals: P.finals, states: P.states, streams, untilAge, inflation: plan.inflation, growth: g * 100, costs,
     leftAtEnd: end ? srcs.reduce((t, s) => t + s.bal, 0) : 0, leftReal: end ? srcs.reduce((t, s) => t + s.bal, 0) / (path ? kPath : priceAt(end.from)) : 0,

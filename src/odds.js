@@ -171,6 +171,28 @@ export function levers(L, today, dob, o = {}) {
   return { now, levers: out, runs: n };
 }
 
+// An annuity in place of drawdown for one pot: the same futures, each way, side by side.
+// args: { id, rates: { level, rpi } per £100 a year, runs, age, guard }
+export function annuityCompare(L, today, dob, args = {}) {
+  const runs = args.runs ?? 400, base = { age: args.age, guard: args.guard, runs, seed: args.seed };
+  const ways = [
+    ['plan', 'Your plan, all drawdown', null],
+    ['level', 'All annuity, level', { id: args.id, pct: 100, type: 'level', rate: args.rates.level }],
+    ['rpi', 'All annuity, rising with prices', { id: args.id, pct: 100, type: 'rpi', rate: args.rates.rpi }],
+    ['half', 'Half annuity (level), half drawdown', { id: args.id, pct: 50, type: 'level', rate: args.rates.level }],
+  ];
+  const out = ways.map(([key, name, annuity]) => {
+    const override = annuity ? { annuity } : {};
+    const O = odds(L, today, dob, { ...base, override });
+    if (O.needDob) return { key, name, needDob: true };
+    const T = targetPlan(L, today, dob, { ...override, untilAge: O.age });
+    const first = T.rows.find((r) => r.frac > 0.5) || T.rows[0];
+    return { key, name, pct: O.pct, left: O.left.p50, leftBad: O.left.p10, ann: T.ann ? { ...T.ann, monthly: Math.round(T.ann.annual / 12) } : null,
+      firstMonth: first ? Math.round(first.net / 12 / first.k / Math.max(first.frac, 0.01)) : 0, estate: Math.round(T.leftReal) };
+  });
+  return { ways: out, runs };
+}
+
 // One call for the worker
 export function runJob(job, L, today, dob, args) {
   clearPlanCache();
@@ -178,5 +200,6 @@ export function runJob(job, L, today, dob, args) {
   if (job === 'safe') return Object.fromEntries((args.confs || CONFS).map((c) => [c, safeAmount(L, today, dob, c, args)]));
   if (job === 'history') return history(L, today, dob, args);
   if (job === 'levers') return levers(L, today, dob, args);
+  if (job === 'annuity') return annuityCompare(L, today, dob, args);
   throw new Error('unknown job ' + job);
 }

@@ -2,6 +2,11 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.81', date: '2026-12-30', items: [
+    'Annuity or drawdown? (Retirement › Will it last?): buy an annuity with a pot when your plan starts and see, on the same futures, the chance each way lasts, the guaranteed income and what\'s left, beside keeping it in drawdown. Level, rising with prices, or half and half.',
+    'Annuity rates updated to published examples of 10 December 2026, and you can enter your own quote, which is remembered with its date.',
+    'Will it last? now uses UK markets and inflation to 2025, so the tests include the 2022 gilt fall and the inflation that followed.',
+  ] },
   { v: '1.80', date: '2026-12-30', items: [
     'Investments (More): one screen with Holdings, Over time and Prices tabs, in place of Your shares and Investments and prices. Funds are listed too, with where each is held.',
     'The gain on each holding, and in total, now includes dividends and interest received.',

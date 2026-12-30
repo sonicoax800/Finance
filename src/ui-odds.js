@@ -8,6 +8,8 @@ import { todayISO } from './ledger.js';
 import { targetSettings, targetPlan } from './target.js';
 import { oddsSettings, CONFS, runJob } from './odds.js';
 import { HIST_FROM, HIST_TO } from './history-uk.js';
+import { annuityRate, ANNUITY_RATES_DATE } from './retire.js';
+import { fmtDate } from './ledger.js';
 
 export function installOdds(api) {
   const { esc, actions, views } = api;
@@ -81,12 +83,13 @@ export function installOdds(api) {
       ${pick.map((s) => `<label class="ip-field"><span>${esc(s.a.name)}</span><select data-on="change" data-act="odMix" data-id="${s.id}" aria-label="${esc(s.a.name)}: how it's invested">${s.kind === 'pot' ? '' : `<option value="cash" ${s.cashLike ? 'selected' : ''}>Cash</option>`}${opts.map((o) => `<option value="${o}" ${!s.cashLike && s.shares === o ? 'selected' : ''}>${o}% shares</option>`).join('')}</select></label>`).join('')}
       ${cash.length ? `<p class="small">Cash savings and cash ISAs earn what cash paid each year.</p>` : ''}</details>`;
   };
-  const howCard = () => `<p class="foot pad">How this works: your plan, with its tax, charges and income, is run on ${os().runs.toLocaleString('en-GB')} futures made from real UK returns and inflation, ${HIST_FROM} to ${HIST_TO}, joined in runs of 5 years so bad years keep the inflation that came with them. Your final salary pensions rise with prices up to 5% a year, the State Pension by at least 2.5%, and tax thresholds follow prices after April 2031. In a bad year the plan uses anything you haven't kept in reserve, paying 40% if it must. "Lasts" means your income target is met every year to ${os().age}. Past returns don't promise future ones: this is a guide, not advice. Data: Jordà-Schularick-Taylor Macrohistory Database, CC BY-NC-SA 4.0.</p>`;
+  const howCard = () => `<p class="foot pad">How this works: your plan, with its tax, charges and income, is run on ${os().runs.toLocaleString('en-GB')} futures made from real UK returns and inflation, ${HIST_FROM} to ${HIST_TO}, joined in runs of 5 years so bad years keep the inflation that came with them. Your final salary pensions rise with prices up to 5% a year, the State Pension by at least 2.5%, and tax thresholds follow prices after April 2031. In a bad year the plan uses anything you haven't kept in reserve, paying 40% if it must. "Lasts" means your income target is met every year to ${os().age}. Past returns don't promise future ones: this is a guide, not advice. Data: Jordà-Schularick-Taylor Macrohistory Database (CC BY-NC-SA 4.0) to 2020; then FTSE All-Share, FTSE Actuaries gilts, Bank Rate and ONS CPI.</p>`;
 
   views.odds = (arg) => {
     if (arg === 'years') return yearsView();
     if (arg === 'levers') return leversView();
     if (arg === 'guard') return guardView();
+    if (arg === 'annuity') return annuityView();
     const o = os(), c = tcfg();
     if (!dobOf()) return `${api.retireTabs('odds')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
     const amt = o.show === 'amt';
@@ -122,10 +125,43 @@ export function installOdds(api) {
       <nav class="ip-nav">
         <a class="card link-card" href="#/odds/years"><span><b>Every start year since ${HIST_FROM}</b><small>What would have happened if you'd retired then</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/odds/levers"><span><b>What improves your odds</b><small>Each change, ranked by how much it helps</small></span><span class="chev">›</span></a>
+        <a class="card link-card" href="#/odds/annuity"><span><b>Annuity or drawdown?</b><small>A guaranteed income for life from a pot, against keeping it invested</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/odds/guard"><span><b>Guardrails</b><small>${o.guard.on ? `On: ${o.guard.cut}% less after a bad year` : 'Spend a little less after bad years'}</small></span><span class="chev">›</span></a>
       </nav>
       ${mixCard()}
       ${howCard()}`;
+  };
+
+  // ---------- Annuity or drawdown?
+  const annuityView = () => {
+    const T = targetPlan(L(), todayISO(), dobOf(), {});
+    if (!T || T.needDob) return `${head('Annuity or drawdown?')}<section class="card"><p class="small">Add your date of birth on Retirement › Pensions first.</p></section>`;
+    const pots = (T.srcs || []).filter((x) => x.kind === 'pot' && x.start > 0).sort((a, b) => b.start - a.start);
+    if (!pots.length) return `${head('Annuity or drawdown?')}<section class="card"><p class="small">Add a pension pot (not a final salary pension) to compare.</p></section>`;
+    const id = pots.some((p) => p.id === sessionStorage.getItem('odAnnPot')) ? sessionStorage.getItem('odAnnPot') : pots[0].id;
+    const pot = pots.find((p) => p.id === id);
+    const age = Math.floor((Date.parse(T.start) - Date.parse(dobOf())) / (365.25 * 86400000));
+    const q = L().settings?.annuityQuote || {};
+    const rates = { level: +q.level || annuityRate(age, 'level'), rpi: +q.rpi || annuityRate(age, 'rpi') };
+    const R = get('annuity', { ...base(), id, rates, runs: Math.min(400, os().runs) });
+    const pick = pots.length > 1 ? `<label class="ip-field"><span>Pot</span><select data-on="change" data-act="odAnnPot" aria-label="Pot to compare">${pots.map((p) => `<option value="${p.id}" ${p.id === id ? 'selected' : ''}>${esc(p.a.name)}</option>`).join('')}</select></label>` : '';
+    const rateCard = `<details class="card" data-fold="odAnnRates" ${q.level || q.rpi ? '' : ''}><summary><b>Annuity rates used</b><small class="ip-blk">Level ${rates.level}%, rising with prices ${rates.rpi}% a year at ${age}. ${q.level || q.rpi ? `Your quote${q.date ? ` of ${fmtDate(q.date)}` : ''}.` : `Typical rates on ${fmtDate(ANNUITY_RATES_DATE)}. Tap to enter your own quote.`}</small></summary>
+      <p class="small">Per £100 of pot, a year: £100,000 at ${rates.level}% buys ${gbp(rates.level * 100000)} a year. Typical rates are Hargreaves Lansdown's published examples for a healthy person, single life with a 5-year guarantee. Health, smoking, postcode and rates on the day all change yours, so a quote from a broker or MoneyHelper's annuity comparison is better.</p>
+      <div class="two"><label class="ip-field"><span>Level, % a year</span><input inputmode="decimal" data-on="change" data-act="odAnnRate" data-k="level" value="${q.level ?? ''}" placeholder="${annuityRate(age, 'level')}"></label>
+      <label class="ip-field"><span>Rising with prices, %</span><input inputmode="decimal" data-on="change" data-act="odAnnRate" data-k="rpi" value="${q.rpi ?? ''}" placeholder="${annuityRate(age, 'rpi')}"></label></div>
+      ${q.level || q.rpi ? '<button data-act="odAnnRate" data-k="clear">Use typical rates again</button>' : ''}</details>`;
+    const intro = `<p class="pad small ip-intro al-first">Using ${esc(pot.a.name)} (about ${short(pot.start)} when your plan starts, at ${age}) to buy an annuity: a guaranteed income for life that can't run out, but can't be changed or passed on. Each way is run on the same futures.</p>`;
+    if (!R) return `${head('Annuity or drawdown?')}${intro}${pick}${busy('Comparing each way')}${rateCard}`;
+    if (R.error) return `${head('Annuity or drawdown?')}${failed(R)}`;
+    const best = Math.max(...R.ways.map((w) => w.pct ?? 0));
+    const card = (w) => `<section class="card od-lever ${w.pct === best ? 'od-best' : ''}"><div class="od-lh"><b>${esc(w.name)}</b><span>${w.pct}% last</span></div>
+      <div class="od-meter" aria-hidden="true"><i style="width:${w.pct}%"></i></div>
+      <p class="small">${w.ann ? `Guaranteed ${gbp(w.ann.monthly)} a month${w.ann.type === 'rpi' ? ', rising with prices' : ', the same each year, so worth less as prices rise'}, from ${gbp(w.ann.buy)} of the pot${w.ann.lump ? ` after ${gbp(w.ann.lump)} taken tax-free into ${esc(w.ann.lumpTo)}` : ''}. ` : 'The pot stays invested and you draw from it as your plan says. '}Typically ${short(w.left)} left at ${os().age} in today's money; ${short(w.leftBad)} in a bad future.</p></section>`;
+    return `${head('Annuity or drawdown?')}${intro}${pick}
+      <div class="od-levers">${R.ways.map(card).join('')}</div>
+      <p class="pad small">Money left matters if you want to leave something: an annuity usually stops when you die (a joint annuity carries on for a partner, at a lower rate; with a guarantee, payments carry on to the end of it).</p>
+      ${rateCard}
+      <p class="foot pad">Tried on ${R.runs.toLocaleString('en-GB')} futures, buying at the start of your plan. Rates in future years may be higher or lower than today's. A guide, not advice.</p>`;
   };
 
   // ---------- 2. Every start year
@@ -203,6 +239,15 @@ export function installOdds(api) {
   actions.odShow = (el) => saveOdds({ show: el.dataset.v });
   actions.odConf = (el) => saveOdds({ conf: +el.dataset.v });
   actions.odUse = (el) => { saveTarget({ monthly: +el.dataset.v }); api.toast(`Your target is now ${gbp(+el.dataset.v)} a month`); };
+  actions.odAnnPot = (el) => { sessionStorage.setItem('odAnnPot', el.value); api.render(); };
+  actions.odAnnRate = (el) => {
+    const q = { ...(L().settings?.annuityQuote || {}) };
+    if (el.dataset.k === 'clear') { api.store.apply({ type: 'setSettings', settings: { annuityQuote: null } }); return; }
+    const v = parseFloat(String(el.value).replace(/[^\d.]/g, ''));
+    if (v > 0 && v < 30) q[el.dataset.k] = +v.toFixed(2); else delete q[el.dataset.k];
+    q.date = todayISO();
+    api.store.apply({ type: 'setSettings', settings: { annuityQuote: q } });
+  };
   actions.odYear = (el) => { sessionStorage.setItem('odYear', el.dataset.v); api.render(); };
   actions.odMix = (el) => saveSrcs((s) => (s.id === el.dataset.id ? { shares: el.value === 'cash' ? 'cash' : +el.value } : null));
   actions.odGuardOn = () => saveOdds({ guard: { on: !os().guard.on } });

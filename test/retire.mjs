@@ -45,7 +45,7 @@ console.log('INCREASES OK');
   const R2 = await import('../src/retire.js');
   const L = demoLedger(), today = '2026-12-25', dob = L.settings.dob;
   // a typical rate between published ages
-  if (R2.annuityRate(62, 'level') !== 7.16) throw new Error('annuity rate interpolation ' + R2.annuityRate(62, 'level'));
+  if (R2.annuityRate(62, 'level') !== 7.67) throw new Error('annuity rate interpolation ' + R2.annuityRate(62, 'level'));
   // 6% drawdown from 62 to 67 takes 6% of what's in the pot in the first full year
   const sipp = L.accounts.find((a) => a.id === 'sipp');
   sipp.pension.take = { mode: 'drawdown', phases: [{ from: 62, to: 67, kind: 'pct', value: 6 }] };

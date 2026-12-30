@@ -106,15 +106,18 @@ export function taxFreeCash(L, today) {
 
 // ---------- the income plan ----------
 // ---------- annuities ----------
-// Typical best rates for a healthy person, single life with a 5-year guarantee, per £100 of pot a year.
-// From Hargreaves Lansdown's best-buy tables in 2026; real quotes depend on health, postcode and the day.
+// Typical rates for a healthy person, single life with a 5-year guarantee, per £100 of pot a year.
+// From Hargreaves Lansdown's published examples dated 10 December 2026 (level and 3% rising as published;
+// RPI-linked published at 65 and scaled by age from the earlier table). Real quotes depend on health,
+// postcode and the day. Your own quotes, if you enter them, are used instead.
 export const ANNUITY_RATES = {
-  level: { 55: 6.46, 60: 6.84, 65: 7.64, 70: 8.33, 75: 9.40 },
-  rpi: { 55: 4.09, 60: 4.46, 65: 5.37, 70: 6.22, 75: 7.31 },
-  esc3: { 55: 4.46, 60: 4.83, 65: 5.75, 70: 6.53, 75: 7.64 },
+  level: { 55: 7.03, 60: 7.38, 65: 8.11, 70: 8.80, 75: 9.95 },
+  rpi: { 55: 4.29, 60: 4.67, 65: 5.63, 70: 6.52, 75: 7.66 },
+  esc3: { 55: 4.95, 60: 5.33, 65: 6.09, 70: 6.86, 75: 8.09 },
 };
+export const ANNUITY_RATES_DATE = '2026-12-10';
 export const ANNUITY_TYPES = { level: 'Level (stays the same)', rpi: 'Rises with inflation (RPI)', esc3: 'Rises 3% a year' };
-export const ANNUITY_RATES_NOTE = 'typical best rates in 2026 for a healthy person (single life, 5-year guarantee)';
+export const ANNUITY_RATES_NOTE = 'typical rates on 10 December 2026 for a healthy person (single life, 5-year guarantee)';
 export function annuityRate(age, type = 'level') {
   const t = ANNUITY_RATES[type] || ANNUITY_RATES.level, ks = Object.keys(t).map(Number).sort((a, b) => a - b);
   if (age <= ks[0]) return t[ks[0]];
