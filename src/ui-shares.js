@@ -143,11 +143,11 @@ export function installShares(api) {
       <h2 class="pad sh-h">By share or fund, wherever it's held</h2>
       <section class="card"><table class="tbl hold"><thead><tr><th>Share</th><th>Value</th><th>Gain</th></tr></thead><tbody>
         ${H.map((x) => { const L2 = last(x.sec.id), ch = L2.now && L2.prev ? (L2.now.price - L2.prev.price) / L2.prev.price : null; const g = x.value - x.cost + x.income;
-          return `<tr data-act="goSec" data-id="${x.sec.id}"><td><b>${code(x)}</b><small>${esc(x.sec.name)} · ${esc([...new Set(x.accounts)].join(', '))}<br>${x.units.toLocaleString('en-GB')} at ${px(L2.now?.price ?? null)}${ch != null ? ` <span class="${ch < 0 ? 'neg' : 'pos'}">${ch >= 0 ? '+' : ''}${(ch * 100).toFixed(1)}%</span>` : ''}${L2.now ? ` · ${fmtDate(L2.now.date)}` : ' · no price yet'}</small></td>
+          return `<tr data-act="goSec" data-id="${x.sec.id}"><td><b>${code(x)}</b><small>${x.sec.ticker ? esc(x.sec.name) + ' · ' : ''}${esc([...new Set(x.accounts)].join(', '))}<br>${x.units.toLocaleString('en-GB')} at ${px(L2.now?.price ?? null)}${ch != null ? ` <span class="${ch < 0 ? 'neg' : 'pos'}">${ch >= 0 ? '+' : ''}${(ch * 100).toFixed(1)}%</span>` : ''}${L2.now ? ` · ${fmtDate(L2.now.date)}` : ' · no price yet'}</small></td>
             <td>${gbp(x.value)}</td><td class="${g < 0 ? 'neg' : 'pos'}">${gbp(g)}<small>${x.cost ? `${((g / x.cost) * 100).toFixed(1)}%` : ''}</small></td></tr>`; }).join('')}</tbody></table>
         ${income ? '<p class="foot">Gain includes dividends and interest received.</p>' : ''}</section>
       ${buttons}
-      <p class="foot pad">${key ? `Prices update once a day when you open the app${l.settings?.pricesFetched ? `; last ${fmtDate(l.settings.pricesFetched)}` : ''}. Only each share's code is sent to Alpha Vantage, never what you hold.` : 'To get prices automatically, add a free Alpha Vantage key in Settings › Share and fund prices.'}</p>`;
+      <p class="foot pad">${key ? `Prices update once a day when you open the app${l.settings?.pricesFetched ? `; last ${fmtDate(l.settings.pricesFetched)}` : ''}. Only each share's code is sent to Alpha Vantage, never what you hold.` : 'To get prices automatically, add a free Alpha Vantage key in Settings › More settings › Share and fund prices.'}</p>`;
   };
   actions.shMode = (el) => { sessionStorage.setItem('shMode', el.dataset.v); api.render(); };
   actions.shDays = (el) => { sessionStorage.setItem('shDays', el.dataset.v); api.render(); };
