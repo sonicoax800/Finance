@@ -2,7 +2,7 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
-  { v: '1.83', date: '2026-12-30', items: [
+  { v: '1.85', date: '2026-12-30', items: [
     'Will it last? can now plan for as long as you live: each future picks a lifetime from the ONS life tables, with your chance of reaching 85, 90 and 95 and a chart of your money against your lifetime. Set your sex and health there.',
     'Planning as a couple: the chance it lasts while both of you are alive, and for each of you if the other dies first, on the same futures. Choose how much you\'d spend after one of you dies.',
     'If the State Pension changes: test your plan if it starts a year later, is 20% less, rises only with prices, or doesn\'t come at all, and keep the changes in your plan if you like.',
