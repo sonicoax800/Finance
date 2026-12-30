@@ -194,12 +194,12 @@ export function installSafety(api) {
     const y = taxYearOf(today);
     if (on('isa') && md >= '02-01' && md <= '04-05' && l.accounts.some((a) => a.type === 'isa' && !a.closed)) {
       const left = ISA_ALLOWANCE - taxYearReport(l, y).isaSubs;
-      if (left > 0) out.push(`<a class="notice" href="#/reports/tax"><b>${fmt(left)} of this year's ISA allowance is unused</b><span>Until 5 April</span></a>`);
+      if (left > 0) out.push(`<a class="notice" href="#/allowances"><b>${fmt(left)} of ISA allowance left until 5 April</b><span>See what to do</span></a>`);
     }
     if (on('pension') && (md >= '01-01' && md <= '04-05') && l.accounts.some((a) => a.type === 'pension' && !a.closed)) {
       const pa = pensionAllowance(l, y, { mpaa: !!l.settings?.mpaa });
       const hadAny = pa.previous.some((r) => r.contributions > 0) || pa.current.contributions > 0;
-      if (hadAny && pa.expiring > 0 && !l.settings?.mpaa) out.push(`<a class="notice" href="#/reports/invest"><b>${fmt(pa.expiring)} of unused pension allowance expires on 5 April</b><span>Pensions</span></a>`);
+      if (hadAny && pa.expiring > 0 && !l.settings?.mpaa) out.push(`<a class="notice" href="#/allowances"><b>${fmt(pa.expiring)} of pension allowance is lost on 5 April</b><span>See what to do</span></a>`);
     }
     if (on('large')) {
       const limit = l.settings?.largeAmt ?? 100000;

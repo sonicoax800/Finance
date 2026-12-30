@@ -206,8 +206,8 @@ function navLabel(h) {
   const L = store.ledger;
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
-    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Investments', taxsummary: 'Tax summary', reconcile: 'Reconcile',
-    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Your shares', security: 'Investment' };
+    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', health: 'Check-up', payees: 'Payees', rules: 'Rules', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
+    review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Investments', security: 'Investment' };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
   if (v === 'pension') return accountById(L, a)?.name || 'Pension';
@@ -439,7 +439,7 @@ const staleChip = (a, today) => { const st = staleness(a, today); return st ? `<
 notices.push(() => {
   const today = todayISO();
   const list = store.ledger.accounts.filter((a) => staleness(a, today));
-  return list.length ? `<a class="notice" href="#/stale"><b>${list.length} account${list.length === 1 ? '' : 's'} not updated for a while</b><span>${list.slice(0, 2).map((a) => esc(a.name)).join(', ')}${list.length > 2 ? '…' : ''}</span></a>` : '';
+  return list.length ? `<a class="notice" href="#/stale"><b>Bring ${list.length === 1 ? 'an account' : `${list.length} accounts`} up to date</b><span>${list.slice(0, 2).map((a) => esc(a.name)).join(', ')}${list.length > 2 ? '…' : ''}</span></a>` : '';
 });
 views.stale = () => {
   const today = todayISO();
@@ -1358,32 +1358,37 @@ function moreView() {
       ${tile({ t: `Version ${esc(window.MFS_VERSION || '')}`, s: (window.MFS_BUILD || '').slice(0, 10) ? fmtDate((window.MFS_BUILD || '').slice(0, 10)) + ' · check' : 'check for update', tone: 'n' }, null, 'checkUpdate')}
     </div>
     ${installRow()}
-    ${group('Day to day', [
+    ${group('Everyday', [
       row('#/data', 'down', 'b', 'Data in and out', api.inboxCount?.() ? `<i class="count">${api.inboxCount()}</i>` : '<small>statements, Excel, Quicken</small>'),
       row('#/health', 'checkup', 'g', 'Check-up', checks ? `<i class="count">${checks}</i>` : ''),
       row('#', 'plus', 'g', 'Add an account', '', 'newAccount'),
-      row('#/shares', 'invest', 'g', 'Your shares', '<small>prices and value</small>'),
-    ])}
-    ${group('Understand my money', [
       row('#/review', 'review', 'g', 'Monthly review'),
       row(`#/year/${todayISO().slice(5, 7) === '01' ? +todayISO().slice(0, 4) - 1 : todayISO().slice(0, 4)}`, 'review', 'g', 'Year in review'),
       row('#/subscriptions', 'repeat', 'g', 'Regular payments'),
       row('#/whatif', 'whatif', 'g', 'What if…'),
     ])}
-    ${group('Plan ahead', [
-      row(`#/sa/${taxYearOf(todayISO()) - 1}`, 'receipt', 'g', 'Self Assessment', `<small>${taxYearLabel(taxYearOf(todayISO()) - 1)}</small>`),
-      row('#/allowances', 'receipt', 'g', 'Allowances this tax year', '<small>ISA, pension, gains, gifts</small>'),
-      row('#/pay', 'receipt', 'g', 'Pay records', '<small>payslips, P60s, P11Ds</small>'),
+    ${group('Investments', [
+      row('#/shares', 'invest', 'g', 'Investments', '<small>holdings, over time, prices</small>'),
       row('#/property', 'house', 'g', 'Property'),
+    ])}
+    ${group('Retirement', [
+      row('#/target', 'review', 'g', 'Income plan', '<small>and Will it last?</small>'),
+      row('#/retire', 'review', 'g', 'Each year', '<small>review, tax check, report</small>'),
+    ])}
+    ${group('Tax', [
+      row('#/allowances', 'receipt', 'g', 'Allowances this tax year', '<small>ISA, pension, gains, gifts</small>'),
+      row(`#/sa/${taxYearOf(todayISO()) - 1}`, 'receipt', 'g', 'Self Assessment', `<small>${taxYearLabel(taxYearOf(todayISO()) - 1)}</small>`),
       row('#/gifts', 'gift', 'g', 'Inheritance tax and gifts'),
+    ])}
+    ${group('Records', [
+      row('#/pay', 'receipt', 'g', 'Pay records', '<small>payslips, P60s, P11Ds</small>'),
       row('#/estate', 'will', 'g', 'Estate file'),
     ])}
     ${group('Set-up', [
       row('#/categories', 'tag', 'n', 'Categories', `<small>${L.categories.length}</small>`),
       row('#/payees', 'payees', 'n', 'Payees'),
       row('#/rules', 'rules', 'n', 'Rules for categorising', L.rules.length ? `<small>${L.rules.length}</small>` : ''),
-      row('#/securities', 'invest', 'n', 'Investments and prices', L.securities.length ? `<small>${L.securities.length}</small>` : ''),
-      row('#/settings', 'gear', 'n', 'Settings'),
+      row('#/settings', 'gear', 'n', 'Settings', '<small>everyday first, then More settings</small>'),
       row('#/setup', 'plus', 'n', 'Guided set-up'),
     ])}
     ${group('Safety and help', [
@@ -1888,9 +1893,17 @@ function settingsView() {
   const rates = L.settings?.rates || {};
   const curOpts = (sel) => Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k} · ${v}</option>`).join('');
   const sorted = [...L.accounts].sort((a, b) => (a.closed - b.closed) || a.name.localeCompare(b.name));
-  return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/settings">Help</a></header>
+  // everyday settings first; prices, rates, closed years, tax figures and starting again under More settings
+  const ADV = /<h2>(Share and fund prices|Closed tax years)/;
+  const secs = settingsSections.map((fn) => fn());
+  if (route()[1] !== 'more') return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/settings">Help</a></header>
     <h1 class="pad">Settings</h1>
     <section class="card"><p class="small">Each account's currency, tax-free setting and whether it counts in net worth are in that account's Edit. Your tax band is on Reports › Tax.</p></section>
+    ${secs.filter((h) => !ADV.test(h)).join('')}
+    <nav class="ip-nav"><a class="card link-card" href="#/settings/more"><span><b>More settings</b><small>Share and fund prices, exchange rates, closed tax years, UK tax figures, and starting again</small></span><span class="chev">›</span></a></nav>`;
+  return `<header><a href="#/settings" class="back">‹ Settings</a><a class="link" href="#/help/settings">Help</a></header>
+    <h1 class="pad">More settings</h1>
+    ${secs.filter((h) => ADV.test(h)).join('')}
     <section class="card">
       <h2>Exchange rates</h2>
       ${used.length ? `<p class="foot">Accounts in other currencies show their own currency. Totals, charts and the tax report convert them to pounds at these rates.</p>
@@ -1899,7 +1912,6 @@ function settingsView() {
         <p class="foot">${L.settings?.ratesDate ? `Rates last set ${fmtDate(L.settings.ratesDate)}. ` : ''}“Fill in today's rates” asks the European Central Bank's published reference rates (via frankfurter.app) for the currencies above. Only the currency codes are sent, never your figures.</p>`
         : '<p class="foot">All your accounts are in pounds. To use another currency, choose it in the account\'s Edit.</p>'}
     </section>
-    ${settingsSections.map((fn) => fn()).join('')}
     <section class="card"><h2>UK tax figures</h2><p class="small">Tax rates, allowances and pension limits were last checked against ${esc(TAX_CHECKED.label)}, and cover tax years up to ${TAX_CHECKED.lastYear}/${String(TAX_CHECKED.lastYear + 1).slice(2)}. After each Budget, or when a new tax year starts, ask for them to be updated.</p></section>
     <h2 class="more-h">Start again</h2>
     <ul class="list danger-zone"><li><a class="row" href="#" data-act="wipe"><span class="neg">Delete all data and start again</span><span>›</span></a></li></ul>`;

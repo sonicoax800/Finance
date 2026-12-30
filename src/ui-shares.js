@@ -90,9 +90,9 @@ export function installShares(api) {
   function held() {
     const l = L(), today = todayISO(), m = new Map();
     for (const a of l.accounts.filter((x) => !x.closed)) for (const h of holdings(l, a.id, today)) {
-      if (!(h.units > 1e-9) || h.sec?.kind === 'fund') continue;
-      const x = m.get(h.security) || { sec: h.sec, units: 0, cost: 0, value: 0, accounts: [] };
-      x.units += h.units; x.cost += h.cost; x.value += h.value; x.accounts.push(a.name); m.set(h.security, x);
+      if (!(h.units > 1e-9)) continue;
+      const x = m.get(h.security) || { sec: h.sec, units: 0, cost: 0, value: 0, income: 0, accounts: [] };
+      x.units += h.units; x.cost += h.cost; x.value += h.value; x.income += h.income || 0; x.accounts.push(a.name); m.set(h.security, x);
     }
     return [...m.values()].sort((a, b) => b.value - a.value);
   }
@@ -108,6 +108,10 @@ export function installShares(api) {
     return { dates, lines: secs.map((x) => { const u = unitsOn(x.sec.id); return { x, values: dates.map((d) => { const p = priceOn(l, x.sec.id, d); return p ? Math.round(u(d) * p.price * 100) : null; }) }; }) };
   }
   const COLORS = ['#13a37a', '#2a6fd0', '#c46a2b', '#8a4fc7', '#b07a12', '#1b8a9a', '#c4457a', '#5b6660'];
+  // Investments: one screen, three tabs
+  api.investTabs = (on) => `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/investments">Help</a></header><h1 class="pad">Investments</h1>
+    <nav class="seg rt-tabs" aria-label="Investments">${[['hold', 'Holdings', '#/shares'], ['time', 'Over time', '#/shares/time'], ['price', 'Prices', '#/securities']]
+      .map(([k, t, h]) => `<a href="${h}" class="${on === k ? 'on' : ''}"${on === k ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
   api.views.shares = (arg) => {
     const H = held(), l = L();
     const days = +(sessionStorage.getItem('shDays') || 100);
@@ -115,22 +119,34 @@ export function installShares(api) {
     const last = (id) => { const ps = l.prices.filter((p) => p.security === id).sort((a, b) => b.date.localeCompare(a.date)); return { now: ps[0], prev: ps[1] }; };
     const S = series(H, days);
     const mode = sessionStorage.getItem('shMode') || 'total';
-    const chart = S.dates.length > 1 ? api.chart((h) => multiLine(h, S.dates.map((d) => fmtDate(d).replace(/ \d{4}$/, '')),
+    const chart = arg !== 'time' ? '' : S.dates.length > 1 ? api.chart((h) => multiLine(h, S.dates.map((d) => fmtDate(d).replace(/ \d{4}$/, '')),
       mode === 'total' ? [{ name: 'Total', color: 'var(--series-line)', values: S.dates.map((_, i) => S.lines.reduce((t, s) => t + (s.values[i] || 0), 0)) }]
         : S.lines.map((s, k) => ({ name: s.x.sec.ticker || s.x.sec.name, color: COLORS[k % COLORS.length], values: s.values })), { tips: S.dates.map((d) => fmtDate(d)), totalTip: mode !== 'total' })) : '<p class="small">Prices show here once they\'ve been fetched or entered for a few days.</p>';
     const key = !!l.settings?.avKey;
-    return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/investments">Help</a></header><h1 class="pad">Your shares</h1>
-      ${H.length ? `<section class="card"><div class="stat-row"><div><span>Value</span><b>${gbp(total)}</b></div><div><span>Paid</span><b>${gbp(cost)}</b></div><div><span>Gain</span><b class="${total - cost < 0 ? 'neg' : 'pos'}">${gbp(total - cost)}</b></div></div>
+    const income = H.reduce((t, x) => t + x.income, 0);
+    const gain = total - cost + income;
+    const code = (x) => esc((x.sec.ticker || '').replace(/\.(LON|LSE|L)$/i, '') || x.sec.name);
+    const summary = `<section class="card"><div class="stat-row"><div><span>Value</span><b>${gbp(total)}</b></div><div><span>Paid</span><b>${gbp(cost)}</b></div><div><span>Gain</span><b class="${gain < 0 ? 'neg' : 'pos'}">${gbp(gain)}</b></div></div>
+      ${income ? `<p class="small sh-inc">Gain includes ${gbp(income)} of dividends and interest received${cost ? `: ${((gain / cost) * 100).toFixed(1)}% on what you paid` : ''}.</p>` : ''}</section>`;
+    const buttons = `<div class="buttons pad">${key ? '<button data-act="pricesFetch">Update prices now</button>' : '<a class="btn" href="#/settings">Add a price key in Settings</a>'}<button data-act="addShares">Add shares you hold</button></div>`;
+    if (!H.length) return `${api.investTabs('hold')}${api.emptyState('No shares or funds yet. Add the shares you hold, with their codes, and their prices are tracked here.', 'Add shares you hold', 'data-act="addShares"')}${buttons}`;
+    if (arg === 'time') return `${api.investTabs('time')}${summary}
+      <section class="card">
         <div class="seg small sh-mode" role="radiogroup" aria-label="Show"><button role="radio" aria-checked="${mode === 'total'}" class="${mode === 'total' ? 'on' : ''}" data-act="shMode" data-v="total">Total value</button><button role="radio" aria-checked="${mode !== 'total'}" class="${mode !== 'total' ? 'on' : ''}" data-act="shMode" data-v="each">Each share</button></div>
         ${mode !== 'total' ? `<div class="legend">${S.lines.map((s, k) => `<span><i style="background:${COLORS[k % COLORS.length]}"></i>${esc(s.x.sec.ticker || s.x.sec.name)}</span>`).join('')}</div>` : ''}
         ${chart}
         <div class="seg small sh-mode" role="radiogroup" aria-label="Period">${[[30, '1 month'], [100, '100 days'], [365, '1 year'], [3650, 'All']].map(([d, t]) => `<button role="radio" aria-checked="${days === d}" class="${days === d ? 'on' : ''}" data-act="shDays" data-v="${d}">${t}</button>`).join('')}</div></section>
+      <nav class="ip-nav">
+        <a class="card link-card" href="#/reports/invest"><span><b>Performance, allocation and dividends</b><small>Return each year, where your money is, the dividend calendar and capital gains</small></span><span class="chev">›</span></a>
+      </nav>`;
+    return `${api.investTabs('hold')}${summary}
+      <h2 class="pad sh-h">By share or fund, wherever it's held</h2>
       <section class="card"><table class="tbl hold"><thead><tr><th>Share</th><th>Value</th><th>Gain</th></tr></thead><tbody>
-        ${H.map((x) => { const L2 = last(x.sec.id), ch = L2.now && L2.prev ? (L2.now.price - L2.prev.price) / L2.prev.price : null;
-          return `<tr data-act="goSec" data-id="${x.sec.id}"><td><b>${esc(x.sec.ticker || x.sec.name)}</b><small>${esc(x.sec.name)}<br>${x.units.toLocaleString('en-GB')} at ${px(L2.now?.price ?? null)}${ch != null ? ` <span class="${ch < 0 ? 'neg' : 'pos'}">${ch >= 0 ? '+' : ''}${(ch * 100).toFixed(1)}%</span>` : ''}${L2.now ? ` · ${fmtDate(L2.now.date)}` : ' · no price yet'}</small></td>
-            <td>${gbp(x.value)}</td><td class="${x.value - x.cost < 0 ? 'neg' : 'pos'}">${gbp(x.value - x.cost)}<small>${x.cost ? `${(((x.value - x.cost) / x.cost) * 100).toFixed(1)}%` : ''}</small></td></tr>`; }).join('')}</tbody></table></section>`
-        : api.emptyState('No shares yet. Add the shares you hold, with their codes, and their prices are tracked here.', 'Add shares you hold', 'data-act="addShares"')}
-      <div class="buttons pad">${key ? '<button data-act="pricesFetch">Update prices now</button>' : '<a class="btn" href="#/settings">Add a price key in Settings</a>'}<button data-act="addShares">Add shares you hold</button></div>
+        ${H.map((x) => { const L2 = last(x.sec.id), ch = L2.now && L2.prev ? (L2.now.price - L2.prev.price) / L2.prev.price : null; const g = x.value - x.cost + x.income;
+          return `<tr data-act="goSec" data-id="${x.sec.id}"><td><b>${code(x)}</b><small>${esc(x.sec.name)} · ${esc([...new Set(x.accounts)].join(', '))}<br>${x.units.toLocaleString('en-GB')} at ${px(L2.now?.price ?? null)}${ch != null ? ` <span class="${ch < 0 ? 'neg' : 'pos'}">${ch >= 0 ? '+' : ''}${(ch * 100).toFixed(1)}%</span>` : ''}${L2.now ? ` · ${fmtDate(L2.now.date)}` : ' · no price yet'}</small></td>
+            <td>${gbp(x.value)}</td><td class="${g < 0 ? 'neg' : 'pos'}">${gbp(g)}<small>${x.cost ? `${((g / x.cost) * 100).toFixed(1)}%` : ''}</small></td></tr>`; }).join('')}</tbody></table>
+        ${income ? '<p class="foot">Gain includes dividends and interest received.</p>' : ''}</section>
+      ${buttons}
       <p class="foot pad">${key ? `Prices update once a day when you open the app${l.settings?.pricesFetched ? `; last ${fmtDate(l.settings.pricesFetched)}` : ''}. Only each share's code is sent to Alpha Vantage, never what you hold.` : 'To get prices automatically, add a free Alpha Vantage key in Settings › Share and fund prices.'}</p>`;
   };
   actions.shMode = (el) => { sessionStorage.setItem('shMode', el.dataset.v); api.render(); };

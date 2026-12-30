@@ -2,6 +2,13 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.78', date: '2026-12-30', items: [
+    'Investments (More): one screen with Holdings, Over time and Prices tabs, in place of Your shares and Investments and prices. Funds are listed too, with where each is held.',
+    'The gain on each holding, and in total, now includes dividends and interest received.',
+    'More is grouped as Everyday, Investments, Retirement, Tax and Records, then Set-up and Safety.',
+    'Settings shows the everyday settings; share prices, exchange rates, closed tax years, UK tax figures and starting again are under More settings.',
+    'Reminders say what to do, and the ISA and pension allowance reminders open Allowances this tax year.',
+  ] },
   { v: '1.77', date: '2026-12-30', items: [
     'Allowances this tax year (More, Retirement › Each year, and Reports › Tax): ISA, pension, capital gains, dividends, savings interest and gifts in one place, each with how much is used.',
     'Worth doing before 5 April: suggestions from your own figures, such as filling your ISA from a taxable saver, paying into a pension at your top rate, and a "bed and ISA" worked out to use your £3,000 gains exemption.',

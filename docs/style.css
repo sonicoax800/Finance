@@ -1293,3 +1293,5 @@ details.help-q[open] > summary::after { transform: rotate(90deg); }
 .al-row.over small.al-warn { color: var(--neg); }
 .al-sub { position: relative; z-index: 1; margin: -6px 16px 0; color: #fbf8ef; opacity: .9; font-size: 14px; }
 .al-first { margin-top: 30px !important; }
+.sh-h { font-size: 15px; color: var(--muted); font-weight: 600; margin: 16px 16px 8px; }
+.sh-inc { margin: 8px 0 0; }

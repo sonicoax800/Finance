@@ -66,6 +66,7 @@ async def main():
         if abs(last - 3.0) > 0.01: errs.append(f'pence not converted: {last}')
         t = await pg.inner_text('main')
         if 'SMWH' not in t or '£3,000.00' not in t: errs.append('shares screen wrong: ' + t[:400])
+        await pg.evaluate("location.hash='#/shares/time'"); await asyncio.sleep(0.6)
         if not await pg.query_selector('.chart svg, svg.chart, .chart'): errs.append('no chart')
         await pg.click('[data-act=shMode][data-v=each]'); await asyncio.sleep(0.4)
         await pg.screenshot(path='/tmp/shares-list.png', full_page=True)

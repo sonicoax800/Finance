@@ -19,7 +19,7 @@ async def main():
         print('notice:', (await pg.inner_text('#app'))[:400].replace('\n',' | '))
         await pg.evaluate("location.hash='#/filecheck'"); await asyncio.sleep(0.4)
         print('filecheck:', (await pg.inner_text('section.card')).replace('\n',' | '))
-        await pg.evaluate("location.hash='#/settings'"); await asyncio.sleep(0.5)
+        await pg.evaluate("location.hash='#/settings/more'"); await asyncio.sleep(0.5)
         await pg.select_option('[data-act=closeYear]', '2025'); await asyncio.sleep(0.4)   # dialog 1 accept
         lock = await pg.evaluate("window.__mfsStore.ledger.settings.lockedTo"); print('locked', lock)
         # try changing an old txn: dialog 2 dismissed -> should not change

@@ -194,8 +194,7 @@ export function installInvest(api) {
     const l = L(), today = todayISO();
     const held = new Map();
     for (const a of l.accounts) for (const h of holdings(l, a.id, today)) held.set(h.security, (held.get(h.security) || 0) + h.units);
-    return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/investments">Help</a></header>
-      <h1 class="pad">Investments and prices</h1>
+    return `${api.investTabs('price')}
       <section class="card">
         <p class="small">Prices value your holdings. Enter them by hand, paste them from a spreadsheet, or fetch them automatically if you've added a price service key in Settings.</p>
         <div class="btn-row"><button class="primary" data-act="pricesManual">Enter today's prices</button><button data-act="pricesCsv">Import prices (CSV)</button>${l.settings?.avKey || l.settings?.eodKey ? '<button data-act="pricesFetch">Fetch prices</button>' : ''}</div>
@@ -378,7 +377,7 @@ export function installInvest(api) {
       const st = l.settings?.priceStatus || {};
       const why = (sec) => !sec ? '' : !sec.ticker ? (sec.isin && l.settings?.eodKey ? 'fund price not found' : 'no share code') : !l.settings?.avKey ? 'no price key' : st[sec.id]?.why === 'notfound' ? `not found as ${st[sec.id].symbol || sec.ticker}` : st[sec.id]?.why === 'limit' ? 'daily limit reached' : st[sec.id]?.why === 'key' ? 'key not accepted' : st[sec.id]?.ok ? 'no recent prices' : 'not looked up yet';
       const items = [...stale].map((id) => l.securities.find((x) => x.id === id)).filter(Boolean);
-      out.push(`<a class="notice" href="#/securities"><b>${items.length === 1 ? `${esc(items[0].ticker || items[0].name)}: price over a month old` : `${items.length} investment prices are over a month old`}</b><span>${items.slice(0, 2).map((x) => (items.length > 1 ? `${esc(x.ticker || x.name)}: ` : '') + why(x)).join('; ')}${items.length > 2 ? '…' : ''}</span></a>`);
+      out.push(`<a class="notice" href="#/securities"><b>${items.length === 1 ? `Update the price of ${esc(items[0].ticker || items[0].name)}: over a month old` : `Update ${items.length} investment prices: over a month old`}</b><span>${items.slice(0, 2).map((x) => (items.length > 1 ? `${esc(x.ticker || x.name)}: ` : '') + why(x)).join('; ')}${items.length > 2 ? '…' : ''}</span></a>`);
     }
     const yearAgo = new Date(Date.parse(today) - 365 * 86400000).toISOString().slice(0, 10);
     for (const a of l.accounts) {

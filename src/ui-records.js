@@ -92,7 +92,7 @@ export function installRecords(api) {
   api.notices.push(() => {
     const c = check();
     if (c.ok && !c.warn.length) return '';
-    return `<a class="notice ${c.ok ? '' : 'bad'}" href="#/filecheck"><b>${c.ok ? 'The file check found something to tidy' : 'Your file has a problem'}</b><span>See</span></a>`;
+    return `<a class="notice ${c.ok ? '' : 'bad'}" href="#/filecheck"><b>${c.ok ? 'Tidy something the file check found' : 'Your file has a problem: see what to do'}</b><span>See</span></a>`;
   });
   api.fileStatusLine = () => {
     const c = check();
