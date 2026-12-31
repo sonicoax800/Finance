@@ -102,10 +102,32 @@ export function installShares(api) {
     const ev = L().transactions.filter((t) => t.inv?.security === secId && t.inv.units).map((t) => ({ d: t.date, u: (['sell', 'sharesOut'].includes(t.inv.action) ? -1 : 1) * t.inv.units })).sort((a, b) => a.d.localeCompare(b.d));
     return (date) => ev.reduce((n, e) => (e.d <= date ? n + e.u : n), 0);
   }
+  // the period shown on price and value charts, chosen once for all of them
+  const PERIODS = [[7, 'Week'], [31, 'Month'], [365, 'Year'], [1827, '5 years'], [0, 'All']];
+  api.chartDays = () => { const v = sessionStorage.getItem('shDays'); const d = v == null ? 365 : +v; return PERIODS.some(([x]) => x === d) ? d : 365; };
+  api.periodSeg = () => `<div class="seg small sh-mode sh-period" role="radiogroup" aria-label="Period">${PERIODS.map(([d, t]) => `<button role="radio" aria-checked="${api.chartDays() === d}" class="${api.chartDays() === d ? 'on' : ''}" data-act="shDays" data-v="${d}">${t}</button>`).join('')}</div>`;
+  // dates on the axis: day and month for a short period, month and year for a long one
+  api.axisDate = (d, days) => (days && days <= 366 ? fmtDate(d).replace(/ \d{4}$/, '') : new Date(d).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }));
+  // at most about 300 points: the last date of each step, so a long chart stays quick and readable
+  // spread evenly through time, so years of weekly prices and recent daily ones get their fair share; the latest is always kept
+  api.thin = (xs, n = 300, dateOf = (x) => x) => {
+    if (xs.length <= n) return xs;
+    const t0 = Date.parse(dateOf(xs[0])), span = Date.parse(dateOf(xs[xs.length - 1])) - t0 || 1, out = [];
+    let last = -1;
+    for (const x of xs) { const b = Math.floor(((Date.parse(dateOf(x)) - t0) / span) * (n - 1)); if (b !== last) { out.push(x); last = b; } else out[out.length - 1] = x; }
+    return out;
+  };
+  // the dates to chart: those in the period, plus the last one before it so the line starts at the period's start
+  const datesIn = (ids, from) => {
+    const all = [...new Set(L().prices.filter((p) => ids.has(p.security)).map((p) => p.date))].sort();
+    if (!from) return all;
+    const inside = all.filter((d) => d >= from), before = all.filter((d) => d < from).pop();
+    return before ? [before, ...inside] : inside;
+  };
   function series(secs, days) {
-    const l = L(), from = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const l = L(), from = days ? new Date(Date.now() - days * 86400000).toISOString().slice(0, 10) : '';
     const ids = new Set(secs.map((x) => x.sec.id));
-    const dates = [...new Set(l.prices.filter((p) => ids.has(p.security) && p.date >= from).map((p) => p.date))].sort();
+    const dates = api.thin(datesIn(ids, from));
     return { dates, lines: secs.map((x) => { const u = unitsOn(x.sec.id); return { x, values: dates.map((d) => { const p = priceOn(l, x.sec.id, d); return p ? Math.round(u(d) * p.price * 100) : null; }) }; }) };
   }
   const COLORS = ['#13a37a', '#2a6fd0', '#c46a2b', '#8a4fc7', '#b07a12', '#1b8a9a', '#c4457a', '#5b6660'];
@@ -115,14 +137,14 @@ export function installShares(api) {
       .map(([k, t, h]) => `<a href="${h}" class="${on === k ? 'on' : ''}"${on === k ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
   api.views.shares = (arg) => {
     const H = held(), l = L();
-    const days = +(sessionStorage.getItem('shDays') || 100);
+    const days = api.chartDays();
     const total = H.reduce((t, x) => t + x.value, 0), cost = H.reduce((t, x) => t + x.cost, 0);
     const last = (id) => { const ps = l.prices.filter((p) => p.security === id).sort((a, b) => b.date.localeCompare(a.date)); return { now: ps[0], prev: ps[1] }; };
     const S = series(H, days);
     const mode = sessionStorage.getItem('shMode') || 'total';
-    const chart = arg !== 'time' ? '' : S.dates.length > 1 ? api.chart((h) => multiLine(h, S.dates.map((d) => fmtDate(d).replace(/ \d{4}$/, '')),
+    const chart = arg !== 'time' ? '' : S.dates.length > 1 ? api.chart((h) => multiLine(h, S.dates.map((d) => api.axisDate(d, days)),
       mode === 'total' ? [{ name: 'Total', color: 'var(--series-line)', values: S.dates.map((_, i) => S.lines.reduce((t, s) => t + (s.values[i] || 0), 0)) }]
-        : S.lines.map((s, k) => ({ name: s.x.sec.ticker || s.x.sec.name, color: COLORS[k % COLORS.length], values: s.values })), { tips: S.dates.map((d) => fmtDate(d)), totalTip: mode !== 'total' })) : '<p class="small">Prices show here once they\'ve been fetched or entered for a few days.</p>';
+        : S.lines.map((s, k) => ({ name: s.x.sec.ticker || s.x.sec.name, color: COLORS[k % COLORS.length], values: s.values })), { tips: S.dates.map((d) => fmtDate(d)), totalTip: mode !== 'total' })) : '<p class="small">No prices in this period yet.</p>';
     const key = !!l.settings?.avKey;
     const income = H.reduce((t, x) => t + x.income, 0);
     const gain = total - cost + income;
@@ -136,7 +158,8 @@ export function installShares(api) {
         <div class="seg small sh-mode" role="radiogroup" aria-label="Show"><button role="radio" aria-checked="${mode === 'total'}" class="${mode === 'total' ? 'on' : ''}" data-act="shMode" data-v="total">Total value</button><button role="radio" aria-checked="${mode !== 'total'}" class="${mode !== 'total' ? 'on' : ''}" data-act="shMode" data-v="each">Each share</button></div>
         ${mode !== 'total' ? `<div class="legend">${S.lines.map((s, k) => `<span><i style="background:${COLORS[k % COLORS.length]}"></i>${esc(s.x.sec.ticker || s.x.sec.name)}</span>`).join('')}</div>` : ''}
         ${chart}
-        <div class="seg small sh-mode" role="radiogroup" aria-label="Period">${[[30, '1 month'], [100, '100 days'], [365, '1 year'], [3650, 'All']].map(([d, t]) => `<button role="radio" aria-checked="${days === d}" class="${days === d ? 'on' : ''}" data-act="shDays" data-v="${d}">${t}</button>`).join('')}</div></section>
+        ${api.periodSeg()}
+        ${(() => { const H2 = l.settings?.priceHistory || {}, need = H.filter((x) => x.sec.ticker && !H2[x.sec.id]).length; return key && need ? `<p class="small">Older prices are still to come for ${need} share${need === 1 ? '' : 's'}: a few are added each day. <button class="link" data-act="histFetch">Get them now</button></p>` : ''; })()}</section>
       <nav class="ip-nav">
         <a class="card link-card" href="#/funds/bench"><span><b>Against an index</b><small>Your return each year beside the FTSE All-Share, All-World, 60/40 or cash</small></span><span class="chev">›</span></a>
         <a class="card link-card" href="#/reports/invest"><span><b>Performance, allocation and dividends</b><small>Return each year, where your money is, the dividend calendar and capital gains</small></span><span class="chev">›</span></a>
@@ -159,7 +182,7 @@ export function installShares(api) {
   // on a share's own page: its value over time, as well as its price
   api.shareValueChart = (secId) => {
     const x = held().find((h) => h.sec.id === secId); if (!x) return '';
-    const S = series([x], 3650); if (S.dates.length < 2) return '';
-    return `<div class="legend"><span><i style="background:#2a6fd0"></i>Value of your ${x.units.toLocaleString('en-GB')} shares</span></div>${api.chart((h) => multiLine(h, S.dates.map((d) => fmtDate(d).replace(/ \d{4}$/, '')), [{ name: 'Value', color: '#2a6fd0', values: S.lines[0].values }], { tips: S.dates.map((d) => fmtDate(d)) }))}`;
+    const days = api.chartDays(), S = series([x], days); if (S.dates.length < 2) return '';
+    return `<div class="legend"><span><i style="background:#2a6fd0"></i>Value of your ${x.units.toLocaleString('en-GB')} shares</span></div>${api.chart((h) => multiLine(h, S.dates.map((d) => api.axisDate(d, days)), [{ name: 'Value', color: '#2a6fd0', values: S.lines[0].values }], { tips: S.dates.map((d) => fmtDate(d)) }))}`;
   };
 }

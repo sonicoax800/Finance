@@ -70,8 +70,34 @@ async def main():
         if not await pg.query_selector('.chart svg, svg.chart, .chart'): errs.append('no chart')
         await pg.click('[data-act=shMode][data-v=each]'); await asyncio.sleep(0.4)
         await pg.screenshot(path='/tmp/shares-list.png', full_page=True)
+        # older prices: weekly closes before the first daily price, added once, never over the daily ones
+        weeks = {}
+        first = min(days)
+        for i in range(1, 300):
+            d = (datetime.date.fromisoformat(first) - datetime.timedelta(days=7 * i)).isoformat()
+            weeks[d] = {'4. close': f'{250 + (i % 11):.2f}'}
+        weeks[first] = {'4. close': '999.00'}
+        async def avw(route):
+            asked.append(route.request.url)
+            body = {'Weekly Time Series': weeks} if 'TIME_SERIES_WEEKLY' in route.request.url else {'Time Series (Daily)': days}
+            await route.fulfill(status=200, content_type='application/json', body=json.dumps(body))
+        await pg.unroute('https://www.alphavantage.co/**'); await pg.route('https://www.alphavantage.co/**', avw)
+        before = await pg.evaluate(f"{S}.prices.filter(p => p.security === '{sec['id']}').length")
+        await pg.click('[data-act=histFetch]'); await asyncio.sleep(1.5)
+        after = await pg.evaluate(f"{S}.prices.filter(p => p.security === '{sec['id']}').length")
+        if after - before < 290: errs.append(f'history not added: {before} then {after}')
+        kept = await pg.evaluate(f"{S}.prices.find(p => p.security === '{sec['id']}' && p.date === '{first}').price")
+        if abs(kept - 3.0) > 0.1: errs.append(f'a daily price was replaced: {kept}')
+        old = await pg.evaluate(f"{S}.prices.filter(p => p.security === '{sec['id']}' && p.weekly).sort((a,b) => a.date.localeCompare(b.date))[0].price")
+        if not (2.4 < old < 2.7): errs.append(f'weekly pence not converted: {old}')
+        if not await pg.evaluate(f"!!{S}.settings.priceHistory['{sec['id']}']"): errs.append('history not remembered')
+        # the period switch
+        for v, word in [('7', 'Week'), ('31', 'Month'), ('365', 'Year'), ('1827', '5 years'), ('0', 'All')]:
+            await pg.click(f'[data-act=shDays][data-v="{v}"]'); await asyncio.sleep(0.3)
+            if not await pg.query_selector('.chart svg, svg.chart, .chart'): errs.append(f'no chart for {word}')
         await pg.evaluate(f"location.hash='#/security/{sec['id']}'"); await asyncio.sleep(0.6)
         if 'Value of your 1,000 shares' not in await pg.inner_text('main'): errs.append('no value chart on the share')
+        if 'weekly until' not in await pg.inner_text('main'): errs.append('no saved-from line')
         await pg.screenshot(path='/tmp/shares-sec.png', full_page=True)
         # New account offers it too
         await pg.evaluate("location.hash='#/accounts'"); await asyncio.sleep(0.4)

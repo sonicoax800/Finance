@@ -2,6 +2,11 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.88', date: '2026-12-31', items: [
+    'Share prices: every price fetched is kept, so your history keeps growing past the 100 days each fetch brings.',
+    'Older prices: weekly prices back about 20 years are added for a few shares each day, or all at once with Get them now. They never replace a daily price.',
+    'Charts of prices and values: choose Week, Month, Year, 5 years or All.',
+  ] },
   { v: '1.87', date: '2026-12-30', items: [
     'Money coming in: add an inheritance or a lump sum on a date, into one of your accounts, on One-off costs and money in.',
     'Sell a property: what you\'d keep after selling costs, the mortgage and capital gains tax for each owner, the running costs you\'d stop paying, and whether completing after 6 April would save tax.',

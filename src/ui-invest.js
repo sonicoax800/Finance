@@ -210,13 +210,18 @@ export function installInvest(api) {
     if (!s) return '<p class="pad">Not found.</p>';
     const prices = l.prices.filter((p) => p.security === id).sort((a, b) => b.date.localeCompare(a.date));
     const txns = l.transactions.filter((t) => t.inv?.security === id).sort((a, b) => b.date.localeCompare(a.date));
-    const ser = [...prices].reverse();
+    const days = api.chartDays(), from = days ? new Date(Date.now() - days * 86400000).toISOString().slice(0, 10) : '';
+    const asc = [...prices].reverse(), before = from ? asc.filter((p) => p.date < from).pop() : null;
+    const ser = api.thin([...(before ? [before] : []), ...asc.filter((p) => p.date >= from)], 300, (p) => p.date);
+    const hist = l.settings?.priceHistory?.[id];
     return `<header><a href="#/securities" class="back">‹ Investments</a><button class="link" data-act="secEdit" data-id="${id}">Edit</button></header>
       <h1 class="pad">${esc(s.name)}</h1>
       <section class="card"><p class="small">${esc([s.ticker, s.isin, SEC_KINDS[s.kind]].filter(Boolean).join(' · '))}</p>
-        ${ser.length > 1 ? `<div class="legend"><span><i style="background:var(--series-line)"></i>Price</span></div>${api.chart((h) => multiLine(h, ser.map((p) => fmtDate(p.date).replace(/ \d{4}$/, '')), [{ name: 'Price', color: 'var(--series-line)', values: ser.map((p) => Math.round(p.price * 100)) }], { tips: ser.map((p) => fmtDate(p.date)) }))}` : ''}
+        ${ser.length > 1 ? `<div class="legend"><span><i style="background:var(--series-line)"></i>Price</span></div>${api.chart((h) => multiLine(h, ser.map((p) => api.axisDate(p.date, days)), [{ name: 'Price', color: 'var(--series-line)', values: ser.map((p) => Math.round(p.price * 100)) }], { tips: ser.map((p) => fmtDate(p.date)) }))}` : prices.length ? '<p class="small">No prices in this period.</p>' : ''}
         ${api.shareValueChart ? api.shareValueChart(id) : ''}
-        <button data-act="priceAdd" data-id="${id}">＋ Add a price</button>${s.ticker && l.settings?.avKey ? ` <button data-act="secFetch" data-id="${id}">Update price</button>` : ''}</section>
+        ${prices.length > 1 ? api.periodSeg() : ''}
+        <p class="small">${prices.length ? `Prices saved from ${fmtDate(prices[prices.length - 1].date)}${(() => { const d = prices.filter((p) => !p.weekly); return hist?.weeks && d.length ? `: weekly until ${fmtDate(d[d.length - 1].date)}, then daily` : ''; })()}. Every price is kept.` : ''}</p>
+        <button data-act="priceAdd" data-id="${id}">＋ Add a price</button>${s.ticker && l.settings?.avKey ? ` <button data-act="secFetch" data-id="${id}">Update price</button>${hist && !hist.none ? '' : ` <button data-act="histFetch" data-id="${id}">Get older prices</button>`}` : ''}</section>
       <div class="period-head"><h2>Prices</h2><span>${prices.length}</span></div>
       <ul class="list">${prices.slice(0, 60).map((p) => `<li><a href="#" class="row" data-act="priceDel" data-id="${id}" data-d="${p.date}"><span>${fmtDate(p.date)}</span><span class="amt">${money4(p.price)}</span></a></li>`).join('') || '<li class="empty">No prices yet</li>'}</ul>
       <div class="period-head"><h2>Transactions</h2><span>${txns.length}</span></div>
@@ -314,6 +319,47 @@ export function installInvest(api) {
     api.store.apply(...ops);
     return { out, fail, n: list.length - fail.length };
   }
+  // ---------- older prices: Alpha Vantage's free weekly closes go back about 20 years. Each share's history is
+  // fetched once, and only weeks before its first saved daily price are added, so daily prices are never replaced.
+  async function fetchHistory({ quiet = false, only = null, max = 5 } = {}) {
+    const l = L(), key = l.settings?.avKey, today = todayISO();
+    if (!key) { if (!quiet) alert('Add a free Alpha Vantage key in Settings › More settings › Share and fund prices first.'); return { n: 0, fail: [] }; }
+    const done = { ...(l.settings?.priceHistory || {}) };
+    const held = heldNow(l);
+    const list = l.securities.filter((x) => x.ticker && (only ? only.includes(x.id) : !done[x.id] && (held.get(x.id) > 0 || !held.has(x.id)))).slice(0, only ? 99 : max);
+    const out = [], fail = [];
+    let n = 0;
+    for (const x of list) {
+      try {
+        const r = await fetch(`https://www.alphavantage.co/query?function=TIME_SERIES_WEEKLY&symbol=${encodeURIComponent(avSymbol(x))}&apikey=${encodeURIComponent(key)}`);
+        const j = await r.json();
+        const ser = j['Weekly Time Series'];
+        if (!ser) { if (j.Note || /rate limit|requests per day|premium/i.test(j.Information || '')) { fail.push(`${x.ticker} (daily limit reached)`); break; } fail.push(x.ticker); done[x.id] = { date: today, none: true }; continue; }
+        const mine = l.prices.filter((p) => p.security === x.id).map((p) => p.date).sort();
+        const first = mine[0] || '9999';
+        const rows = Object.entries(ser).map(([d, v]) => [d, parseFloat(v['4. close'])]).filter(([d, p]) => p > 0 && d < first).sort((a, b) => a[0].localeCompare(b[0]));
+        // pence or pounds: the same as the share's daily prices, checked against the first of them where there is one
+        let pence = x.pence ?? avSymbol(x).endsWith('.LON');
+        const ref = mine.length ? l.prices.find((p) => p.security === x.id && p.date === first)?.price : null;
+        const near = Object.entries(ser).map(([d, v]) => [d, parseFloat(v['4. close'])]).filter(([d]) => d <= first).sort((a, b) => b[0].localeCompare(a[0]))[0];
+        if (ref && near) pence = Math.abs(Math.log(near[1] / 100 / ref)) < Math.abs(Math.log(near[1] / ref));
+        for (const [d, p] of rows) out.push({ security: x.id, date: d, price: Math.round((pence ? p / 100 : p) * 10000) / 10000, weekly: true });
+        done[x.id] = { date: today, from: rows[0]?.[0] || first, weeks: rows.length };
+        n++;
+      } catch { fail.push(`${x.ticker} (no connection)`); }
+    }
+    const ops = [];
+    if (out.length) ops.push({ type: 'setPrices', prices: out });
+    ops.push({ type: 'setSettings', settings: { priceHistory: done }, noUndo: true, noAudit: true });
+    api.store.apply(...ops);
+    return { n, fail, weeks: out.length };
+  }
+  api.fetchPriceHistory = fetchHistory;
+  actions.histFetch = async (el) => {
+    api.toast('Getting older prices…');
+    const r = await fetchHistory({ only: el.dataset.id ? [el.dataset.id] : null, max: 25 });
+    alert(r.n ? `Older prices added for ${r.n} share${r.n === 1 ? '' : 's'}: ${r.weeks.toLocaleString('en-GB')} weekly prices.${r.fail.length ? `\nNot found: ${r.fail.join(', ')}` : ''}` : r.fail.length ? `No older prices: ${r.fail.join(', ')}` : 'All your shares already have their older prices.');
+  };
   actions.pricesFetch = async () => {
     const l = L();
     if (!l.settings?.avKey && l.settings?.eodKey) return fundsFetch();
@@ -328,7 +374,10 @@ export function installInvest(api) {
     if (!l.settings?.avKey || l.settings?.autoPrices === false || l.settings?.pricesFetched === todayISO()) return;
     if (!l.securities.some((x) => x.ticker)) return;
     await new Promise((r) => setTimeout(r, 4000));
-    await fetchShares({ quiet: true });
+    const r = await fetchShares({ quiet: true });
+    // a few shares' older prices each day, within the free key's 25 lookups
+    const left = 25 - (r.out?.length ? new Set(r.out.map((p) => p.security)).size : 0);
+    if (left > 5 && !r.fail?.some((f) => /limit/.test(f))) await fetchHistory({ quiet: true, max: 3 });
   });
   api.fetchSharePrices = fetchShares;
   async function fundsFetch(quiet = false) {
@@ -354,7 +403,7 @@ export function installInvest(api) {
 
   api.moreItems.push({ html: () => `<li><a class="row" href="#/securities"><span>Investments and prices</span><span>${L().securities.length} ›</span></a></li>` });
   api.settingsSections.push(() => `<section class="card"><h2>Share and fund prices</h2>
-    <p class="foot">To fetch share prices, get a free key from Alpha Vantage (alphavantage.co) and paste it here. Give each share its code (for London, just the code, such as SMWH). Prices then update once a day when you open the app, with the last 100 days the first time. Only each investment's ticker is sent, never your holdings. The free key allows 25 lookups a day. London-listed tickers end in .LON, for example VWRL.LON. Many UK funds (OEICs) aren't covered; use the EODHD key below, or enter or import those prices.</p>
+    <p class="foot">To fetch share prices, get a free key from Alpha Vantage (alphavantage.co) and paste it here. Give each share its code (for London, just the code, such as SMWH). Prices then update once a day when you open the app, with the last 100 days the first time, and every price is kept, so your history keeps growing. Older weekly prices, back about 20 years, are added for a few shares each day. Only each investment's ticker is sent, never your holdings. The free key allows 25 lookups a day. London-listed tickers end in .LON, for example VWRL.LON. Many UK funds (OEICs) aren't covered; use the EODHD key below, or enter or import those prices.</p>
     <label class="rate-in wide-in"><input data-act="setAvKey" placeholder="Alpha Vantage key" value="${esc(L().settings?.avKey || '')}" autocomplete="off"></label>
     <label class="check"><input type="checkbox" data-on="change" data-act="setAutoPrices" ${L().settings?.autoPrices === false ? '' : 'checked'}> Update share prices once a day when I open the app</label>
     <p class="foot">For UK funds (OEICs and unit trusts), a free key from EODHD (eodhd.com) fetches the latest price from each fund's ISIN: only the ISIN is sent. The free key allows 20 lookups a day. Keys are kept with your data in OneDrive.</p>

@@ -1416,3 +1416,5 @@ small.neg, .ch-r small.neg { color: var(--bad); }
 .rl-bar i { display: block; height: 100%; border-radius: 6px; }
 .rl-minimum { background: #c9cfc8; } .rl-moderate { background: #8fc9b3; } .rl-comfortable { background: #13a37a; } .rl-you { background: #0e5e49; }
 .ch-row > b { white-space: nowrap; }
+.sh-period { display: flex; width: 100%; }
+.sh-period button { flex: 1; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
