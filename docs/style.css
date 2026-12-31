@@ -1418,3 +1418,30 @@ small.neg, .ch-r small.neg { color: var(--bad); }
 .ch-row > b { white-space: nowrap; }
 .sh-period { display: flex; width: 100%; }
 .sh-period button { flex: 1; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+/* estate file */
+.est-opts { display: flex; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
+.est-opts label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.est-warn { color: #8a5a00; }
+.est-tbl td small { display: block; margin-top: 2px; }
+.est-tbl td.num, .est-tbl th.num { text-align: right; white-space: nowrap; }
+.est-tbl .acc-in { width: 100%; font-size: 13px; padding: 4px 6px; margin-top: 4px; }
+.est-tbl tr.est-sum td { font-weight: 700; }
+.est-totals { display: flex; gap: 18px; margin: 14px 0 6px; }
+.est-totals span { display: block; font-size: 12px; color: var(--muted); }
+.est-totals b { font-family: var(--serif); font-size: 20px; }
+.est-steps { padding-left: 18px; font-size: 14px; }
+.est-tbl { table-layout: fixed; width: 100%; }
+.est-tbl th:nth-child(1), .est-tbl td:nth-child(1) { width: 56%; }
+.est-tbl th:nth-child(2), .est-tbl td:nth-child(2) { width: 24%; overflow-wrap: anywhere; }
+.est-tbl th:nth-child(3), .est-tbl td:nth-child(3) { width: 20%; }
+.est-tbl tr.est-sum td:first-child { width: auto; }
+.est-tbl .acc-in { box-sizing: border-box; max-width: 100%; }
+.est-tbl th:nth-child(1), .est-tbl td:nth-child(1) { width: 52%; }
+.est-tbl th:nth-child(2), .est-tbl td:nth-child(2) { width: 28%; font-size: 13px; overflow-wrap: break-word; }
+.est-opts label { flex: 1 1 130px; min-width: 0; }
+.est-opts input, .est-opts select { width: 100%; box-sizing: border-box; min-width: 0; }
+.est-totals { flex-wrap: wrap; gap: 12px 18px; }
+.estate-doc .buttons { flex-wrap: wrap; }
+.est-tbl th:nth-child(1), .est-tbl td:nth-child(1) { width: 48%; }
+.est-tbl th:nth-child(3), .est-tbl td:nth-child(3) { width: 24%; }
+@media (max-width: 360px) { .est-tbl td, .est-tbl th { font-size: 12.5px; } .est-tbl th:nth-child(1), .est-tbl td:nth-child(1) { width: 44%; } .est-tbl th:nth-child(3), .est-tbl td:nth-child(3) { width: 28%; } }

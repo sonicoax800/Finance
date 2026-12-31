@@ -2,7 +2,7 @@
 import { uid, fmt, fmtDate, todayISO, parseMoney, accountById, taxYearOf, taxYearLabel, taxYearsWithData, categoryName } from './ledger.js';
 import { saBoxes, taxPrompts, rentalYear, propertyEquity, RENTAL_CATEGORIES, SA105, SA105_SHORT, SA_FORM_YEAR, giftsRegister, iht, GIFT_KINDS, NRB, RNRB, taperRate } from './taxplan.js';
 import { multiLine } from './charts.js';
-import { valueOf } from './invest.js';
+import { valueOf, holdings } from './invest.js';
 import { toBase, currencyOf } from './ledger.js';
 import { kindOf } from './pension.js';
 import { BRAND, seal } from './brand.js';
@@ -118,26 +118,85 @@ export function installTaxPlan(api) {
   ];
   views.estate = () => {
     const l = L(), e = est(), today = todayISO();
-    const accts = l.accounts.filter((a) => !a.closed);
-    const groups = [['Bank and savings', (a) => ['current', 'savings', 'cash', 'credit'].includes(a.type)], ['Investments and ISAs', (a) => ['investment', 'isa'].includes(a.type)], ['Pensions', (a) => a.type === 'pension'], ['Property and other things', (a) => ['property', 'vehicle', 'asset'].includes(a.type)], ['Loans and mortgages', (a) => a.type === 'loan']];
+    const at = sessionStorage.getItem('estAt') || today;
+    const nums = e.numbers || 'last4';
+    const accts = l.accounts.filter((a) => !a.closed && (a.opened || '') <= at);
+    const groups = [['Bank and savings', (a) => ['current', 'savings', 'cash'].includes(a.type)], ['Investments and ISAs', (a) => ['investment', 'isa'].includes(a.type)], ['Pensions', (a) => a.type === 'pension'], ['Property and other things', (a) => ['property', 'vehicle', 'asset'].includes(a.type)], ['Credit cards, loans and mortgages', (a) => ['loan', 'credit'].includes(a.type)]];
     const listed = new Set();
-    const value = (a) => toBase(l, valueOf(l, a.id, today), currencyOf(l, a.id));
+    const value = (a) => toBase(l, valueOf(l, a.id, at), currencyOf(l, a.id));
     const pol = e.policies || [];
+    const docs = l.settings?.docs || [];
+    const couple = coupleOn(l), pname = esc(l.settings?.couple?.name || 'your partner');
+    const num = (x) => { const v = String(x || '').trim(); if (!v) return ''; if (nums === 'full') return esc(v); if (nums === 'none') return ''; return esc('••••' + v.replace(/\s/g, '').slice(-4)); };
+    const ids = (a) => [a.accountNumber && num(a.accountNumber) && `Account ${num(a.accountNumber)}`, a.sortCode && nums !== 'none' && `sort code ${esc(a.sortCode)}`, a.reference && nums !== 'none' && `ref ${nums === 'full' ? esc(a.reference) : num(a.reference)}`].filter(Boolean).join(', ');
+    const own = (a) => a.owner === 'joint' ? `Joint with ${pname}: usually passes straight to them` : a.owner === 'partner' ? `${pname}'s` : '';
+    const kind = (a) => a.type === 'pension' ? (kindOf(a) === 'db' ? 'Final salary pension' : kindOf(a) === 'state' ? 'State Pension' : 'Pension pot') : '';
+    const pen = (a) => a.type !== 'pension' ? '' : kindOf(a) === 'state' ? 'Stops on death; the Tell Us Once service tells the DWP.' : kindOf(a) === 'db' ? `Ask the scheme about a spouse's pension${a.pension?.spouse ? ` (${esc(a.pension.spouse)}% recorded)` : ''} and any lump sum.${a.pension?.nominee ? ` Nominated: ${esc(a.pension.nominee)}.` : ''}` : `Nominated: ${a.pension?.nominee ? esc(a.pension.nominee) : 'not recorded'}.`;
+    const held = (a) => { if (!['investment', 'isa', 'pension'].includes(a.type)) return ''; const h = holdings(l, a.id, at).filter((x) => x.units > 0); return h.length ? h.slice(0, 12).map((x) => `${esc(x.sec?.ticker ? x.sec.ticker.replace(/\.(LON|L)$/i, '') : x.sec?.name || '')} ${x.units.toLocaleString('en-GB')}${x.value ? ` (${whole(x.value)})` : ''}`).join(', ') + (h.length > 12 ? `, and ${h.length - 12} more` : '') : ''; };
+    const linked = (a) => docs.filter((d) => d.account === a.id).map((d) => esc(d.name)).join(', ');
+    const row = (a) => {
+      const v = value(a), showV = !(a.type === 'pension' && kindOf(a) !== 'dc');
+      const bits = [ids(a), own(a), pen(a), held(a) && `Holds ${held(a)}`, linked(a) && `Documents: ${linked(a)}`].filter(Boolean);
+      return `<tr><td><b>${esc(a.name)}</b>${kind(a) ? `<small>${kind(a)}</small>` : ''}${bits.map((x) => `<small>${x}</small>`).join('')}
+        <small class="est-acc"><span class="no-print"><input class="estate-in acc-in" data-on="change" data-act="accSet" data-id="${a.id}" value="${esc(a.access || '')}" placeholder="How to reach them or get in" title="Phone, website, where the login is kept"></span><span class="print-only">${a.access ? 'Access: ' + esc(a.access) : ''}</span></small></td>
+        <td>${esc(a.institution || a.pension?.provider || '')}</td><td class="num">${showV ? (v < 0 ? '−' : '') + whole(Math.abs(v)) : '<small>an income</small>'}</td></tr>`;
+    };
+    const sections = groups.map(([title, f]) => {
+      const list = accts.filter((a) => f(a) && !listed.has(a.id)); list.forEach((a) => listed.add(a.id));
+      if (!list.length) return { html: '', total: 0 };
+      const total = list.filter((a) => !(a.type === 'pension' && kindOf(a) !== 'dc')).reduce((t, a) => t + value(a), 0);
+      return { title, total, html: `<h2>${title}</h2><table class="tbl est-tbl"><thead><tr><th>Account and details</th><th>Provider</th><th class="num">Value</th></tr></thead><tbody>${list.map(row).join('')}<tr class="est-sum"><td colspan="2">Total</td><td class="num">${(total < 0 ? '−' : '') + whole(Math.abs(total))}</td></tr></tbody></table>` };
+    });
+    const rest = accts.filter((a) => !listed.has(a.id));
+    const assets = sections.filter((x) => x.total > 0).reduce((t, x) => t + x.total, 0), debts = sections.filter((x) => x.total < 0).reduce((t, x) => t + x.total, 0);
+    const pots = accts.filter((a) => a.type === 'pension' && kindOf(a) === 'dc').reduce((t, a) => t + value(a), 0);
     return `<div class="no-print"><header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/estate">Help</a></header></div>
       <article class="card print-doc estate-doc">
-        <div class="doc-head">${seal('lg')}<div><h1>Estate file</h1><p class="small">${BRAND.name} · updated ${fmtDate(today)}</p></div></div>
-        <p class="small no-print">A summary for the people who would sort out your affairs. It lists your accounts with their providers and rough values (no account numbers or passwords). Fill in the rest, then print it or save it as a PDF and keep it with your will.</p>
-        <button class="primary no-print" data-act="printDoc">Print or save as PDF</button>
+        <div class="doc-head">${seal('lg')}<div><h1>Estate file</h1><p class="small">${BRAND.name} · values on ${fmtDate(at)}${at !== today ? '' : ', today'} · made ${fmtDate(today)}</p></div></div>
+        <p class="small no-print">For the people who would sort out your affairs: everything you hold, who it's with, how to reach them and roughly what it's worth on the date you choose. Fill in the notes, then print it, save it as a PDF, or save a copy to your Documents in OneDrive. Keep it with your will.</p>
+        <div class="no-print est-opts">
+          <label><span>Values on</span><input type="date" data-on="change" data-act="estAt" value="${at}" max="${today}"></label>
+          <label><span>Account numbers</span><select data-on="change" data-act="estNums"><option value="last4" ${nums === 'last4' ? 'selected' : ''}>Last four digits</option><option value="full" ${nums === 'full' ? 'selected' : ''}>In full</option><option value="none" ${nums === 'none' ? 'selected' : ''}>Leave out</option></select></label>
+        </div>
+        ${nums === 'full' ? '<p class="small no-print est-warn">With account numbers in full, keep the printed or saved copy as safely as your will.</p>' : ''}
+        <div class="buttons no-print"><button class="primary" data-act="printDoc">Print or save as PDF</button><button data-act="estSave">Save a copy to Documents</button></div>
+        <section class="est-totals"><div><span>Assets</span><b>${whole(assets)}</b></div><div><span>Owed</span><b>${debts ? '−' + whole(-debts) : '£0'}</b></div><div><span>Net</span><b>${whole(assets + debts)}</b></div></section>
+        <p class="small">Final salary and State Pensions are incomes, not lump sums, so they aren't in the totals.${pots ? ` Pension pots (${whole(pots)}) usually pass by the nomination, outside the will; from 6 April 2027 unused pots count towards inheritance tax.` : ''}${couple ? ` Joint accounts usually pass straight to ${pname}.` : ''}</p>
         <h2>Key documents and people</h2>
         <dl class="estate-dl">${FIELDS.map(([k, label, ph]) => `<dt>${label}</dt><dd><textarea class="estate-in" rows="1" data-on="change" data-act="estSet" data-f="${k}" placeholder="${esc(ph)}">${esc(e[k] || '')}</textarea><span class="print-only">${esc(e[k] || '—')}</span></dd>`).join('')}</dl>
-        ${groups.map(([title, f]) => { const list = accts.filter((a) => f(a) && !listed.has(a.id)); list.forEach((a) => listed.add(a.id)); return list.length ? `<h2>${title}</h2><table class="tbl"><thead><tr><th>Account</th><th>Provider</th><th>About</th></tr></thead><tbody>${list.map((a) => `<tr><td>${esc(a.name)}${a.type === 'pension' ? `<small>${kindOf(a) === 'db' ? 'Final salary' : kindOf(a) === 'state' ? 'State Pension' : 'Pension pot'}${a.pension?.nominee ? ` · nominated: ${esc(a.pension.nominee)}` : ''}</small>` : ''}</td><td>${esc(a.institution || a.pension?.provider || '')}</td><td>${a.type === 'pension' && kindOf(a) !== 'dc' ? '' : whole(Math.abs(value(a)))}</td></tr>`).join('')}</tbody></table>` : ''; }).join('')}
+        ${sections.map((x) => x.html).join('')}
+        ${rest.length ? `<h2>Other accounts</h2><table class="tbl est-tbl"><tbody>${rest.map(row).join('')}</tbody></table>` : ''}
         <h2>Pension nominations</h2>
         <p class="small no-print">Who each pension should go to. Pensions usually pass outside your will, by the form you gave the provider.</p>
         <ul class="kv">${accts.filter((a) => a.type === 'pension' && kindOf(a) !== 'state').map((a) => `<li><span>${esc(a.name)}</span><span><input class="estate-in no-print nom" data-on="change" data-act="nomSet" data-id="${a.id}" value="${esc(a.pension?.nominee || '')}" placeholder="Not recorded"><span class="print-only">${esc(a.pension?.nominee || 'Not recorded')}</span></span></li>`).join('') || '<li>No pensions</li>'}</ul>
         <div class="report-head"><h2>Life insurance and other policies</h2><button class="link no-print" data-act="polEdit">＋ Add</button></div>
         ${pol.length ? `<table class="tbl"><thead><tr><th>Policy</th><th>Provider</th><th>Cover</th></tr></thead><tbody>${pol.map((p) => `<tr data-act="polEdit" data-id="${p.id}"><td>${esc(p.name)}${p.trust ? '<small>Written in trust</small>' : ''}${p.note ? `<small>${esc(p.note)}</small>` : ''}</td><td>${esc(p.provider || '')}</td><td>${p.cover ? whole(p.cover) : ''}</td></tr>`).join('')}</tbody></table>` : api.emptyState('Life cover and other policies your family should know about.', 'Add the first policy', 'data-act="polEdit"')}
-        <p class="foot">Values are approximate on ${fmtDate(today)}. Kept in your own OneDrive by ${BRAND.name}.</p>
+        ${docs.length ? `<h2>Documents</h2><p class="small">Kept in OneDrive › Apps › Finance › Documents.</p><ul class="kv">${docs.map((d) => `<li><span>${esc(d.name)}</span><span>${esc(d.group || '')}${d.date ? ' · ' + fmtDate(d.date) : ''}</span></li>`).join('')}</ul>` : ''}
+        <h2>First steps for an executor</h2>
+        <ul class="est-steps"><li>Register the death, then use the government's Tell Us Once service, which tells HMRC, the DWP and other government offices in one go.</li><li>Contact each provider above with the death certificate; most banks share a bereavement service.</li><li>Ask each pension scheme what it pays out and to whom.</li><li>Values here are approximate. Providers give exact figures on the date of death.</li></ul>
+        <p class="foot">Values are approximate on ${fmtDate(at)}: the latest balance, valuation or share price on or before that date. No passwords are included. Kept in your own OneDrive by ${BRAND.name}.</p>
       </article>`;
+  };
+  actions.estAt = (el) => { if (el.value) sessionStorage.setItem('estAt', el.value); else sessionStorage.removeItem('estAt'); api.render(); };
+  actions.estNums = (el) => setEst({ numbers: el.value });
+  actions.accSet = (el) => { const a = accountById(L(), el.dataset.id); if (a) api.store.apply({ type: 'upsertAccount', account: { ...a, access: el.value.trim() || undefined } }); };
+  // a dated copy, as a web page that opens anywhere, saved into OneDrive › Apps › Finance › Documents › Property and legal
+  actions.estSave = async () => {
+    const doc = document.querySelector('.estate-doc'); if (!doc) return;
+    const clone = doc.cloneNode(true);
+    clone.querySelectorAll('.no-print').forEach((n) => n.remove());
+    clone.querySelectorAll('.print-only').forEach((n) => n.classList.remove('print-only'));
+    clone.querySelectorAll('svg').forEach((n) => n.remove());
+    const at = sessionStorage.getItem('estAt') || todayISO();
+    const css = 'body{font:14px/1.45 system-ui,sans-serif;color:#1d2a24;max-width:820px;margin:24px auto;padding:0 16px}h1{font-size:26px;margin:0}h2{font-size:17px;margin:22px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}td.num,th.num{text-align:right}small{display:block;color:#5b6660}.est-totals{display:flex;gap:24px;margin:12px 0}.est-totals span{display:block;font-size:12px;color:#5b6660}.est-totals b{font-size:18px}.kv{list-style:none;padding:0}.kv li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #eee;padding:5px 0}dt{font-weight:600;margin-top:8px}dd{margin:2px 0 0}tr.est-sum td{font-weight:700}';
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estate file ${at}</title><style>${css}</style></head><body>${clone.innerHTML}</body></html>`;
+    const name = `Estate file ${at}.html`, path = `Documents/Property and legal/${name}`;
+    try {
+      await api.store.storage.upload(path, new Blob([html], { type: 'text/html' }));
+      const list = (L().settings?.docs || []).filter((d) => d.file?.path !== path);
+      api.store.apply({ type: 'setSettings', settings: { docs: [...list, { id: uid('doc'), name: `Estate file, values on ${fmtDate(at)}`, group: 'Property and legal', date: todayISO(), file: { name, path, type: 'text/html', size: html.length } }] } });
+      api.toast('Saved to Documents');
+    } catch (err) { alert(`Couldn't save it to OneDrive: ${err.message || err}`); }
   };
   actions.estSet = (el) => setEst({ [el.dataset.f]: el.value.trim() });
   actions.nomSet = (el) => { const a = accountById(L(), el.dataset.id); api.store.apply({ type: 'upsertAccount', account: { ...a, pension: { ...(a.pension || {}), nominee: el.value.trim() } } }); };

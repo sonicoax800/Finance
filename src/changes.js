@@ -2,6 +2,9 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.89', date: '2026-12-31', items: [
+    'Estate file: a report for your executor, with values on any date you choose, totals, account numbers (last four, in full or left out), a note on how to reach each provider or get in, holdings, joint ownership, pension death benefits, linked documents and first steps. Save a dated copy to your Documents in OneDrive.',
+  ] },
   { v: '1.88', date: '2026-12-31', items: [
     'Share prices: every price fetched is kept, so your history keeps growing past the 100 days each fetch brings.',
     'Older prices: weekly prices back about 20 years are added for a few shares each day, or all at once with Get them now. They never replace a daily price.',
