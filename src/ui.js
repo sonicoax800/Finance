@@ -45,6 +45,9 @@ import { installDocs } from './ui-docs.js';
 import { installFees } from './ui-fees.js';
 import { installMoneyIn } from './ui-moneyin.js';
 import { installTrades } from './ui-trades.js';
+import { installSell } from './ui-sell.js';
+import { installHistory } from './ui-history.js';
+import { installRenewals } from './ui-renewals.js';
 import { installFunds } from './ui-funds.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
@@ -81,7 +84,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds, installScore, installRules, installDocs, installFees, installMoneyIn, installTrades]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds, installScore, installRules, installDocs, installFees, installMoneyIn, installTrades, installSell, installHistory, installRenewals]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {
@@ -216,7 +219,7 @@ function navLabel(h) {
   const L = store.ledger;
   const [v, a, b] = norm(h).replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x || ''));
   const names = { '': 'Accounts', bills: 'Scheduled', search: 'Search', reports: 'Reports', more: 'More', settings: 'Settings', categories: 'Categories', help: 'Help',
-    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', couple: 'Household', flow: 'Cash flow', funds: 'Inside your funds', oneoffs: 'One-off costs and money in', health: 'Check-up', payees: 'Payees', rules: 'Rules', look: 'To look at', docs: 'Documents', glance: 'At a glance', charges: 'Charges', spread: 'How spread out', refunds: 'Refunds', sale: 'Selling a property', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
+    import: 'Import', qif: 'Quicken import', pensions: 'Retirement', retire: 'Each year', allowances: 'Allowances', couple: 'Household', flow: 'Cash flow', funds: 'Inside your funds', oneoffs: 'One-off costs and money in', health: 'Check-up', payees: 'Payees', rules: 'Rules', look: 'To look at', docs: 'Documents', glance: 'At a glance', charges: 'Charges', spread: 'How spread out', refunds: 'Refunds', renewals: 'Renewals', trades: 'Import trades', sell: 'If you sold', history: 'History', deleted: 'Deleted', sale: 'Selling a property', bank: 'Bank import', backups: 'Backups', archives: 'Archives', securities: 'Prices', taxsummary: 'Tax summary', reconcile: 'Reconcile',
     review: 'Review', subscriptions: 'Regular payments', whatif: 'What if', sa: 'Self Assessment', property: 'Property', gifts: 'Inheritance tax', estate: 'Estate file', data: 'Data in and out', activity: 'Activity', filecheck: 'File check', setup: 'Set up', inbox: 'Inbox', year: 'Year', whatsnew: "What's new", target: 'Plan', odds: 'Will it last?', pay: 'Pay records', shares: 'Investments', security: 'Investment' };
   if (v === 'acct') return accountById(L, a)?.name || 'Account';
   if (v === 'cat') return a || 'Category';
@@ -1081,6 +1084,7 @@ function openAccount(id) {
     ${id ? `<label class="check"><input type="checkbox" name="closed" ${a.closed ? 'checked' : ''}> Account closed (hide it)</label>
       <p><button type="button" class="link" data-delrange>Delete this account's transactions between two dates…</button></p>` : ''}
     <div class="buttons">${id ? '<button type="button" class="danger" data-del>Delete</button>' : ''}<button class="primary">Save</button></div>
+    ${id ? `<p class="hi-link"><a href="#/history/a~${id}" data-close>History of changes to this account</a></p>` : ''}
   </form>`);
   const form = $('form', wrap);
   $('[data-pen]', form)?.addEventListener('click', () => { closeModal(); api.newPension?.(); });
@@ -1379,6 +1383,7 @@ function moreView() {
       row(`#/year/${todayISO().slice(5, 7) === '01' ? +todayISO().slice(0, 4) - 1 : todayISO().slice(0, 4)}`, 'review', 'g', 'Year in review'),
       row('#/subscriptions', 'repeat', 'g', 'Regular payments'),
       row('#/refunds', 'receipt', 'g', 'Refunds to come', (() => { try { const n = api.refundCount?.() || 0; return n ? `<small>${n}</small>` : ''; } catch { return ''; } })()),
+      row('#/renewals', 'repeat', 'g', 'Renewals', (() => { try { const n = api.renewalCount?.() || 0; return n ? `<i class="count">${n}</i>` : '<small>insurance, broadband, fixed rates</small>'; } catch { return ''; } })()),
       row('#/whatif', 'whatif', 'g', 'What if…'),
     ])}
     ${group('Investments', [

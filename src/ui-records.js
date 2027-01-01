@@ -82,6 +82,7 @@ export function installRecords(api) {
     }).join('');
     return `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/records">Help</a></header>
       <h1 class="pad">Activity</h1>
+      <p class="pad"><a class="btn wide-btn" href="#/deleted">Deleted transactions: put one back</a></p>
       ${devices.length > 1 ? `<div class="chips pad">${['', ...devices].map((d) => `<a class="chip ${(d || null) === dev ? 'on' : ''}" href="#/activity/${encodeURIComponent(d)}">${d ? esc(d) : 'All devices'}</a>`).join('')}</div>` : ''}
       ${rows ? `<ul class="list act-list">${rows}</ul>` : api.emptyState('Each change you make is listed here, with the time and the device it was made on.')}
       <p class="foot pad">The last 1,000 saves are kept, in your file in OneDrive. This device is called “${esc(deviceName())}”; rename it in Settings.</p>`;

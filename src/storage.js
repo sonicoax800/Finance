@@ -2,6 +2,7 @@
 // (OneDrive > Apps > <app name>), which is all the Files.ReadWrite.AppFolder
 // permission can reach. Nothing is stored anywhere else, including the browser.
 
+import { touched, snapshot, entries } from './history.js';
 import { emptyLedger, applyOp, normalize } from './ledger.js';
 import { checkFile, describeOps } from './filecheck.js';
 
@@ -190,7 +191,13 @@ export class Store {
       if (this.undoStack.length > 10) this.undoStack.shift();
       this.lastChange = Date.now();
     }
+    const list = touched(ops), before = list.length ? snapshot(this.ledger, list) : null;
     for (const op of ops) { const { noUndo, ...o } = op; applyOp(this.ledger, o); this.pending.push(o); }
+    if (before) {
+      const au = ops.find((o) => o.type === 'audit')?.entry;
+      const es = entries(before, snapshot(this.ledger, list), { at: au?.at || new Date().toISOString(), dev: au?.device || this.device || 'This device', what: au?.what });
+      if (es.length) { const h = { type: 'history', entries: es }; applyOp(this.ledger, h); this.pending.push(h); }
+    }
     this.persist();
     this.emit();
     return this.save();

@@ -221,11 +221,13 @@ export function installInvest(api) {
         ${api.shareValueChart ? api.shareValueChart(id) : ''}
         ${prices.length > 1 ? api.periodSeg() : ''}
         <p class="small">${prices.length ? `Prices saved from ${fmtDate(prices[prices.length - 1].date)}${(() => { const d = prices.filter((p) => !p.weekly); return hist?.weeks && d.length ? `: weekly until ${fmtDate(d[d.length - 1].date)}, then daily` : ''; })()}. Every price is kept.` : ''}</p>
+        ${l.accounts.some((a) => !a.closed && holdings(l, a.id).some((h) => h.security === id && h.units > 1e-9)) ? `<a class="btn primary wide-btn sw-open" href="#/sell/${id}">If you sold… the tax before you sell</a>` : ''}
         <button data-act="priceAdd" data-id="${id}">＋ Add a price</button>${s.ticker && l.settings?.avKey ? ` <button data-act="secFetch" data-id="${id}">Update price</button>${hist && !hist.none ? '' : ` <button data-act="histFetch" data-id="${id}">Get older prices</button>`}` : ''}</section>
       <div class="period-head"><h2>Prices</h2><span>${prices.length}</span></div>
       <ul class="list">${prices.slice(0, 60).map((p) => `<li><a href="#" class="row" data-act="priceDel" data-id="${id}" data-d="${p.date}"><span>${fmtDate(p.date)}</span><span class="amt">${money4(p.price)}</span></a></li>`).join('') || '<li class="empty">No prices yet</li>'}</ul>
       <div class="period-head"><h2>Transactions</h2><span>${txns.length}</span></div>
-      <ul class="list reg">${txns.map((t) => api.resultRow({ txn: t, amount: t.amount, account: t.account })).join('') || '<li class="empty">None</li>'}</ul>`;
+      <ul class="list reg">${txns.map((t) => api.resultRow({ txn: t, amount: t.amount, account: t.account })).join('') || '<li class="empty">None</li>'}</ul>
+      <p class="pad small"><a href="#/history/s~${id}">History of changes to this investment</a></p>`;
   };
   actions.secFetch = async (el) => { api.toast('Getting prices…'); const r = await fetchShares({ only: [el.dataset.id] }); if (r.fail?.length) alert('No price found for ' + r.fail.join(', ') + '. Check its code in Edit.'); };
   actions.secEdit = (el) => newSecurity(() => api.render(), { ...L().securities.find((s) => s.id === el.dataset.id) });

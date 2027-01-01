@@ -43,6 +43,7 @@ export function emptyLedger() {
     learn: {},      // category corrections per payee, for rule suggestions
     dismissed: [],  // check-up items the user said are fine
     audit: [],      // who changed what, when (last 1,000 saves)
+    history: [],    // before and after of each change to a transaction, account, valuation or share
   };
 }
 
@@ -336,6 +337,7 @@ export function applyOp(L, op) {
       break;
     }
     case 'audit': L.audit = [...(L.audit || []), op.entry].slice(-1000); break;
+    case 'history': L.history = [...(L.history || []), ...(op.entries || [])].slice(-4000); break;
     case 'upsertCategory': upsert(L.categories, op.category); L.categories.sort((a, b) => a.name.localeCompare(b.name)); break;
     case 'deleteCategory':
       L.categories = L.categories.filter((c) => c.id !== op.id);

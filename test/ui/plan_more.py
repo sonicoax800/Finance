@@ -44,7 +44,7 @@ async def main():
         await pg.fill('form [name=holdings]', 'Unilever 2%\nApple 4.5%')
         await pg.fill('form [name="r_UK"]', '60'); await pg.fill('form [name="r_North America"]', '40')
         await pg.fill('form [name=sectors]', 'Technology 30%\nConsumer goods 20%')
-        await pg.click('form .primary'); await asyncio.sleep(0.5)
+        await pg.click('form button.primary'); await asyncio.sleep(0.5)
         t = await pg.inner_text('main')
         if 'Apple' not in t or 'North America' not in t or 'Technology' not in t: errs.append('look-through not applied')
         await pg.click('a[href="#/funds/bench"]'); await asyncio.sleep(0.6)

@@ -2,6 +2,12 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.93', date: '2027-01-01', items: [
+    'If you sold… on a share: the gain, the allowance left and the capital gains tax before you sell, with how many you could sell tax-free and whether waiting until April would cost less.',
+    'Inside your funds: choose a fund company\u2019s holdings file (iShares, Vanguard, L&G and others) to fill in every holding, read on your device. Funds fetched by code are refreshed monthly, and funds over three months old are flagged.',
+    'History on each transaction, account and investment: what changed, before and after, with Change back. Deleted transactions can be put back from the Activity log.',
+    'Renewals (More): insurance, broadband, fixed rates and maturities, with what you paid last time, the change on the year before, Renewed or Switched, and a note on Accounts 30 days before.',
+  ] },
   { v: '1.92', date: '2027-01-01', items: [
     'Import from your platform (on Investments): choose the transaction history CSV from AJ Bell, Hargreaves Lansdown, Vanguard, interactive investor and others. Trades, dividends and cash are shown as New, Already in or Check before anything is added; new shares come in with their code. Read on your device only.',
     'Is this a refund? Money in from someone you paid recently, for about the same amount, is asked about on Refunds to come. Yes links it to the payment and its category; No never asks again; or pick the payment yourself.',

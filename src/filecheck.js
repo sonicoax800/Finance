@@ -68,7 +68,7 @@ const NAMES = {
 export function describeOps(ops) {
   const parts = new Map();
   for (const o of ops) {
-    if (o.type === 'audit') continue;
+    if (o.type === 'audit' || o.type === 'history') continue;
     let n = NAMES[o.type] || o.type;
     if (o.type === 'upsertTxn') n = `${o.txn?.payee ? o.txn.payee + ' ' : ''}£${(Math.abs(o.txn?.amount || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${o.txn?.date ? ' on ' + new Date(o.txn.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : ''}`;
     if (o.type === 'upsertAccount') n = `account ${o.account?.name || ''}`;
