@@ -12,12 +12,37 @@ export function installPay(api) {
   const head = (title) => `<header><a href="#/more" class="back">‹ More</a><a class="link" href="#/help/pay">Help</a></header><h1 class="pad">${title}</h1>`;
   const allDocs = () => (imp?.files || []).flatMap((f) => f.docs.map((d) => ({ ...d, file: f })));
 
+  // a picture (a photo or a screenshot of a P45, say) is read with the text reader and saved as a one-page PDF
+  const isImage = (f) => /^image\//.test(f.type || '') || /\.(png|jpe?g|heic|heif|webp|gif|bmp|tiff?)$/i.test(f.name || '');
+  async function imageToPdf(lib, blob) {
+    let bytes, kind;
+    if (/png/i.test(blob.type) || /\.png$/i.test(blob.name || '')) { bytes = new Uint8Array(await blob.arrayBuffer()); kind = 'png'; }
+    else if (/jpe?g/i.test(blob.type) || /\.jpe?g$/i.test(blob.name || '')) { bytes = new Uint8Array(await blob.arrayBuffer()); kind = 'jpg'; }
+    else {
+      // anything else the browser can show (HEIC on an iPhone, WebP), drawn and kept as a JPEG
+      const bmp = await createImageBitmap(blob);
+      const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      bytes = new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92))).arrayBuffer()); kind = 'jpg';
+    }
+    const out = await lib.PDFDocument.create();
+    const img = kind === 'png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
+    // on an A4 page, turned to suit the picture, with a small margin
+    const wide = img.width > img.height, W = wide ? 842 : 595, H = wide ? 595 : 842, m = 24;
+    const k = Math.min((W - 2 * m) / img.width, (H - 2 * m) / img.height);
+    const page = out.addPage([W, H]);
+    page.drawImage(img, { x: (W - img.width * k) / 2, y: (H - img.height * k) / 2, width: img.width * k, height: img.height * k });
+    return out;
+  }
   async function readFiles(files) {
     imp = { files: [], busy: true, label: 'Reading…', pct: 0 }; api.render();
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       imp.label = `Reading ${f.name}…`; imp.pct = i / files.length; api.render();
-      try { imp.files.push({ name: f.name, blob: f, docs: groupPages(await api.pdfPages(f)) }); }
+      const image = isImage(f);
+      if (image) imp.label = `Reading the text in ${f.name}… this can take a few seconds`;
+      api.render();
+      try { imp.files.push({ name: f.name, blob: f, image, docs: groupPages(image ? [await api.readText(f)] : await api.pdfPages(f)) }); }
       catch (e) { imp.files.push({ name: f.name, blob: f, docs: [], error: e.message || String(e) }); }
     }
     imp.busy = false; api.render();
@@ -36,7 +61,12 @@ export function installPay(api) {
       for (let n = 2; names.has(name); n++) name = fileNameFor(d).replace(/\.pdf$/, ` (${n}).pdf`); // two with the same date
       names.add(name);
       imp.label = `Saving ${name} (${done + 1} of ${docs.length})`; imp.pct = done / docs.length; api.render();
-      let src = sources.get(d.file); if (!src) { src = await lib.PDFDocument.load(new Uint8Array(await d.file.blob.arrayBuffer()), { ignoreEncryption: true }); sources.set(d.file, src); }
+      let src = sources.get(d.file);
+      if (!src) {
+        try { src = d.file.image ? await imageToPdf(lib, d.file.blob) : await lib.PDFDocument.load(new Uint8Array(await d.file.blob.arrayBuffer()), { ignoreEncryption: true }); }
+        catch (e) { alert(`Couldn't turn ${d.file.name} into a PDF: ${e.message || e}`); break; }
+        sources.set(d.file, src);
+      }
       const out = await lib.PDFDocument.create();
       for (const p of await out.copyPages(src, d.pages)) out.addPage(p);
       const bytes = await out.save();
@@ -92,12 +122,12 @@ export function installPay(api) {
     const open = sessionStorage.getItem('payOpen');
     return `${head('Pay records')}
       <p class="pad small ip-intro">Your payslips, P45s, P60s and P11Ds as PDFs, kept in your OneDrive app folder.</p>
-      <section class="card"><b>Add PDFs</b><p class="small">Choose one or more. A PDF with many payslips is split into one for each pay date.</p>
-        <label class="btn primary wide pi-pick">Choose PDFs<input type="file" accept="application/pdf" multiple data-on="change" data-act="payFiles" hidden></label></section>
+      <section class="card"><b>Add PDFs or pictures</b><p class="small">Choose one or more. A PDF with many payslips is split into one for each pay date. A picture, such as a photo or screenshot of a P45, is read and saved as a PDF.</p>
+        <label class="btn primary wide pi-pick">Choose PDFs or pictures<input type="file" accept="application/pdf,image/*,.pdf,.png,.jpg,.jpeg,.heic,.heif" multiple data-on="change" data-act="payFiles" hidden></label></section>
       ${importCard}
       ${Y.length ? Y.map((r, i) => `<details class="card py-year" data-fold="${r.label}" ${open === r.label || (!open && i === 0) ? 'open' : ''}><summary><b>${r.label}</b><small>${r.docs.length} PDF${r.docs.length === 1 ? '' : 's'}</small></summary>
           <ul class="py-docs">${r.docs.map((d) => `<li><button class="link" data-act="payOpen" data-id="${d.id}">${KINDS[d.kind]}${DATED.has(d.kind) ? (d.date ? `, ${d.kind === 'p45' ? 'left ' : ''}${fmtDate(d.date)}` : ', undated') : d.ty == null ? ', no tax year' : ''}</button><span><button class="link small" data-act="payEdit" data-id="${d.id}" aria-label="Change ${esc(d.file?.name || '')}">Change</button><button class="sp-del" data-act="payDel" data-id="${d.id}" aria-label="Delete ${esc(d.file?.name || '')}">×</button></span></li>`).join('')}</ul></details>`).join('')
-        : !imp ? api.emptyState('No PDFs yet. Choose your payslips, P45s, P60s and P11Ds above; they can all go in together.') : ''}`;
+        : !imp ? api.emptyState('No PDFs yet. Choose your payslips, P45s, P60s and P11Ds above, as PDFs or pictures; they can all go in together.') : ''}`;
   };
   actions.payFiles = (el) => { const fs = [...(el.files || [])]; el.value = ''; if (fs.length) readFiles(fs); };
   actions.payCancel = () => { imp = null; api.render(); };

@@ -2,6 +2,9 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.91', date: '2027-01-01', items: [
+    'Pay records: choose pictures as well as PDFs. A photo or screenshot of a P45, P60 or payslip is read on your device and saved as a PDF.',
+  ] },
   { v: '1.90', date: '2027-01-01', items: [
     'Pay records: P45s are recognised, their parts kept together as one PDF, named by the leaving date and filed in the tax year you left, beside that year\'s P60, P11D and payslips.',
   ] },

@@ -46,6 +46,20 @@ async def main():
         if files != ['Attachments/pay/P45s/P45 2027-01-31.pdf']: errs.append(f'P45 saved as {files}')
         t = await pg.inner_text('main')
         if '2026/27' not in t or 'P45, left 31 Jan 2027' not in t: errs.append('P45 not listed: ' + t[:300])
+        # a P45 as a picture: read with the text reader and saved as a one-page PDF
+        await pg.evaluate("location.hash='#/pay'"); await asyncio.sleep(0.4)
+        await (await pg.query_selector('[data-act=payFiles]')).set_input_files(os.path.join(HERE, '..', 'fixtures', 'p45_made_up.png'))
+        if not await wait(pg, '[data-act=paySave]', 90): errs.append('P45 picture not read')
+        t = await pg.inner_text('main')
+        if 'P45s' not in t: errs.append('P45 picture not recognised: ' + t[:400])
+        if await pg.query_selector('[data-act=payFixDate]'):
+            await pg.fill('[data-act=payFixDate] >> nth=0', '2027-01-30'); await pg.dispatch_event('[data-act=payFixDate] >> nth=0', 'change')
+        await pg.click('[data-act=paySave]'); await asyncio.sleep(2)
+        files = await pg.evaluate("Object.keys(window.__mfsStore.storage.files || {}).filter(k => k.startsWith('Attachments/pay/P45s/'))")
+        pic = [f for f in files if f != 'Attachments/pay/P45s/P45 2027-01-31.pdf']
+        if not pic and 'Attachments/pay/P45s/P45 2027-01-31.pdf' not in files: errs.append(f'P45 picture saved as {files}')
+        kind = await pg.evaluate("(async () => { const k = Object.keys(window.__mfsStore.storage.files).filter(k => k.startsWith('Attachments/pay/P45s/')).pop(); const b = window.__mfsStore.storage.files[k]; const head = new TextDecoder().decode(new Uint8Array(await b.slice(0, 5).arrayBuffer())); return head; })()")
+        if kind != '%PDF-': errs.append(f'picture not saved as a PDF: {kind}')
         await pg.evaluate("sessionStorage.setItem('payOpen', '2025/26'); location.hash = '#/more'"); await asyncio.sleep(0.3)
         await pg.evaluate("location.hash='#/pay'"); await asyncio.sleep(0.5)
         # open one: the PDF viewer
