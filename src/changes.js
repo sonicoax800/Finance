@@ -2,6 +2,10 @@
 export const TAX_CHECKED = { date: '2026-10-28', label: 'the Budget of 28 October 2026', lastYear: 2027 };
 
 export const CHANGES = [
+  { v: '1.92', date: '2027-01-01', items: [
+    'Import from your platform (on Investments): choose the transaction history CSV from AJ Bell, Hargreaves Lansdown, Vanguard, interactive investor and others. Trades, dividends and cash are shown as New, Already in or Check before anything is added; new shares come in with their code. Read on your device only.',
+    'Is this a refund? Money in from someone you paid recently, for about the same amount, is asked about on Refunds to come. Yes links it to the payment and its category; No never asks again; or pick the payment yourself.',
+  ] },
   { v: '1.91', date: '2027-01-01', items: [
     'Pay records: choose pictures as well as PDFs. A photo or screenshot of a P45, P60 or payslip is read on your device and saved as a PDF.',
   ] },

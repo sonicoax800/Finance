@@ -44,6 +44,7 @@ import { installRules } from './ui-rules.js';
 import { installDocs } from './ui-docs.js';
 import { installFees } from './ui-fees.js';
 import { installMoneyIn } from './ui-moneyin.js';
+import { installTrades } from './ui-trades.js';
 import { installFunds } from './ui-funds.js';
 import { installCalendar } from './ui-calendar.js';
 import { CHANGES, TAX_CHECKED } from './changes.js';
@@ -80,7 +81,7 @@ const api = {
 
 export function startUI(_store, _ctx) {
   store = _store; ctx = _ctx;
-  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds, installScore, installRules, installDocs, installFees, installMoneyIn]) install(api);
+  for (const install of [installInvest, installMoney, installPlan, installTax, installSafety, installArchive, installReports, installTidy, installLoans, installHealth, installPension, installInsights, installTaxPlan, installPortfolio, installRecords, installSetup, installInbox, installCalendar, installPay, installShares, installGlance, installDeleteRange, installAllow, installCouple, installFlow, installFunds, installScore, installRules, installDocs, installFees, installMoneyIn, installTrades]) install(api);
   store.on(() => render());
   navStart();
   window.addEventListener('hashchange', () => {

@@ -1,7 +1,7 @@
 // Investments › What your charges cost (#/charges), How spread out you are (#/spread),
 // and Refunds to come (#/refunds), with "I've sent this back" on a transaction.
 import { todayISO, fmt, fmtDate } from './ledger.js';
-import { chargesReport, spreadChecks, refunds, BANK_GROUPS } from './fees.js';
+import { chargesReport, spreadChecks, refunds, refundAsks, refundLinkOps, BANK_GROUPS } from './fees.js';
 import { targetSettings } from './target.js';
 
 const addDays = (iso, n) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
@@ -13,7 +13,7 @@ export function installFees(api) {
   const dob = () => { const d = L().settings?.dob; return d && !/^\d{4}$/.test(String(d)) ? d : null; };
   // remembered until anything changes, as the Accounts screen asks on every visit
   const memo = (fn) => { let k = null, v = null; return () => { const key = `${api.store.lastChange}|${L().transactions.length}|${todayISO()}`; if (key !== k) { k = key; v = fn(); } return v; }; };
-  const spreadNow = memo(() => spreadChecks(L(), todayISO())), refundsNow = memo(() => refunds(L(), todayISO()));
+  const spreadNow = memo(() => spreadChecks(L(), todayISO())), refundsNow = memo(() => refunds(L(), todayISO())), asksNow = memo(() => refundAsks(L(), todayISO()));
   const head = (title, sub, back = '#/shares', label = 'Investments', help = 'investments') => `<header><a href="${back}" class="back">‹ ${label}</a><a class="link" href="#/help/${help}">Help</a></header><h1 class="pad">${title}</h1><p class="pad al-sub">${sub}</p>`;
 
   // ---------- charges
@@ -71,10 +71,29 @@ export function installFees(api) {
     const R = refundsNow();
     const row = (x, done) => `<li><a href="#" class="row" data-act="rfOpen" data-id="${x.t.id}"><span class="p"><b>${esc(x.t.payee || 'Payment')}</b><small>${done ? (x.match ? `Matched to ${fmtDate(x.match.date)}, ${esc(x.account)}` : 'Marked as arrived') : `${x.t.refund.note ? esc(x.t.refund.note) + ' · ' : ''}${fmtDate(x.t.refund.at || x.t.date)} · ${esc(x.account)} · expected by ${fmtDate(x.by)}`}</small></span>
       <span class="rf-r"><b class="${done ? 'pos' : ''}">${done ? '✓ ' : ''}${fmt(x.want)}</b><small class="${x.late ? 'neg' : ''}">${done ? '' : x.late ? `${x.late} day${x.late === 1 ? '' : 's'} late` : `${x.days} day${x.days === 1 ? '' : 's'}`}</small></span></a></li>`;
+    const A = asksNow();
+    const ask = (a) => `<li class="rf-ask"><div><b>${fmt(a.x.amount)} from ${esc(a.x.payee || 'a payee')}</b><small>${fmtDate(a.x.date)} · ${esc(a.account)}</small>
+      <p class="small">Is this a refund of the ${fmt(-a.pay.amount)} you paid ${esc(a.pay.payee || '')} on ${fmtDate(a.pay.date)}?</p>
+      <div class="rf-ask-b"><button class="primary" data-act="rfYes" data-x="${a.x.id}" data-p="${a.pay.id}">Yes</button><button data-act="rfNo" data-x="${a.x.id}">No</button><button class="link" data-act="rfPick" data-x="${a.x.id}">It\u2019s a refund for something else\u2026</button></div></div></li>`;
     return `${head('Refunds to come', 'Things you\u2019ve sent back, until the money arrives', '#/more', 'More', 'transactions')}
-      <h2 class="pad ip-h al-first">Waiting</h2><ul class="list">${R.waiting.map((x) => row(x, false)).join('') || '<li class="empty">Nothing waiting.</li>'}</ul>
+      ${A.length ? `<h2 class="pad ip-h al-first">Is this a refund?</h2><ul class="list rf-asks">${A.map(ask).join('')}</ul>` : ''}
+      <h2 class="pad ip-h${A.length ? '' : ' al-first'}">Waiting</h2><ul class="list">${R.waiting.map((x) => row(x, false)).join('') || '<li class="empty">Nothing waiting.</li>'}</ul>
       ${R.arrived.length ? `<h2 class="pad ip-h">Arrived</h2><ul class="list">${R.arrived.map((x) => row(x, true)).join('')}</ul>` : ''}
-      <p class="foot pad">On a transaction, tap <b>I\u2019ve sent this back</b>. When money comes into the same account from a payee with the same name, within 10% of the amount, it's matched and ticked off here. A late one shows as a note on Accounts. No notifications.</p>`;
+      <p class="foot pad">On a transaction, tap <b>I\u2019ve sent this back</b>. When money comes into the same account from a payee with the same name, within 10% of the amount, it's matched and ticked off here. Money in from someone you paid in the last 90 days, within 10% of what you paid, is asked about above, even if you didn't mark it; pay, transfers and regular money in are left out. A late one shows as a note on Accounts. No notifications.</p>`;
+  };
+  api.notices.push(() => { const A = asksNow(); return A.length ? `<a class="notice" href="#/refunds"><b>Is ${fmt(A[0].x.amount)} from ${esc(A[0].x.payee || 'a payee')} a refund?${A.length > 1 ? ` And ${A.length - 1} more` : ''}</b><span>Answer</span></a>` : ''; });
+  const linkRefund = (x, pay) => { api.store.apply(...refundLinkOps(L(), x, pay, todayISO())); api.toast('Linked as a refund'); };
+  const txn = (id) => L().transactions.find((t) => t.id === id);
+  actions.rfYes = (el) => { const x = txn(el.dataset.x), p = txn(el.dataset.p); if (x && p) linkRefund(x, p); };
+  actions.rfNo = (el) => { api.store.apply({ type: 'dismiss', key: 'rfask:' + el.dataset.x }); api.toast('Won\u2019t ask about that one again'); };
+  actions.rfPick = (el) => {
+    const x = txn(el.dataset.x); if (!x) return;
+    const from = addDays(x.date, -180);
+    const pays = L().transactions.filter((t) => t.account === x.account && t.amount < 0 && !t.to && !t.inv && t.date >= from && t.date <= x.date && !(t.refund && t.refund.got))
+      .sort((a, b) => Math.abs(-a.amount - x.amount) - Math.abs(-b.amount - x.amount)).slice(0, 40);
+    const wrap = api.modal('Which payment is it a refund of?', `<p class="small pad">${fmt(x.amount)} from ${esc(x.payee || 'a payee')}, ${fmtDate(x.date)}. Payments from the same account in the 6 months before, closest amount first.</p>
+      <ul class="list">${pays.map((t) => `<li><button class="row rf-pick" data-id="${t.id}"><span class="p"><b>${esc(t.payee || 'Payment')}</b><small>${fmtDate(t.date)}</small></span><span class="a"><b>${fmt(-t.amount)}</b></span></button></li>`).join('') || '<li class="empty">No payments from this account in that time.</li>'}</ul>`);
+    wrap.querySelectorAll('.rf-pick').forEach((b) => b.addEventListener('click', () => { const p = txn(b.dataset.id); api.closeModal(); if (p) linkRefund(txn(x.id), p); }));
   };
   api.notices.push(() => { const n = refundsNow().late.length; return n ? `<a class="notice" href="#/refunds"><b>${n} refund${n === 1 ? '' : 's'} late</b><span>Refunds</span></a>` : ''; });
   const save = (t, refund) => { const u = { ...t }; if (refund) u.refund = refund; else delete u.refund; api.store.apply({ type: 'upsertTxn', txn: u }); };

@@ -131,3 +131,43 @@ export function refunds(L, today) {
   }
   return { waiting, arrived: arrived.reverse(), late: waiting.filter((x) => x.late > 0) };
 }
+
+// Money coming in that looks like a refund of a recent payment: the same payee paid in the last 90 days,
+// within 10% of that payment, not already marked or linked. Pay, transfers, regular money in and money
+// in from a payee who pays in often are left alone, and so is anything you've said isn't a refund.
+export function refundAsks(L, today, { days = 30 } = {}) {
+  const since = new Date(Date.parse(today) - days * DAY).toISOString().slice(0, 10);
+  const linked = new Set(L.transactions.filter((t) => t.refund && typeof t.refund.got === 'string').map((t) => t.refund.got));
+  const rf = refunds(L, today);
+  for (const r of [...rf.arrived, ...rf.waiting]) if (r.match) linked.add(r.match.id);
+  const dismissed = new Set(L.dismissed || []);
+  const cats = new Map(L.categories.map((c) => [c.id, c]));
+  const incomeCat = (id) => { const c = cats.get(id); return c && (/salary|pay|pension|income|dividend|interest|benefit|rent/i.test(c.name) || ['salary', 'pension', 'dividend', 'interest', 'rental', 'benefit'].includes(c.tax)); };
+  const schedPayees = new Set(L.schedules.filter((s) => (s.template?.amount || 0) > 0).map((s) => (s.template.payee || '').toLowerCase()));
+  const ins = new Map();
+  for (const t of L.transactions) if (t.amount > 0 && !t.to && !t.inv) { const k = `${t.account}|${(t.payee || '').toLowerCase()}`; ins.set(k, (ins.get(k) || 0) + 1); }
+  const out = [], usedPay = new Set();
+  const cand = L.transactions.filter((x) => x.amount > 0 && x.date >= since && x.date <= today && !x.to && !x.inv && !x.refundOf && !x.split
+    && !linked.has(x.id) && !dismissed.has('rfask:' + x.id) && !incomeCat(x.category) && !schedPayees.has((x.payee || '').toLowerCase())
+    && (ins.get(`${x.account}|${(x.payee || '').toLowerCase()}`) || 0) < 3).sort((a, b) => b.date.localeCompare(a.date));
+  for (const x of cand) {
+    const words = new Set(payeeWords(x.payee || ''));
+    if (!words.size) continue;
+    const from = new Date(Date.parse(x.date) - 90 * DAY).toISOString().slice(0, 10);
+    const pay = L.transactions.filter((t) => t.account === x.account && t.amount < 0 && !t.to && !t.inv && t.date >= from && t.date <= x.date && !usedPay.has(t.id)
+      && !(t.refund && t.refund.got) && Math.abs(-t.amount - x.amount) <= -t.amount * 0.1 && payeeWords(t.payee || '').some((w) => words.has(w)))
+      .sort((a, b) => Math.abs(-a.amount - x.amount) - Math.abs(-b.amount - x.amount) || b.date.localeCompare(a.date))[0];
+    if (!pay) continue;
+    usedPay.add(pay.id);
+    out.push({ x, pay, account: accountById(L, x.account)?.name || '' });
+  }
+  return out;
+}
+// the changes for "yes, it's a refund of that payment"
+export function refundLinkOps(L, x, pay, today) {
+  const r = pay.refund || {};
+  return [
+    { type: 'upsertTxn', txn: { ...pay, refund: { ...r, amount: r.amount || -pay.amount, at: r.at || pay.date, got: x.id, gotAt: x.date } } },
+    { type: 'upsertTxn', txn: { ...x, refundOf: pay.id, category: pay.category ?? x.category } },
+  ];
+}
