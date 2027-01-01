@@ -1,8 +1,8 @@
-// More › Pay records: payslips, P60s and P11Ds kept as PDFs. One big PDF of payslips is split into a
+// More › Pay records: payslips, P45s, P60s and P11Ds kept as PDFs. One big PDF of payslips is split into a
 // PDF for each pay date, saved in your OneDrive app folder (Attachments/pay), and listed by tax year
 // to open. Read on this device; nothing is analysed.
 import { fmtDate, uid } from './ledger.js';
-import { groupPages, fileNameFor, payDocs, byTaxYear, KINDS, FOLDERS, tyLabel, taxYearOfDate } from './payslip.js';
+import { groupPages, fileNameFor, payDocs, byTaxYear, KINDS, FOLDERS, DATED, tyLabel, taxYearOfDate } from './payslip.js';
 import { todayISO } from './ledger.js';
 
 export function installPay(api) {
@@ -50,6 +50,9 @@ export function installPay(api) {
       done++;
     }
     if (done) api.store.apply({ type: 'setSettings', settings: { pay: { ...(L().settings?.pay || {}), docs: saved } } });
+    // open the tax year of what was just saved
+    const d0 = docs.find((d) => d.date || d.ty != null);
+    if (d0) sessionStorage.setItem('payOpen', tyLabel(d0.date ? taxYearOfDate(d0.date) : d0.ty));
     imp = null;
     api.toast(`Saved ${done} PDF${done === 1 ? '' : 's'}`);
     api.render();
@@ -58,7 +61,7 @@ export function installPay(api) {
   // type and date (payslips) or tax year (P60s, P11Ds), to set or correct
   const yearOpts = (sel) => { const cur = taxYearOfDate(todayISO()); return Array.from({ length: 30 }, (_, k) => cur - k).map((y) => `<option value="${y}" ${y === sel ? 'selected' : ''}>${tyLabel(y)}</option>`).join(''); };
   const kindOpts = (sel) => Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v === 'Document' ? 'Other document' : v}</option>`).join('');
-  const whenField = (d, i) => (d.kind === 'p60' || d.kind === 'p11d'
+  const whenField = (d, i) => (!DATED.has(d.kind)
     ? `<select data-on="change" data-act="payFixYear" data-i="${i}" aria-label="Tax year"><option value="">Tax year…</option>${yearOpts(d.ty)}</select>`
     : `<input type="date" data-on="change" data-act="payFixDate" data-i="${i}" value="${d.date || ''}" aria-label="Date">`);
   function checkList(docs) {
@@ -69,7 +72,7 @@ export function installPay(api) {
         <span class="py-fixrow"><select data-on="change" data-act="payFixKind" data-i="${i}" aria-label="What it is">${kindOpts(d.kind)}</select>${whenField(d, i)}</span></li>`).join('')}</ul>`;
   }
   const docAt = (i) => { let k = 0; for (const f of imp?.files || []) for (const d of f.docs) { if (k === +i) return d; k++; } return null; };
-  actions.payFixKind = (el) => { const d = docAt(el.dataset.i); if (!d) return; d.fixing = true; d.kind = el.value; if (d.kind === 'p60' || d.kind === 'p11d') { if (d.ty == null && d.date) d.ty = taxYearOfDate(d.date); d.date = d.ty != null ? `${d.ty + 1}-04-05` : null; } api.render(); };
+  actions.payFixKind = (el) => { const d = docAt(el.dataset.i); if (!d) return; d.fixing = true; d.kind = el.value; if (!DATED.has(d.kind)) { if (d.ty == null && d.date) d.ty = taxYearOfDate(d.date); d.date = d.ty != null ? `${d.ty + 1}-04-05` : null; } api.render(); };
   actions.payFixYear = (el) => { const d = docAt(el.dataset.i); if (!d) return; d.fixing = true; d.ty = el.value ? +el.value : null; d.date = d.ty != null ? `${d.ty + 1}-04-05` : null; api.render(); };
   actions.payFixDate = (el) => { const d = docAt(el.dataset.i); if (!d) return; d.fixing = true; d.date = el.value || null; };
 
@@ -77,24 +80,24 @@ export function installPay(api) {
     let importCard = '';
     if (imp?.busy) importCard = `<section class="card od-busy" aria-live="polite"><span class="od-spin" aria-hidden="true"></span><span>${esc(imp.label)}${imp.pct ? ` ${Math.round(imp.pct * 100)}%` : ''}</span></section>`;
     else if (imp) {
-      const docs = allDocs(), n = { payslip: 0, p60: 0, p11d: 0, other: 0 }; for (const d of docs) n[d.kind]++;
+      const docs = allDocs(), n = { payslip: 0, p45: 0, p60: 0, p11d: 0, other: 0 }; for (const d of docs) n[d.kind]++;
       importCard = `<section class="card"><b>Found in ${imp.files.length === 1 ? esc(imp.files[0].name) : `${imp.files.length} files`}</b>
-        <ul class="ip-kept"><li><span>Payslips</span><span>${n.payslip}</span></li>${n.p60 ? `<li><span>P60s</span><span>${n.p60}</span></li>` : ''}${n.p11d ? `<li><span>P11Ds</span><span>${n.p11d}</span></li>` : ''}${n.other ? `<li><span>Not recognised</span><span>${n.other}</span></li>` : ''}</ul>
+        <ul class="ip-kept"><li><span>Payslips</span><span>${n.payslip}</span></li>${n.p45 ? `<li><span>P45s</span><span>${n.p45}</span></li>` : ''}${n.p60 ? `<li><span>P60s</span><span>${n.p60}</span></li>` : ''}${n.p11d ? `<li><span>P11Ds</span><span>${n.p11d}</span></li>` : ''}${n.other ? `<li><span>Not recognised</span><span>${n.other}</span></li>` : ''}</ul>
         ${imp.files.filter((f) => f.error).map((f) => `<p class="bill-warn">Couldn't read ${esc(f.name)}: ${esc(f.error)}</p>`).join('')}
         ${checkList(docs)}
         <div class="buttons"><button data-act="payCancel">Cancel</button><button class="primary" data-act="paySave" ${docs.length ? '' : 'disabled'}>Save ${docs.length} PDF${docs.length === 1 ? '' : 's'}</button></div>
-        <p class="foot">Each is saved as its own PDF, named by its pay date or tax year, in OneDrive › Apps › Finance › Attachments › pay. One already saved with the same name is replaced.</p></section>`;
+        <p class="foot">Each is saved as its own PDF, named by its pay date, leaving date or tax year, in OneDrive › Apps › Finance › Attachments › pay. One already saved with the same name is replaced.</p></section>`;
     }
     const Y = byTaxYear(payDocs(L()));
     const open = sessionStorage.getItem('payOpen');
     return `${head('Pay records')}
-      <p class="pad small ip-intro">Your payslips, P60s and P11Ds as PDFs, kept in your OneDrive app folder.</p>
+      <p class="pad small ip-intro">Your payslips, P45s, P60s and P11Ds as PDFs, kept in your OneDrive app folder.</p>
       <section class="card"><b>Add PDFs</b><p class="small">Choose one or more. A PDF with many payslips is split into one for each pay date.</p>
         <label class="btn primary wide pi-pick">Choose PDFs<input type="file" accept="application/pdf" multiple data-on="change" data-act="payFiles" hidden></label></section>
       ${importCard}
       ${Y.length ? Y.map((r, i) => `<details class="card py-year" data-fold="${r.label}" ${open === r.label || (!open && i === 0) ? 'open' : ''}><summary><b>${r.label}</b><small>${r.docs.length} PDF${r.docs.length === 1 ? '' : 's'}</small></summary>
-          <ul class="py-docs">${r.docs.map((d) => `<li><button class="link" data-act="payOpen" data-id="${d.id}">${KINDS[d.kind]}${d.kind === 'payslip' || d.kind === 'other' ? (d.date ? `, ${fmtDate(d.date)}` : ', undated') : d.ty == null ? ', no tax year' : ''}</button><span><button class="link small" data-act="payEdit" data-id="${d.id}" aria-label="Change ${esc(d.file?.name || '')}">Change</button><button class="sp-del" data-act="payDel" data-id="${d.id}" aria-label="Delete ${esc(d.file?.name || '')}">×</button></span></li>`).join('')}</ul></details>`).join('')
-        : !imp ? api.emptyState('No PDFs yet. Choose your payslips, P60s and P11Ds above; they can all go in together.') : ''}`;
+          <ul class="py-docs">${r.docs.map((d) => `<li><button class="link" data-act="payOpen" data-id="${d.id}">${KINDS[d.kind]}${DATED.has(d.kind) ? (d.date ? `, ${d.kind === 'p45' ? 'left ' : ''}${fmtDate(d.date)}` : ', undated') : d.ty == null ? ', no tax year' : ''}</button><span><button class="link small" data-act="payEdit" data-id="${d.id}" aria-label="Change ${esc(d.file?.name || '')}">Change</button><button class="sp-del" data-act="payDel" data-id="${d.id}" aria-label="Delete ${esc(d.file?.name || '')}">×</button></span></li>`).join('')}</ul></details>`).join('')
+        : !imp ? api.emptyState('No PDFs yet. Choose your payslips, P45s, P60s and P11Ds above; they can all go in together.') : ''}`;
   };
   actions.payFiles = (el) => { const fs = [...(el.files || [])]; el.value = ''; if (fs.length) readFiles(fs); };
   actions.payCancel = () => { imp = null; api.render(); };
@@ -105,15 +108,15 @@ export function installPay(api) {
     const d = payDocs(L()).find((x) => x.id === el.dataset.id); if (!d) return;
     const wrap = api.modal('Change this PDF', `<form class="form"><p class="small">${esc(d.file?.name || '')}</p>
       <label><span>What it is</span><select name="kind">${kindOpts(d.kind)}</select></label>
-      <label class="py-date"><span>Pay date</span><input type="date" name="date" value="${d.kind === 'payslip' || d.kind === 'other' ? d.date || '' : ''}"></label>
+      <label class="py-date"><span class="py-dl">${d.kind === 'p45' ? 'Leaving date' : 'Pay date'}</span><input type="date" name="date" value="${DATED.has(d.kind) ? d.date || '' : ''}"></label>
       <label class="py-ty"><span>Tax year</span><select name="ty"><option value="">Choose…</option>${yearOpts(d.ty ?? (d.date ? taxYearOfDate(d.date) : null))}</select></label>
       <div class="buttons"><button class="primary">Save</button></div></form>`);
     const form = api.$('form', wrap);
-    const sync = () => { const y = ['p60', 'p11d'].includes(form.kind.value); api.$('.py-date', form).style.display = y ? 'none' : ''; api.$('.py-ty', form).style.display = y ? '' : 'none'; };
+    const sync = () => { const y = !DATED.has(form.kind.value); api.$('.py-date', form).style.display = y ? 'none' : ''; api.$('.py-ty', form).style.display = y ? '' : 'none'; api.$('.py-dl', form).textContent = form.kind.value === 'p45' ? 'Leaving date' : form.kind.value === 'payslip' ? 'Pay date' : 'Date'; };
     form.kind.addEventListener('change', sync); sync();
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const kind = form.kind.value, yr = ['p60', 'p11d'].includes(kind);
+      const kind = form.kind.value, yr = !DATED.has(kind);
       const ty = yr ? (form.ty.value ? +form.ty.value : null) : null;
       const date = yr ? (ty != null ? `${ty + 1}-04-05` : null) : form.date.value || null;
       const name = fileNameFor({ kind, date, ty }), path = `Attachments/pay/${FOLDERS[kind]}/${name}`;

@@ -36,14 +36,26 @@ async def main():
         if '2025/26' not in t or 'Payslip, 28 Mar 2026' not in t or 'P60' not in t: errs.append('list missing: ' + t[:300])
         await pg.screenshot(path='/tmp/pay-list.png', full_page=True)
         if (await pg.evaluate('document.documentElement.scrollWidth')) > 390: errs.append('scrolls sideways')
+        # a P45: its three parts kept as one PDF, named by the leaving date and filed in 2026/27
+        await (await pg.query_selector('[data-act=payFiles]')).set_input_files(os.path.join(HERE, '..', 'fixtures', 'p45_made_up.pdf'))
+        if not await wait(pg, '[data-act=paySave]'): errs.append('P45 not read')
+        t = await pg.inner_text('main')
+        if 'P45s' not in t or 'Save 1 PDF' not in t: errs.append('P45 not recognised: ' + t[:300])
+        await pg.click('[data-act=paySave]'); await asyncio.sleep(1.5)
+        files = await pg.evaluate("Object.keys(window.__mfsStore.storage.files || {}).filter(k => k.startsWith('Attachments/pay/P45s/'))")
+        if files != ['Attachments/pay/P45s/P45 2027-01-31.pdf']: errs.append(f'P45 saved as {files}')
+        t = await pg.inner_text('main')
+        if '2026/27' not in t or 'P45, left 31 Jan 2027' not in t: errs.append('P45 not listed: ' + t[:300])
+        await pg.evaluate("sessionStorage.setItem('payOpen', '2025/26'); location.hash = '#/more'"); await asyncio.sleep(0.3)
+        await pg.evaluate("location.hash='#/pay'"); await asyncio.sleep(0.5)
         # open one: the PDF viewer
-        await pg.click('[data-act=payOpen] >> nth=0'); await asyncio.sleep(1)
+        await pg.click('.py-year[open] [data-act=payOpen] >> nth=0'); await asyncio.sleep(1)
         # delete one
         pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
         n0 = len(await pg.query_selector_all('[data-act=payDel]'))
         await pg.evaluate("document.querySelector('.modal-close, [data-close]')?.click()")
         await pg.evaluate("location.hash='#/pay'"); await asyncio.sleep(0.4)
-        await pg.click('[data-act=payDel] >> nth=-1'); await asyncio.sleep(0.6)
+        await pg.click('.py-year[open] [data-act=payDel] >> nth=-1'); await asyncio.sleep(0.6)
         if len(await pg.query_selector_all('[data-act=payDel]')) != n0 - 1: errs.append('not deleted')
         # a P11D form: spaced letters, the year only in a form box; then one changed after saving
         await pg.evaluate("location.hash='#/pay'"); await asyncio.sleep(0.4)

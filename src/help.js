@@ -527,9 +527,10 @@ The main screen shows each step with its amount, and when you fall short, ways t
 <li>Payslips, P60s and P11Ds stay in Pay records.</li></ul>`,
   },
   {
-    id: 'pay', title: 'Pay records: payslips, P60s and P11Ds', html: `
-<p>More › <b>Pay records</b> keeps your payslips, P60s and P11Ds as PDFs, to open whenever you need them.</p>
+    id: 'pay', title: 'Pay records: payslips, P45s, P60s and P11Ds', html: `
+<p>More › <b>Pay records</b> keeps your payslips, P45s, P60s and P11Ds as PDFs, to open whenever you need them.</p>
 <ul><li><b>Choose PDFs</b>: one or more at once. A PDF holding many payslips is split into one PDF for each pay date (a payslip running over two pages stays together), and any P60s and P11Ds in it are saved separately, named by tax year. They're read on this device only to find the dates.</li>
+<li><b>P45s</b> are recognised from their wording ("Details of employee leaving work"), their parts kept together as one PDF, named by the leaving date (for example P45 2027-01-31.pdf) and filed in the tax year you left, beside that year's P60 and payslips, in OneDrive › Apps › Finance › Attachments › pay › P45s.</li>
 <li>P60s and P11Ds are recognised from their wording, the PDF's title, or what's typed into the form, and named by tax year. Anything with no date, or not recognised, is listed before saving for you to choose what it is and its date or tax year.</li>
 <li>Each is saved in OneDrive › Apps › Finance › Attachments › pay, and listed by tax year. Tap one to open it. <b>Change</b> corrects what it is and its date or tax year (it's renamed and moved in OneDrive); × deletes it (from OneDrive too). Saving one with the same name again replaces it.</li></ul>`,
   },
